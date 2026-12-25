@@ -9,7 +9,7 @@ export const uid = p => `${p}${Date.now().toString(36)}${(counter++).toString(36
 
 export const fresh = () => ({
   v: 1, items: [], recipes: [], onList: table([]), stores: [], storeId: null, trip: false, cook: null,
-  learned: table([]), freq: table([]), custom: [], opts: { theme: 'markthalle', frozenLast: false, bigMap: true },
+  learned: table([]), freq: table([]), custom: [], stock: [], opts: { theme: 'markthalle', frozenLast: false, bigMap: true },
 });
 
 export const catInfo = (state, id) => CAT[id] || state.custom.find(c => c.id === id) || { id: '', name: 'Noch ohne Abteilung', short: '?', group: 'eigen' };
@@ -31,7 +31,7 @@ export function addItems(state, entries, src = 'hand') {
     let item = state.items.find(i => i.key === key);
     if (item?.done) { item.done = 0; item.at = null; item.parts = []; }
     if (!item) {
-      item = { id: uid('i'), key, name, cat: guess(state, name, u), parts: [], done: 0, at: null };
+      item = { id: uid('i'), key, name, cat: stockBy(state, key)?.cat || guess(state, name, u), parts: [], done: 0, at: null };
       state.items.push(item);
     }
     item.parts.push({ src, n, u });
@@ -150,6 +150,47 @@ export function deleteRecipe(state, id) {
 export function teach(state, item, cat) {
   item.cat = cat;
   state.learned[item.key] = cat;
+  for (const x of [...state.items, ...state.stock]) if (x.key === item.key) x.cat = cat;
+}
+
+// ---------- Inventar: was im Haushalt gebraucht wird. Ob etwas fehlt, steht nirgends doppelt, es ergibt sich aus der Liste. ----------
+export const stockBy = (state, key) => state.stock.find(v => v.key === key) || null;
+export const needed = (state, key) => state.items.find(i => i.key === key && !i.done) || null;
+
+export function addStock(state, entries) {
+  const added = []; const had = [];
+  for (const { name, n = null, u = '', cat = null } of entries) {
+    const key = keyOf(name); if (!key) continue;
+    const old = stockBy(state, key); if (old) { if (!added.includes(old)) had.push(old); continue; }
+    const v = { id: uid('v'), key, name, cat: cat || guess(state, name, u), n, u };
+    state.stock.push(v); added.push(v);
+  }
+  return { added, had };
+}
+
+/** Setzt etwas auf die Liste, das zu Hause fehlt, mit der im Inventar hinterlegten Menge */
+export function putNeeded(state, { key, name }) {
+  const v = stockBy(state, key);
+  return needed(state, key) || addItems(state, [{ name: v?.name || name, n: v?.n ?? null, u: v?.u || '' }])[0];
+}
+
+/** Nimmt es wieder herunter. Was ein Rezept davon braucht, bleibt stehen; dann ist das Ergebnis false. */
+export function dropNeeded(state, key) {
+  const i = needed(state, key); if (!i) return true;
+  i.parts = i.parts.filter(p => p.src !== 'hand');
+  if (i.parts.length) return false;
+  removeItem(state, i.id);
+  return true;
+}
+
+/** Benennt einen Eintrag um, was davon gerade auf der Liste steht, zieht mit. Gibt es den Namen schon, werden beide zu einem. */
+export function renameStock(state, v, name) {
+  const key = keyOf(name); if (!key) return v;
+  const item = needed(state, v.key); if (item) renameItem(state, item.id, name);
+  const twin = state.stock.find(x => x !== v && x.key === key);
+  if (twin) { state.stock = state.stock.filter(x => x !== v); return twin; }
+  if (key !== v.key) v.cat = guess(state, name) || v.cat;
+  return Object.assign(v, { name: name.trim().slice(0, 80), key });
 }
 
 export function finish(state) {
@@ -228,6 +269,8 @@ export function clean(raw) {
     ings: arr(r?.ings).map(i => ({ name: str(i?.name), ...amount(obj(i)), skip: !!i?.skip })).filter(i => i.name),
     steps: arr(r?.steps).map(x => str(x, 1500)).filter(Boolean).slice(0, 60), url: /^https:\/\/[^\s"'<>]+$/.test(r?.url) ? str(r.url, 500) : '',
   })).filter(r => r.name);
+  const place = once('v'); const seen = new Set();
+  s.stock = arr(raw.stock).map(v => ({ id: place(v?.id), name: str(v?.name), key: keyOf(str(v?.name)), cat: ident(v?.cat) || null, ...amount(obj(v)) })).filter(v => v.key && !seen.has(v.key) && seen.add(v.key));
   s.onList = dict(raw.onList, v => int(v, 1, 99, 0));
   for (const id of Object.keys(s.onList)) if (!s.recipes.some(r => r.id === id)) delete s.onList[id];
   if (s.recipes.some(x => x.id === raw.cook?.id)) s.cook = { id: raw.cook.id, n: int(raw.cook.n, 1, 99, 0) || null, done: arr(raw.cook.done).filter(Number.isInteger).slice(0, 60) };

@@ -1,10 +1,11 @@
-import { CATS, keyOf, suggest } from './catalog.js';
+import { CATS, keyOf, suggest, words } from './catalog.js';
 import { parseList, parseAmounts, recognise, formatAmounts, formatAmount, stepAmount, sumAmounts, parseIngredients, kitchenAmount } from './parse.js';
 import { plan, unreachable } from './route.js';
 import * as L from './list.js';
 import { TEMPLATES, mirror } from './templates.js';
 import { demo, newStore, DEMO_STEPS, SAMPLE_PAGE } from './demo.js';
 import { findUrl, readRecipe, siteOf } from './webrecipe.js';
+import { HOUSEHOLD } from './household.js';
 import { catIcon, ui } from './icons.js';
 import { mapSvg, mapInner } from './map.js';
 import { check } from './spell.js';
@@ -78,12 +79,13 @@ function render() {
   if (editor) return renderEditor();
   if (shopping) return renderShopping();
   app.className = '';
-  app.innerHTML = { liste: viewList, rezepte: viewRecipes, maerkte: viewMarkets, kochen: viewCook }[view]() + tabs();
+  app.innerHTML = { liste: viewList, inventar: viewStock, rezepte: viewRecipes, maerkte: viewMarkets, kochen: viewCook }[view]() + tabs();
   if (view === 'liste') refreshList();
+  if (view === 'inventar') refreshStock();
   app.querySelector('.needbox')?.addEventListener('toggle', e => { showNeeds = e.target.open; });
 }
 
-const tabs = () => `<nav class="tabs">${[['liste', 'list', 'Liste'], ['rezepte', 'book', 'Rezepte'], ['maerkte', 'shop', 'Märkte'], ['kochen', 'pot', 'Kochen']]
+const tabs = () => `<nav class="tabs">${[['liste', 'list', 'Liste'], ['inventar', 'box', 'Inventar'], ['rezepte', 'book', 'Rezepte'], ['maerkte', 'shop', 'Märkte'], ['kochen', 'pot', 'Kochen']]
   .map(([v, i, t]) => `<button data-do="tab" data-arg="${v}"${view === v ? ' aria-current="page"' : ''}>${ui(i)}${t}</button>`).join('')}</nav>`;
 
 const viewList = () => `
@@ -134,15 +136,83 @@ const itemRow = i => {
   return `<li class="${flash.has(i.id) ? 'flash' : ''}"><button class="name" data-do="item" data-arg="${esc(i.id)}"><b>${esc(i.name)}</b></button><div class="qty"><button class="icon" data-do="less" data-hold data-arg="${esc(i.id)}" aria-label="${esc(i.name)} ${fewer ? 'eins weniger' : 'entfernen'}">${ui(fewer ? 'minus' : 'x')}</button><span>${esc(amountOf(i) || '1')}</span><button class="icon" data-do="more-of" data-hold data-arg="${esc(i.id)}" aria-label="${esc(i.name)} mehr">${ui('plus')}</button></div>${i.cat ? '' : `<button class="chip" data-do="assign" data-arg="${esc(i.id)}">Abteilung zuordnen</button>`}</li>`;
 };
 
+// Beim Tippen zählt nur der letzte Artikel, eine Menge davor bleibt erhalten
+function lastWord(text) {
+  const [, before = '', word] = text.match(/^(.*(?:,\s*|;\s*))?(.*)$/);
+  const lead = word.match(/^\s*(?:\d+(?:[.,]\d+)?\s*(?:kg|g|ml|l|x)?\s+)?/i)[0];
+  return { before: before + lead, word: word.slice(lead.length) };
+}
+const ownNames = () => [...S.stock, ...Object.values(S.freq)].map(x => x.name);
 function refreshChips() {
   const box = $('#chips'); if (!box) return;
-  const text = $('#entry').value;
-  // Beim Tippen zählt nur der letzte Artikel, eine Menge davor bleibt erhalten
-  const [, before, word] = text.match(/^(.*(?:,\s*|;\s*))?(.*)$/);
-  const lead = word.match(/^\s*(?:\d+(?:[.,]\d+)?\s*(?:kg|g|ml|l|x)?\s+)?/i)[0];
-  const names = text.trim() ? suggest(word.slice(lead.length), Object.values(S.freq).map(f => f.name)) : L.favourites(S);
+  const { value } = $('#entry'); const { before, word } = lastWord(value);
+  const names = value.trim() ? suggest(word, ownNames()) : L.favourites(S);
   box.hidden = !names.length;
-  box.innerHTML = names.map(n => `<button class="chip" data-do="quick" data-arg="${esc((before || '') + lead + n)}">${ui('plus')}${esc(n)}</button>`).join('');
+  box.innerHTML = names.map(n => `<button class="chip" data-do="quick" data-arg="${esc(before + n)}">${ui('plus')}${esc(n)}</button>`).join('');
+}
+
+// ---------- Inventar ----------
+let stockText = '';      // Eingabe im Inventar: sucht und ergänzt zugleich
+const stockById = id => S.stock.find(v => v.id === id);
+
+const viewStock = () => `
+  <header class="head"><h1>Inventar</h1><p id="stock-count"></p>
+    <form class="add" data-form="stock-add">
+      <div class="field"><input id="stock-entry" value="${esc(stockText)}" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" placeholder="Suchen oder ergänzen" aria-label="Inventar durchsuchen oder ergänzen"><button class="icon" aria-label="Ins Inventar aufnehmen">${ui('plus')}</button></div>
+      <button type="button" class="paste" data-do="paste" data-arg="inventar" aria-label="Ganze Liste einfügen">${ui('paste')}</button>
+    </form>
+  </header>
+  <main class="main"><div class="chips" id="stock-chips"></div><div id="stock"></div><button class="btn line wide" data-do="stock-pick">${ui('list')}Typisches auswählen</button></main>`;
+
+function stockRow(v) {
+  const i = S.items.find(x => x.key === v.key); const on = i && !i.done; const size = formatAmount(v);
+  const note = on ? `Fehlt, steht auf der Liste${amountOf(i) ? `: ${amountOf(i)}` : ''}` : i ? 'Liegt schon im Wagen' : size && `Du kaufst ${size}`;
+  return `<li class="${on ? 'miss' : ''}${flash.has(v.id) ? ' flash' : ''}"><button class="tick" aria-pressed="${!!on}" data-do="stock-need" data-arg="${esc(v.id)}"><span class="put">${ui(on ? 'check' : 'plus')}</span><span><b>${esc(v.name)}</b>${note ? `<span class="note">${esc(note)}</span>` : ''}</span></button><button class="icon" data-do="stock-item" data-arg="${esc(v.id)}" aria-label="${esc(v.name)} bearbeiten">${ui('dots')}</button></li>`;
+}
+function refreshStock() {
+  if (view !== 'inventar' || !$('#stock')) return;
+  const missing = S.stock.filter(v => L.needed(S, v.key)).length;
+  $('#stock-count').textContent = !S.stock.length ? 'Alles, was dein Haushalt regelmäßig braucht.' : missing ? `${missing} von ${S.stock.length} ${missing === 1 ? 'fehlt und steht' : 'fehlen und stehen'} auf der Liste` : 'Tippe an, was fehlt. Es kommt auf die Einkaufsliste.';
+  const { word } = lastWord(stockText); const q = words(word).join(' ');
+  const hits = S.stock.filter(v => words(v.name).join(' ').includes(q)).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+  const names = q ? suggest(word, ownNames(), 12).filter(n => !L.stockBy(S, keyOf(n))).slice(0, 6) : [];
+  const box = $('#stock-chips'); box.hidden = !names.length;
+  box.innerHTML = names.map(n => `<button class="chip" data-do="stock-quick" data-arg="${esc(n)}">${ui('plus')}${esc(n)}</button>`).join('');
+  const groups = [...CATS.map(c => c.id), ...S.custom.map(c => c.id), ''].map(cat => ({ cat, list: hits.filter(v => (v.cat || '') === cat) })).filter(g => g.list.length);
+  $('#stock').innerHTML = groups.map(g => `<section class="dept"><h3><span class="tile">${catIcon(g.cat)}</span>${esc(L.catInfo(S, g.cat).name)}</h3><ul class="stock">${g.list.map(stockRow).join('')}</ul></section>`).join('')
+    || (S.stock.length ? `<p class="soft">„${esc(word.trim())}“ ist noch nicht im Inventar. Mit dem Plus im Feld nimmst du es auf.</p>`
+      : '<div class="empty"><h2>Was soll nie ausgehen?</h2><p>Trage Klopapier, Kaffee oder Spülmittel einmal ein. Geht etwas zur Neige, tippst du es hier nur noch an und es steht auf der Einkaufsliste.</p></div>');
+  flash = new Set();
+}
+function addStock(text) {
+  const entries = recognise(text, S); if (!entries.length) return false;
+  const before = JSON.stringify(S); const { added: fresh, had } = L.addStock(S, entries);
+  const fixed = entries.filter(e => e.was && fresh.some(v => v.name === e.name)); const unknown = fresh.filter(v => !v.cat);
+  stockText = ''; flash = new Set([...fresh, ...had].map(v => v.id)); save(); render();
+  $('#stock .flash')?.scrollIntoView({ block: 'center' });
+  if (fixed.length) toast(fixed.length === 1 ? `„${fixed[0].was}“ als ${fixed[0].name} aufgenommen` : `${fixed.length} Schreibweisen berichtigt`, () => { S = L.clean(JSON.parse(before)); L.addStock(S, parseList(text)); save(); render(); }, 'So lassen');
+  else if (unknown.length) toast(unknown.length === 1 ? `${unknown[0].name} kennt die App noch nicht` : `${unknown.length} Sachen kennt die App noch nicht`, () => openSheet('stockCat', { id: unknown[0].id, direct: true }), 'Zuordnen');
+  else if (fresh.length) toast(fresh.length === 1 ? `${fresh[0].name} aufgenommen` : `${fresh.length} Sachen aufgenommen`, () => { for (const v of fresh) L.putNeeded(S, v); save(); render(); }, 'Fehlt gerade');
+  else toast(had.length === 1 ? `${had[0].name} ist schon im Inventar` : 'Alles davon ist schon im Inventar');
+  return true;
+}
+// Setzt etwas Fehlendes auf die Liste oder nimmt es wieder herunter, vom Inventar und vom Kochen aus
+function toggleNeeded(v) {
+  const y = window.scrollY;
+  if (!L.needed(S, v.key)) { clearToast(); L.putNeeded(S, v); save(); render(); } else {
+    let gone; const drop = () => { gone = L.dropNeeded(S, v.key); };
+    // Beim Kochen holt ein zweiter Tipp es zurück, eine Meldung läge dort nur über dem Knopf
+    if (view === 'kochen') { drop(); save(); render(); } else undoable(`${v.name} von der Liste genommen`, drop);
+    if (!gone) toast(`${v.name} bleibt auf der Liste, ein Rezept braucht es`);
+  }
+  window.scrollTo(0, y);
+}
+function applyStock() {
+  const v = stockById(sheetData); const amounts = parseAmounts($('#amount0').value);
+  if (!amounts) { toast('Schreibe die Menge als Zahl, zum Beispiel 2 oder 500 g.'); return false; }
+  Object.assign(v, { n: amounts[0]?.n ?? null, u: amounts[0]?.u || '' });
+  const name = $('#stock-name').value.trim(); if (name && name !== v.name) sheetData = L.renameStock(S, v, name).id;
+  return true;
 }
 
 const viewRecipes = () => `
@@ -198,7 +268,9 @@ function viewDish() {
     ${n !== r.portions && /\d/.test(r.steps.join('')) ? `<p class="notice small">Mengen in den Schritten gelten für ${plural(r.portions, 'Portion', 'Portionen')}. Umgerechnet sind nur die Zutaten.</p>` : ''}
     <ol class="steps">${r.steps.map((t, i) => (isPart(t) ? `<li class="part"><h3>${esc(t.slice(0, -1))}</h3></li>`
       : `<li><button class="step${done.includes(i) ? ' isdone' : i === now ? ' now' : ''}" role="checkbox" aria-checked="${done.includes(i)}" data-do="step" data-arg="${i}"><span class="num">${done.includes(i) ? ui('check') : ids.indexOf(i) + 1}</span><span>${esc(t)}</span></button></li>`)).join('')}</ol>
-    ${ready ? '<div class="cheer" style="padding:6px 0"><h2>Guten Appetit!</h2><button class="btn" data-do="cook-close">Zur Rezeptauswahl</button></div>' : ''}`
+    ${ready ? `<div class="cheer" style="padding:6px 0"><h2>Guten Appetit!</h2></div>
+    <div><h3>Ist etwas leer geworden?</h3><p class="soft small" style="margin:2px 0 10px">Tippe es an, dann steht es auf der Einkaufsliste.</p><div class="catlist">${[...new Map(r.ings.map((g, k) => [keyOf(g.name), [g.name, k]]))].map(([key, [name, k]]) => { const on = !!L.needed(S, key); return `<button class="chip${on ? ' on' : ''}" aria-pressed="${on}" data-do="used-up" data-arg="${k}">${ui(on ? 'check' : 'plus')}${esc(name)}</button>`; }).join('')}</div></div>
+    <button class="btn wide" data-do="cook-close">Zur Rezeptauswahl</button>` : ''}`
     : `<div class="empty"><h2>Hier fehlt noch die Zubereitung</h2><p>Füge den Text aus deinem Rezept ein, ein Absatz je Schritt.</p><button class="btn" data-do="recipe-edit" data-arg="${esc(r.id)}">${ui('edit')}Zubereitung ergänzen</button></div>`}
     ${r.url ? `<p class="soft">Quelle: <a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">${esc(siteOf(r.url))}</a></p>` : ''}
   </main>`;
@@ -462,7 +534,7 @@ const clipButton = id => `<button type="button" class="btn wide clip" data-do="c
 
 const SHEETS = {
   looks: () => ['Aussehen wählen', lookGrid(), '<button class="btn" data-do="close">Fertig</button>'],
-  paste: () => ['Liste einfügen',
+  paste: () => [pasteTo === 'inventar' ? 'Ins Inventar einfügen' : 'Liste einfügen',
     `${clipButton('paste-text')}<div><label for="paste-text">Oder hier tippen</label><textarea id="paste-text" placeholder="Zum Beispiel:\nMilch\n2 Paprika\n500 g Hackfleisch">${esc(sheetData || '')}</textarea><p class="soft small" style="margin-top:6px">Zeile für Zeile oder mit Komma getrennt, zum Beispiel aus einer Notiz oder Nachricht.</p></div><div id="paste-out" aria-live="polite"></div>`,
     '<button class="btn" data-do="paste-add" id="paste-add" disabled>Hinzufügen</button>'],
 
@@ -473,11 +545,26 @@ const SHEETS = {
       <form data-form="item" id="item-form" class="stack"><div><label for="item-name">Name</label><input id="item-name" required maxlength="80" value="${esc(i.name)}" autocomplete="off" enterkeyhint="done"></div>
       <div><label for="amount0">Menge</label>${(sums.length ? sums : [null]).map((a, k) => `<div class="amounts"><button type="button" class="icon" data-do="amount-step" data-hold data-arg="${k}-" aria-label="Weniger">${ui('minus')}</button><input id="amount${k}" class="amt" value="${esc(a ? formatAmount(a) : '')}" placeholder="1" autocomplete="off" enterkeyhint="done"><button type="button" class="icon" data-do="amount-step" data-hold data-arg="${k}+" aria-label="Mehr">${ui('plus')}</button></div>`).join('')}</div></form>
       <div><h3 style="margin-bottom:6px">Abteilung</h3><button class="option" data-do="item-cat"><span class="tile">${catIcon(i.cat)}</span><span>${esc(c.name)}</span><span class="state">${ui('edit')}</span></button></div>
-      ${m ? `<div><h3 style="margin-bottom:6px">Platz in ${esc(m.name)}</h3><button class="option" data-do="item-place"><span class="tile">${ui('pin')}</span><span>${placeOf(m, i.key) ? 'Von dir festgelegt: ' : ''}${p ? `Regal ${esc(L.catInfo(S, p.seg.cat).name)}` : 'Noch unbekannt, jetzt zeigen'}</span><span class="state">${ui('edit')}</span></button></div>` : ''}`,
+      ${m ? `<div><h3 style="margin-bottom:6px">Platz in ${esc(m.name)}</h3><button class="option" data-do="item-place"><span class="tile">${ui('pin')}</span><span>${placeOf(m, i.key) ? 'Von dir festgelegt: ' : ''}${p ? `Regal ${esc(L.catInfo(S, p.seg.cat).name)}` : 'Noch unbekannt, jetzt zeigen'}</span><span class="state">${ui('edit')}</span></button></div>` : ''}
+      <button class="switch" role="switch" aria-checked="${!!L.stockBy(S, i.key)}" data-do="item-stock"><span><b style="font-weight:600">Im Inventar</b><br><span class="soft small">Dann tippst du es dort an, sobald es wieder fehlt.</span></span><i></i></button>`,
       `<button class="btn danger" data-do="remove" data-arg="${esc(i.id)}">${ui('trash')}Entfernen</button><button class="btn" form="item-form">Fertig</button>`];
   },
   pasteCat: () => [`Wo gehört ${sheetData.name} hin?`, catOptions(id => id === sheetData.cat, 'paste-cat')],
   itemCat: () => { const i = byId(sheetData); return [`Wo gehört ${i.name} hin?`, `${hintsFor(i)}<p class="soft">Die App merkt sich deine Wahl für das nächste Mal.</p>${catOptions(id => id === i.cat, 'set-cat')}`]; },
+  stockItem: () => {
+    const v = stockById(sheetData);
+    return [v.name, `<form data-form="stock" id="stock-form" class="stack"><div><label for="stock-name">Name</label><input id="stock-name" required maxlength="80" value="${esc(v.name)}" autocomplete="off" enterkeyhint="done"></div>
+      <div><label for="amount0">So viel kaufst du davon</label><div class="amounts"><button type="button" class="icon" data-do="amount-step" data-hold data-arg="0-" aria-label="Weniger">${ui('minus')}</button><input id="amount0" value="${esc(formatAmount(v))}" placeholder="1" autocomplete="off" enterkeyhint="done"><button type="button" class="icon" data-do="amount-step" data-hold data-arg="0+" aria-label="Mehr">${ui('plus')}</button></div></div></form>
+      <div><h3 style="margin-bottom:6px">Abteilung</h3><button class="option" data-do="stock-cat"><span class="tile">${catIcon(v.cat)}</span><span>${esc(L.catInfo(S, v.cat).name)}</span><span class="state">${ui('edit')}</span></button></div>`,
+      `<button class="btn danger" data-do="stock-remove">${ui('trash')}Entfernen</button><button class="btn" form="stock-form">Fertig</button>`];
+  },
+  stockCat: () => { const v = stockById(sheetData.id); return [`Wo gehört ${v.name} hin?`, `<p class="soft">Die App merkt sich deine Wahl für das nächste Mal.</p>${catOptions(id => id === v.cat, 'stock-set-cat')}`]; },
+  stockPick: () => {
+    const typical = new Set(HOUSEHOLD.flatMap(([, names]) => names.map(keyOf)));
+    const mine = Object.entries(S.freq).filter(([key]) => !typical.has(key)).sort((a, b) => b[1].c - a[1].c).slice(0, 24).map(([, f]) => f.name);
+    const chip = n => { const on = !!L.stockBy(S, keyOf(n)); return `<button class="chip${on ? ' on' : ''}" aria-pressed="${on}" data-do="stock-toggle" data-arg="${esc(n)}">${ui(on ? 'check' : 'plus')}${esc(n)}</button>`; };
+    return ['Was gehört zu deinem Haushalt?', [['Schon einmal auf deiner Liste', mine], ...HOUSEHOLD].filter(([, l]) => l.length).map(([title, l]) => `<div><h3 style="margin-bottom:8px">${title}</h3><div class="catlist">${l.map(chip).join('')}</div></div>`).join(''), '<button class="btn" data-do="close">Fertig</button>'];
+  },
   place: () => {
     const i = byId(sheetData); const m = market();
     return [`Wo steht ${i.name}?`, `<p class="soft">Tippe auf das richtige Regal. Das gilt nur für ${esc(m.name)}.</p><div class="pick">${mapSvg(S, m, { active: placeOf(m, i.key) ? new Set([placeOf(m, i.key)]) : null })}</div>`,
@@ -488,12 +575,13 @@ const SHEETS = {
 
   recipe: () => {
     const { id, n, skip } = sheetData; const r = S.recipes.find(x => x.id === id); const f = n / r.portions; const on = S.onList[r.id];
+    const home = g => L.stockBy(S, keyOf(g.name)) && !L.needed(S, keyOf(g.name))?.parts.some(p => p.src === 'hand');
     const off = g => skip.includes(keyOf(g.name)); const count = r.ings.filter(g => !off(g)).length;
     return [r.name, `
       <div class="row"><div class="stepper"><button class="icon" data-do="portion" data-arg="-1" aria-label="Weniger Portionen">${ui('minus')}</button><b>${n}</b><button class="icon" data-do="portion" data-arg="1" aria-label="Mehr Portionen">${ui('plus')}</button></div><span class="grow">${n === 1 ? 'Portion' : 'Portionen'}</span></div>
       <div><p>Welche Zutaten brauchst du? Nimm den Haken weg bei allem, was du schon zu Hause hast.</p>
-      <div class="row" style="margin-top:8px"><span class="soft grow">${count} von ${r.ings.length} ausgewählt</span><button class="chip" data-do="ing-all">${count ? 'Alle abwählen' : 'Alle auswählen'}</button></div>
-      ${r.ings.map((g, k) => `<div class="line${off(g) ? '' : ' isdone'}"><button class="tick" role="checkbox" aria-checked="${!off(g)}" data-do="ing-skip" data-arg="${k}"><span class="box">${ui('check')}</span><span><b style="text-decoration:none;color:${off(g) ? 'var(--soft)' : 'inherit'}">${esc(g.name)}</b><span class="amount">${esc(formatAmount({ n: g.n && g.n * f, u: g.u }))}</span></span></button></div>`).join('')}</div>
+      <div class="row" style="margin-top:8px"><span class="soft grow">${count} von ${r.ings.length} ausgewählt</span><button class="chip" data-do="ing-all">${count ? 'Alle abwählen' : 'Alle auswählen'}</button></div>${r.ings.some(g => home(g) && !off(g)) ? '<button class="chip" style="margin-top:8px" data-do="ing-home">Abwählen, was zu Hause ist</button>' : ''}
+      ${r.ings.map((g, k) => `<div class="line${off(g) ? '' : ' isdone'}"><button class="tick" role="checkbox" aria-checked="${!off(g)}" data-do="ing-skip" data-arg="${k}"><span class="box">${ui('check')}</span><span><b style="text-decoration:none;color:${off(g) ? 'var(--soft)' : 'inherit'}">${esc(g.name)}</b><span class="amount">${esc(formatAmount({ n: g.n && g.n * f, u: g.u }))}</span>${home(g) ? '<span class="note">Hast du laut Inventar zu Hause</span>' : ''}</span></button></div>`).join('')}</div>
       <button class="btn line" data-do="cook" data-arg="${esc(r.id)}">${ui('pot')}Zubereitung ansehen</button><button class="btn line" data-do="recipe-edit" data-arg="${esc(r.id)}">${ui('edit')}Rezept bearbeiten</button>${r.url ? `<p class="soft">Quelle: <a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">${esc(siteOf(r.url))}</a></p>` : ''}`,
       `${on ? '<button class="btn danger" data-do="recipe-clear">Von der Liste</button>' : ''}<button class="btn" data-do="recipe-put"${count ? '' : ' disabled'}>${on ? 'Übernehmen' : `${plural(count, 'Zutat', 'Zutaten')} auf die Liste`}</button>`];
   },
@@ -539,7 +627,7 @@ const SHEETS = {
   settings: () => ['Einstellungen', `
     <div><h3 style="margin-bottom:10px">Aussehen</h3>${lookGrid()}</div>
     <button class="switch" role="switch" aria-checked="${S.opts.frozenLast}" data-do="frozen"><span><b style="font-weight:600">Tiefkühl zuletzt</b><br><span class="soft small">Gefrorenes kommt kurz vor der Kasse dran, auch wenn der Weg dadurch länger wird.</span></span><i></i></button>
-    <div><h3>Sicherung</h3><p class="soft small" style="margin:2px 0 10px">Alles liegt nur auf diesem Gerät. Mit einer Sicherung nimmst du Märkte, Rezepte und Liste auf ein anderes mit.</p><div class="row wrap"><button class="btn line small" data-do="export">Sicherung kopieren</button><button class="btn line small" data-do="import">Sicherung einspielen</button></div></div>
+    <div><h3>Sicherung</h3><p class="soft small" style="margin:2px 0 10px">Alles liegt nur auf diesem Gerät. Mit einer Sicherung nimmst du Liste, Inventar, Rezepte und Märkte auf ein anderes mit.</p><div class="row wrap"><button class="btn line small" data-do="export">Sicherung kopieren</button><button class="btn line small" data-do="import">Sicherung einspielen</button></div></div>
     <button class="btn danger" data-do="wipe">Alles löschen</button>`],
   export: () => ['Sicherung', `<p>Kopiere den Text und bewahre ihn auf, zum Beispiel in einer Notiz.</p><textarea id="backup" readonly aria-label="Sicherung">${esc(JSON.stringify(S))}</textarea>`, '<button class="btn" data-do="copy-backup">Text kopieren</button>'],
   import: () => ['Sicherung einspielen', `<p>Füge den kopierten Text ein. Deine jetzigen Daten werden dabei ersetzt.</p>${clipButton('backup')}<textarea id="backup" aria-label="Sicherung"></textarea>`, '<button class="btn" data-do="import-run">Daten ersetzen</button>'],
@@ -560,6 +648,7 @@ function refreshLoad() {
   const b = $('#load-run'); b.disabled = !found.length; b.textContent = found.length > 1 ? `${found.length} Märkte hinzufügen` : 'Hinzufügen';
 }
 
+let pasteTo = 'liste';    // wohin das Einfügen-Fenster schreibt
 let pasted = []; let choices = Object.create(null);
 function reviewRow(p) {
   const arg = n => esc(JSON.stringify([p.typed, n])); 
@@ -575,7 +664,7 @@ function refreshPaste() {
   for (const i of pasted) groups.set(i.cat || '', [...(groups.get(i.cat || '') || []), i]);
   const rank = [...CATS.map(c => c.id), ...S.custom.map(c => c.id), ''];
   $('#paste-out').innerHTML = (open.length ? `<h3 style="margin-bottom:4px">Kurz prüfen</h3><ul class="review">${open.map(reviewRow).join('')}</ul>` : '') + (pasted.length ? `<h3 style="margin-bottom:8px">So wird sortiert</h3><ul class="sorted">${[...groups].sort((a, b) => rank.indexOf(a[0]) - rank.indexOf(b[0])).map(([cat, items]) => `<li><span class="tile">${catIcon(cat)}</span><span>${cat ? '' : '<b style="font-weight:600">Noch ohne Abteilung: </b>'}${items.map(i => `${esc(i.name)}${i.n ? ` <span class="soft">${esc(formatAmount(i))}</span>` : ''}`).join(', ')}</span></li>`).join('')}</ul>` : '');
-  const b = $('#paste-add'); b.disabled = !pasted.length; b.textContent = pasted.length ? `${pasted.length} Artikel hinzufügen` : 'Hinzufügen';
+  const b = $('#paste-add'); b.disabled = !pasted.length; b.textContent = pasted.length ? `${pasted.length} Artikel ${pasteTo === 'inventar' ? 'aufnehmen' : 'hinzufügen'}` : 'Hinzufügen';
 }
 
 // ---------- Meldungen ----------
@@ -639,7 +728,7 @@ function stayAwake() { if (view === 'kochen' && cooking()) native?.KeepAwake?.ke
 
 // ---------- Aktionen ----------
 const DO = {
-  tab: v => { clearToast(); if (v === 'kochen' && view === v) S.cook = null; view = v; stayAwake(); render(); window.scrollTo(0, 0); },
+  tab: v => { clearToast(); stockText = ''; if (v === 'kochen' && view === v) S.cook = null; view = v; stayAwake(); render(); window.scrollTo(0, 0); },
   close: closeSheet,
   settings: () => openSheet('settings'),
   looks: () => openSheet('looks'),
@@ -647,9 +736,10 @@ const DO = {
   frozen: () => { S.opts.frozenLast = !S.opts.frozenLast; for (const k in order) delete order[k]; save(); render(); drawSheet(); },
   demo: () => { const theme = S.opts.theme; S = demo(); S.opts.theme = theme; save(); render(); },
 
-  paste: () => { choices = Object.create(null); openSheet('paste'); },
+  paste: (to = 'liste') => { pasteTo = to; choices = Object.create(null); openSheet('paste'); },
   'paste-add': () => {
     for (const p of pasted) if (choices[p.typed]?.cat) S.learned[keyOf(p.name)] = p.cat;
+    if (pasteTo === 'inventar') { const { added: fresh, had } = L.addStock(S, pasted); flash = new Set(fresh.map(v => v.id)); closeSheet(); save(); render(); return toast(fresh.length ? `${plural(fresh.length, 'Artikel', 'Artikel')} aufgenommen${had.length ? `, ${had.length} ${had.length === 1 ? 'war' : 'waren'} schon da` : ''}` : 'Alles davon ist schon im Inventar'); }
     const items = L.addItems(S, pasted); keepNames(items.filter(i => pasted.some(p => p.name === i.name && choices[p.typed]?.keep))); closeSheet(); added(items, `${plural(items.length, 'Artikel', 'Artikel')} einsortiert`); },
   'paste-pick': typed => { const p = pasted.find(x => x.typed === typed); openSheet('pasteCat', { typed, name: p.name, cat: p.cat, text: $('#paste-text').value, top: sheet.querySelector('.sheet-body').scrollTop }); sheet.querySelector('.sheet-body').scrollTop = 0; },
   'paste-cat': cat => { choices[sheetData.typed] = { ...choices[sheetData.typed], keep: true, cat }; save(); backToPaste(); },
@@ -696,10 +786,28 @@ const DO = {
   'item-place': () => { if (!applyItem()) return; save(); render(); openSheet('place', sheetData); },
   'place-reset': () => { const i = byId(sheetData); delete market().places[i.key]; delete order[S.storeId]; save(); render(); openSheet('item', i.id); },
 
+  'item-stock': () => {
+    if (!applyItem()) return;
+    const i = byId(sheetData); const own = i.parts.find(p => p.src === 'hand' && p.n);
+    if (L.stockBy(S, i.key)) S.stock = S.stock.filter(v => v.key !== i.key); else L.addStock(S, [{ name: i.name, cat: i.cat, n: own?.n ?? null, u: own?.u || '' }]);
+    save(); render(); drawSheet();
+  },
+
+  'stock-need': id => toggleNeeded(stockById(id)),
+  'stock-quick': name => { addStock(lastWord(stockText).before + name); },
+  'stock-item': id => openSheet('stockItem', id),
+  'stock-cat': () => { if (!applyStock()) return; save(); render(); openSheet('stockCat', { id: sheetData }); },
+  'stock-set-cat': cat => { const { id, direct } = sheetData; const v = stockById(id); L.teach(S, v, cat); save(); render(); if (!direct) return openSheet('stockItem', id); closeSheet(); toast(`${v.name} gehört jetzt zu ${L.catInfo(S, cat).name}`); },
+  'stock-remove': () => { const v = stockById(sheetData); closeSheet(); undoable(`${v.name} aus dem Inventar genommen`, () => { S.stock = S.stock.filter(x => x !== v); }); },
+  'stock-pick': () => openSheet('stockPick'),
+  'stock-toggle': name => { const v = L.stockBy(S, keyOf(name)); if (v) S.stock = S.stock.filter(x => x !== v); else L.addStock(S, [{ name }]); save(); render(); drawSheet(); },
+  'used-up': k => { const { name } = cooking().r.ings[k]; toggleNeeded({ key: keyOf(name), name }); },
+
   recipe: id => { const r = recipeBy(id); openSheet('recipe', { id, n: S.onList[id] || r.portions, skip: S.onList[id] ? r.ings.filter(g => g.skip).map(g => keyOf(g.name)) : [] }); },
   portion: d => { sheetData.n = Math.min(99, Math.max(1, sheetData.n + Number(d))); drawSheet(); },
   'ing-skip': k => { const key = keyOf(recipeBy(sheetData.id).ings[k].name); const { skip } = sheetData; sheetData.skip = skip.includes(key) ? skip.filter(x => x !== key) : [...skip, key]; drawSheet(); },
   'ing-all': () => { const keys = recipeBy(sheetData.id).ings.map(g => keyOf(g.name)); sheetData.skip = keys.every(k => sheetData.skip.includes(k)) ? [] : keys; drawSheet(); },
+  'ing-home': () => { const keys = recipeBy(sheetData.id).ings.map(g => keyOf(g.name)).filter(k => L.stockBy(S, k) && !L.needed(S, k)?.parts.some(p => p.src === 'hand')); sheetData.skip = [...new Set([...sheetData.skip, ...keys])]; drawSheet(); },
   'recipe-put': () => { const r = recipeBy(sheetData.id); L.setRecipe(S, r, sheetData.n, sheetData.skip); closeSheet(); save(); render(); toast(`${r.name} steht auf der Liste`); },
   'recipe-link': () => { draft = null; loading++; openSheet('recipeLink'); },
   'sample-page': () => useRecipe(readRecipe(SAMPLE_PAGE), 'https://beispiel.example.org/ofengemuese'),
@@ -733,7 +841,7 @@ const DO = {
   },
   zoom: () => { editor.zoom = !editor.zoom; $('.editbox').classList.toggle('zoomed', editor.zoom); drawEditor(); if (editor.zoom && sel()) showSelected(); },
   'market-delete': () => openSheet('confirm', { title: 'Markt löschen?', text: `${editor.store.name} und der eingezeichnete Plan werden gelöscht.`, yes: 'Markt löschen', run: () => { const id = editor.store.id; editor = null; S.stores = S.stores.filter(m => m.id !== id); if (S.storeId === id) S.storeId = S.stores[0]?.id || null; save(); render(); } }),
-  wipe: () => openSheet('confirm', { title: 'Alles löschen?', text: 'Liste, Rezepte und Märkte werden von diesem Gerät gelöscht.', yes: 'Alles löschen', run: () => { const theme = S.opts.theme; S = L.fresh(); S.opts.theme = theme; view = 'liste'; save(); render(); } }),
+  wipe: () => openSheet('confirm', { title: 'Alles löschen?', text: 'Liste, Inventar, Rezepte und Märkte werden von diesem Gerät gelöscht.', yes: 'Alles löschen', run: () => { const theme = S.opts.theme; S = L.fresh(); S.opts.theme = theme; view = 'liste'; save(); render(); } }),
   'confirm-yes': () => { const { run } = sheetData; closeSheet(); run(); },
 
   undo: () => travel(editor.undo, editor.redo),
@@ -812,6 +920,7 @@ for (const type of ['pointerup', 'pointercancel']) document.addEventListener(typ
 document.addEventListener('contextmenu', e => { if (e.target.closest?.('[data-hold]')) e.preventDefault(); });
 document.addEventListener('input', e => {
   if (e.target.id === 'entry') refreshChips();
+  if (e.target.id === 'stock-entry') { stockText = e.target.value; refreshStock(); }
   if (e.target.id === 'custom-name') filterCats();
   if (e.target.id === 'paste-text') refreshPaste();
   if (e.target.id === 'load-text') refreshLoad();
@@ -819,12 +928,14 @@ document.addEventListener('input', e => {
 // Mehrere Zeilen im Eingabefeld gehen sonst verloren, deshalb öffnen sie das Einfügen-Fenster
 document.addEventListener('paste', e => {
   const text = e.clipboardData?.getData('text') || '';
-  if (e.target.id === 'entry' && /\n/.test(text.trim())) { e.preventDefault(); choices = Object.create(null); openSheet('paste', text); }
+  if (['entry', 'stock-entry'].includes(e.target.id) && /\n/.test(text.trim())) { e.preventDefault(); DO.paste(e.target.id === 'entry' ? 'liste' : 'inventar'); openSheet('paste', text); }
 });
 document.addEventListener('submit', e => {
   e.preventDefault();
   const kind = e.target.dataset.form;
   if (kind === 'add') { const input = $('#entry'); const items = addText(input.value); if (items.length) { input.value = ''; addedKeep(items); input.focus(); } }
+  if (kind === 'stock-add' && addStock($('#stock-entry').value)) $('#stock-entry').focus({ preventScroll: true });
+  if (kind === 'stock') { if (applyStock()) { save(); render(); closeSheet(); } }
   if (kind === 'more') { const items = addText($('#more-text').value); if (items.length) { closeSheet(); save(); render(); toast(`${items.map(i => i.name).join(', ')} eingeplant`); } }
   if (kind === 'item') { if (applyItem()) { save(); render(); closeSheet(); } }
   if (kind === 'link') loadRecipe($('#link-text').value);
@@ -846,7 +957,7 @@ document.addEventListener('submit', e => {
     S.stores.push(m); S.storeId = m.id; save(); closeSheet(); DO['edit-market'](m.id);
   }
   if (kind === 'rename') { remember(); editor.store.name = $('#m-rename').value.trim() || editor.store.name; editor.store.sample = false; save(); closeSheet(); renderEditor(); }
-  if (kind === 'custom') { const id = newCat($('#custom-name').value); if (id) DO[{ cats: 'shelf-toggle-cat', pasteCat: 'paste-cat' }[sheetName] || 'set-cat'](id); }
+  if (kind === 'custom') { const id = newCat($('#custom-name').value); if (id) DO[{ cats: 'shelf-toggle-cat', pasteCat: 'paste-cat', stockCat: 'stock-set-cat' }[sheetName] || 'set-cat'](id); }
 });
 
 native?.App?.addListener?.('backButton', () => {

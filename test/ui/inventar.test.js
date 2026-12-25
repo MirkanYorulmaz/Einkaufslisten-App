@@ -1,0 +1,70 @@
+import test from 'node:test';
+import { open, assert } from './helper.js';
+
+const enter = async (t, o) => { const e = await open(t, o); await e.tab('Inventar'); const { page } = e;
+  return { ...e, count: () => page.innerText('#stock-count'), put: async text => { await page.fill('#stock-entry', text); await page.press('#stock-entry', 'Enter'); },
+    need: n => page.locator('.stock li', { has: page.locator(`b:text-is("${n}")`) }).locator('.tick'), dots: n => page.click(`[aria-label="${n} bearbeiten"]`), stock: async () => (await e.state()).stock }; };
+
+test('Leeres Inventar: Typisches antippen, wieder abwählen', async t => {
+  const e = await enter(t, { demo: false }); const { page } = e; assert.match(await page.innerText('#stock'), /Was soll nie ausgehen/);
+  await page.click('text=Typisches auswählen'); await page.click('.chip >> text=Toilettenpapier'); await page.click('.chip >> text=Kaffee >> nth=0'); await page.click('.chip[data-arg=Kaffee], .chip[data-arg=Kaffeefilter][aria-pressed=true]');
+  assert.equal((await e.stock()).length, 1); await e.foot(); assert.equal(await page.locator('.stock li').count(), 1); assert.match(await e.count(), /Tippe an, was fehlt/);
+});
+test('Was fehlt, steht auf der Liste und ist nach dem Einkauf wieder da', async t => {
+  const e = await enter(t); const { page } = e; assert.equal(await e.count(), '3 von 17 fehlen und stehen auf der Liste');
+  await e.need('Zahnpasta').click(); assert.equal(await e.need('Zahnpasta').getAttribute('aria-pressed'), 'true'); assert.match(await e.need('Zahnpasta').innerText(), /Fehlt, steht auf der Liste/); assert.ok((await e.names()).includes('Zahnpasta'));
+  await e.need('Zahnpasta').click(); assert.ok(!(await e.names()).includes('Zahnpasta')); assert.equal(await e.toast(), 'Zahnpasta von der Liste genommen | Rückgängig'); await page.click('[data-do=toast-undo]'); assert.ok((await e.names()).includes('Zahnpasta'));
+  await e.tab('Liste'); await page.click('[data-do=shop]'); await e.tick('Zahnpasta').click(); await page.click('.bar [data-do=leave]'); await e.tab('Inventar'); assert.match(await e.need('Zahnpasta').innerText(), /Liegt schon im Wagen/);
+  await e.tab('Liste'); await page.click('.both [data-do=finish]'); await e.tab('Inventar'); assert.equal(await e.need('Zahnpasta').innerText(), 'Zahnpasta');
+});
+test('Suchen und ergänzen im selben Feld', async t => {
+  const e = await enter(t); const { page } = e;
+  await page.fill('#stock-entry', 'spül'); assert.equal(await page.locator('.stock li').count(), 1); assert.ok(await page.locator('#stock-chips .chip').count() > 1); assert.equal(await page.locator('#stock-chips [data-arg=Spülmittel]').count(), 0);
+  await page.click('#stock-chips >> text=Spülmaschinentabs'); assert.equal(await e.toast(), 'Spülmaschinentabs aufgenommen | Fehlt gerade'); assert.equal(await page.inputValue('#stock-entry'), '');
+  await page.click('[data-do=toast-undo]'); assert.ok((await e.names()).includes('Spülmaschinentabs'));
+  await e.put('Reis'); assert.match(await e.toast(), /schon im Inventar/); await e.put('Reis, Mehl'); assert.match(await e.toast(), /Alles davon/); await e.put('Essig, Alufolie'); assert.match(await e.toast(), /^2 Sachen aufgenommen/);
+  await page.fill('#stock-entry', 'Zorbfix'); assert.match(await page.innerText('#stock'), /noch nicht im Inventar/); await e.put('  '); assert.equal((await e.stock()).length, 20);
+});
+test('Tippfehler und Unbekanntes', async t => {
+  const e = await enter(t, { demo: false }); const { page } = e;
+  await e.put('Kafee'); assert.equal(await e.toast(), '„Kafee“ als Kaffee aufgenommen | So lassen'); await page.click('[data-do=toast-undo]'); assert.deepEqual((await e.stock()).map(v => v.name), ['Kafee']);
+  await e.put('Waschmitel, Shampo'); assert.match(await e.toast(), /2 Schreibweisen/);
+  await e.put('Zorbfix'); await page.click('[data-do=toast-undo]'); await page.fill('#custom-name', 'Hobbyraum'); await page.click('#custom-add'); assert.match(await e.toast(), /Zorbfix gehört jetzt zu Hobbyraum/); assert.match(await page.innerText('#stock'), /Hobbyraum/);
+  await e.put('Quaxi, Blorbi'); assert.match(await e.toast(), /2 Sachen kennt/);
+});
+test('Bearbeiten: Kaufmenge, Name, Abteilung, Entfernen', async t => {
+  const e = await enter(t); const { page } = e; await e.dots('Batterien');
+  await page.fill('#amount0', 'viele'); await e.foot(); assert.match(await e.toast(), /Menge als Zahl/); await page.click('[data-do=stock-cat]'); assert.ok(await page.isVisible('#amount0'));
+  await page.fill('#amount0', '4'); await page.click('[aria-label=Mehr]'); await page.click('[aria-label=Mehr]'); await page.click('[aria-label=Weniger]'); await page.fill('#stock-name', 'Akkus');
+  await page.click('[data-do=stock-cat]'); await page.click('.cat[data-arg=aktion]'); await e.foot(); assert.match(await e.need('Akkus').innerText(), /Du kaufst 5/);
+  await e.need('Akkus').click(); const i = (await e.state()).items.find(x => x.name === 'Akkus'); assert.deepEqual([i.cat, i.parts[0].n], ['aktion', 5]); assert.match(await e.need('Akkus').innerText(), /Liste: 5/);
+  await e.dots('Akkus'); await page.fill('#amount0', ''); await page.click('[data-do=stock-remove]'); assert.equal((await e.stock()).length, 16); await page.click('[data-do=toast-undo]'); assert.equal((await e.stock()).length, 17);
+});
+test('Ganze Liste ins Inventar einfügen', async t => {
+  const e = await enter(t); const { page } = e; await page.click('[data-arg=inventar][data-do=paste]'); assert.match(await page.innerText('.sheet-head'), /Ins Inventar/);
+  await page.fill('#paste-text', 'Reis\n2 Shampoo\nZorbfix'); assert.equal(await page.innerText('#paste-add'), '3 Artikel aufnehmen'); await page.click('[data-do=paste-pick]'); await page.click('.cat[data-arg=drogerie]'); await e.foot();
+  assert.equal(await e.toast(), '2 Artikel aufgenommen, 1 war schon da'); assert.deepEqual((await e.stock()).slice(-2).map(v => [v.name, v.n, v.cat]), [['Shampoo', 2, 'drogerie'], ['Zorbfix', null, 'drogerie']]); assert.equal((await e.names()).length, 16);
+  await page.evaluate(() => { const d = new DataTransfer(); d.setData('text', 'Reis\nMehl'); document.querySelector('#stock-entry').dispatchEvent(new ClipboardEvent('paste', { clipboardData: d, bubbles: true, cancelable: true })); });
+  await e.foot(); assert.match(await e.toast(), /Alles davon/);
+  await e.tab('Liste'); await page.click('[data-do=paste]'); assert.match(await page.innerText('.sheet-head'), /Liste einfügen/);
+});
+test('Artikel aus der Liste ins Inventar aufnehmen', async t => {
+  const e = await open(t); const { page } = e; await page.click('.name >> text=Mineralwasser'); const sw = page.locator('[data-do=item-stock]'); assert.equal(await sw.getAttribute('aria-checked'), 'false');
+  await sw.click(); assert.equal(await sw.getAttribute('aria-checked'), 'true'); const v = (await e.state()).stock.at(-1); assert.deepEqual([v.name, v.n, v.cat], ['Mineralwasser', 6, 'wasser']);
+  await sw.click(); assert.equal((await e.state()).stock.length, 17); await page.fill('#amount0', 'viele'); await sw.click(); assert.match(await e.toast(), /Menge als Zahl/);
+});
+test('Rezept: Vorhandenes auf einmal abwählen', async t => {
+  const e = await open(t); const { page } = e; await e.tab('Rezepte'); await page.click('.card .open >> text=Pfannkuchen'); assert.equal(await page.locator('.note').count(), 4, 'Milch steht auf der Liste, ist also nicht zu Hause');
+  assert.match(await page.innerText('.sheet-body'), /5 von 5/); await page.click('[data-do=ing-home]'); assert.match(await page.innerText('.sheet-body'), /1 von 5/); assert.equal(await page.locator('[data-do=ing-home]').count(), 0);
+});
+test('Nach dem Kochen Leeres antippen, Rezeptzutaten bleiben stehen', async t => {
+  const e = await open(t); const { page } = e; await e.tab('Kochen'); await page.click('text=Pfannkuchen'); for (let i = 0; i < 3; i++) await page.click(`.step >> nth=${i}`);
+  assert.match(await page.innerText('main'), /Ist etwas leer geworden/); await page.click('.chip >> text=Eier'); assert.ok((await e.names()).includes('Eier')); assert.equal(await page.locator('.chip >> text=Eier').getAttribute('aria-pressed'), 'true');
+  await page.click('.chip >> text=Eier'); assert.ok(!(await e.names()).includes('Eier')); await page.click('[data-do=cook-close].wide');
+  await page.click('text=Rote Linsensuppe'); const n = await page.locator('.step').count(); for (let i = 0; i < n; i++) await page.click(`.step >> nth=${i}`);
+  await page.click('.chip >> text=Rote Linsen'); assert.match(await e.toast(), /bleibt auf der Liste, ein Rezept braucht es/);
+});
+test('Schmaler Bildschirm: fünf Bereiche passen, nichts läuft über', async t => {
+  const e = await enter(t, { width: 320 }); await e.put(`Extralanger${'n'.repeat(60)}ame`);
+  for (const v of ['Liste', 'Inventar', 'Rezepte', 'Märkte', 'Kochen']) { await e.tab(v); assert.deepEqual(await e.page.evaluate(() => [document.documentElement.scrollWidth <= innerWidth, [...document.querySelectorAll('.tabs button')].every(b => b.scrollWidth <= b.clientWidth)]), [true, true], v); }
+});

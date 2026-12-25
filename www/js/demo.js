@@ -1,5 +1,5 @@
 // Beispiel zum Ausprobieren. Der Marktplan ist ausgedacht und zeigt keine echte Filiale.
-import { fresh, addItems, saveRecipe, setRecipe, uid } from './list.js';
+import { fresh, addItems, addStock, saveRecipe, setRecipe, uid } from './list.js';
 import { parseList } from './parse.js';
 import { TEMPLATES } from './templates.js';
 
@@ -7,6 +7,8 @@ export function newStore(name, template) {
   const t = structuredClone(template);
   return { id: uid('m'), name, sample: false, w: t.w, h: t.h, entry: t.entry, exit: t.exit, shelves: t.shelves.map(s => ({ ...s, id: uid('s') })), places: { ...t.places } };
 }
+
+export const DEMO_STOCK = 'Milch\nEier\nButter\nKaffee\nNudeln\nReis\nMehl\nSalz\nOlivenöl\nKüchenrolle\nToilettenpapier\nSpülmittel\nMüllbeutel\nWaschmittel\nZahnpasta\nDuschgel\nBatterien';
 
 export const DEMO_STEPS = {
   'Rote Linsensuppe': 'Zwiebel, Knoblauch und Möhren schälen und klein würfeln.\n\nIn etwas Öl bei mittlerer Hitze 5 Minuten anbraten. Tomatenmark und Kreuzkümmel dazugeben und kurz mitrösten.\n\nLinsen und Gemüsebrühe zugeben, aufkochen und 15 Minuten leise köcheln lassen, bis die Linsen weich sind.\n\nPürieren, mit Zitronensaft abschmecken und heiß servieren.',
@@ -28,5 +30,6 @@ export function demo() {
   saveRecipe(s, null, { name: 'Pfannkuchen', steps: DEMO_STEPS['Pfannkuchen'], portions: 2, text: '200 g Mehl\n350 ml Milch\n3 Eier\n1 Prise Salz\n30 g Butter' });
   addItems(s, parseList('2 Milch\nBananen\nFladenbrot\n1 Naturjoghurt\nKaffee\nTiefkühlpizza\nKüchenrolle\n6 Mineralwasser'));
   setRecipe(s, soup, 4);
+  addStock(s, parseList(DEMO_STOCK));
   return s;
 }

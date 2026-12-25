@@ -46,7 +46,7 @@ test('Sicherung: nur bekannte Felder, saubere Kennungen, keine Doppelten', () =>
 test('Zufällige Daten bringen Sicherung und Marktcode nie zum Absturz', () => {
   const junk = d => (d > 3 ? pick([null, 1, -1, 'x', '', true, 1e308, NaN]) : pick([() => null, () => rand(100) - 20, () => 'abc'.repeat(rand(40)), () => Array.from({ length: rand(5) }, () => junk(d + 1)), () => Object.fromEntries(['id', 'name', 'items', 'stores', 'shelves', 'x', 'y', 'w', 'h', 'cats', 'parts', 'ings', 'at', 'cell', 'entry'].filter(() => rand(2)).map(k => [k, junk(d + 1)]))])());
   for (let i = 0; i < 400; i++) {
-    const raw = { v: 1 }; for (const k of ['items', 'recipes', 'stores', 'custom', 'learned', 'freq', 'onList', 'opts', 'cook', 'storeId']) raw[k] = junk(0);
+    const raw = { v: 1 }; for (const k of ['stock', 'items', 'recipes', 'stores', 'custom', 'learned', 'freq', 'onList', 'opts', 'cook', 'storeId']) raw[k] = junk(0);
     const s = clean(raw); assert.deepEqual(JSON.parse(JSON.stringify(clean(JSON.parse(JSON.stringify(s))))), JSON.parse(JSON.stringify(s)), 'zweites Einlesen ändert nichts');
     for (const m of s.stores) { assert.ok(m.shelves.every(x => fits(m, x))); plan(m, [{ key: 'x', cat: 'obst' }]); }
     readMarkets(fresh(), `LL1:${Buffer.from(JSON.stringify(junk(0)) ?? 'null').toString('base64')}.`);

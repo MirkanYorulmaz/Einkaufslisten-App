@@ -65,14 +65,14 @@ function rank(flat, dictionary) {
 }
 const pickSure = list => (list[0]?.sure && !(list[1] && list[1].score <= list[0].score) ? list[0].name : null);
 
-/** Eigene Wörter: mehrfach benutzt oder bewusst so gelassen */
-const ownWords = state => Object.entries(state.freq).filter(([key, f]) => f.c > 1 || state.learned[key])
-  .map(([key, f]) => ({ name: f.name, key, flat: joined(f.name) }));
+/** Eigene Wörter: mehrfach benutzt, bewusst so gelassen oder im Inventar */
+const ownWords = state => [...Object.entries(state.freq).filter(([key, f]) => f.c > 1 || state.learned[key]).map(([key, f]) => ({ name: f.name, key })), ...(state.stock || [])]
+  .map(({ name, key }) => ({ name, key, flat: joined(name) }));
 
 // Beim Tippen im Einfügen-Fenster wird dieselbe Liste ständig neu geprüft, deshalb die Ergebnisse merken
 let memory = new Map(); let stamp = '';
 export function check(name, state) {
-  const now = `${Object.keys(state.learned).length}/${Object.entries(state.freq).filter(([, f]) => f.c > 1).map(([k]) => k).join()}`;
+  const now = `${Object.keys(state.learned).length}/${Object.entries(state.freq).filter(([, f]) => f.c > 1).map(([k]) => k).join()}/${(state.stock || []).map(v => v.key).join()}`;
   if (now !== stamp || memory.size > 3000) { memory = new Map(); stamp = now; }
   if (!memory.has(name)) memory.set(name, lookup(name, state));
   return memory.get(name);
