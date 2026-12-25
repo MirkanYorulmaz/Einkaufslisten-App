@@ -1,9 +1,10 @@
 import { CATS, keyOf, suggest } from './catalog.js';
-import { parseList, parseAmounts, recognise, formatAmounts, formatAmount, stepAmount, sumAmounts } from './parse.js';
+import { parseList, parseAmounts, recognise, formatAmounts, formatAmount, stepAmount, sumAmounts, parseIngredients } from './parse.js';
 import { plan, unreachable } from './route.js';
 import * as L from './list.js';
 import { TEMPLATES, mirror } from './templates.js';
-import { demo, newStore } from './demo.js';
+import { demo, newStore, DEMO_STEPS, SAMPLE_PAGE } from './demo.js';
+import { findUrl, readRecipe, siteOf } from './webrecipe.js';
 import { catIcon, ui } from './icons.js';
 import { mapSvg, mapInner } from './map.js';
 import { check } from './spell.js';
@@ -69,11 +70,13 @@ function render() {
   if (editor) return renderEditor();
   if (shopping) return renderShopping();
   app.className = '';
-  app.innerHTML = { liste: viewList, rezepte: viewRecipes, maerkte: viewMarkets }[view]() + tabs();
+  app.innerHTML = { liste: viewList, rezepte: viewRecipes, maerkte: viewMarkets, kochen: viewCook }[view]() + tabs();
   if (view === 'liste') refreshList();
+  const row = app.querySelector('.pickrow'); const on = row?.querySelector('[aria-pressed=true]');
+  if (on) row.scrollLeft = on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2;
 }
 
-const tabs = () => `<nav class="tabs">${[['liste', 'list', 'Liste'], ['rezepte', 'book', 'Rezepte'], ['maerkte', 'shop', 'Märkte']]
+const tabs = () => `<nav class="tabs">${[['liste', 'list', 'Liste'], ['rezepte', 'book', 'Rezepte'], ['maerkte', 'shop', 'Märkte'], ['kochen', 'pot', 'Kochen']]
   .map(([v, i, t]) => `<button data-do="tab" data-arg="${v}"${view === v ? ' aria-current="page"' : ''}>${ui(i)}${t}</button>`).join('')}</nav>`;
 
 const viewList = () => `
@@ -136,11 +139,12 @@ function refreshChips() {
 }
 
 const viewRecipes = () => `
-  <header class="head"><h1>Rezepte</h1><p>Ein Tipp auf Plus setzt alle Zutaten auf die Liste.</p></header>
+  <header class="head"><h1>Rezepte</h1><p>Plus setzt alle Zutaten auf die Liste. Tippe auf den Namen, um einzelne abzuwählen.</p></header>
   <main class="main">
     ${S.recipes.map(r => { const n = S.onList[r.id]; return `<article class="card"><button class="open" data-do="recipe" data-arg="${esc(r.id)}"><b>${esc(r.name)}</b><span class="soft">${n ? `${plural(n, 'Portion', 'Portionen')} auf der Liste` : plural(r.ings.length, 'Zutat', 'Zutaten')}</span></button><button class="icon ${n ? 'on' : ''}" style="${n ? '' : 'background:var(--act);color:var(--on-act)'}" data-do="recipe-toggle" data-arg="${esc(r.id)}" aria-pressed="${!!n}" aria-label="${esc(r.name)} ${n ? 'von der Liste nehmen' : 'auf die Liste setzen'}">${ui(n ? 'check' : 'plus')}</button></article>`; }).join('')
-      || '<div class="empty"><h2>Lege dein erstes Rezept an</h2><p>Kopiere die Zutatenliste aus deinem Rezept hinein, eine Zutat je Zeile. Die Mengen werden erkannt.</p></div>'}
-    <button class="btn line wide" data-do="recipe-edit">${ui('plus')}Neues Rezept</button>
+      || '<div class="empty"><h2>Lege dein erstes Rezept an</h2><p>Lade es per Link von einer Webseite oder trage die Zutaten selbst ein.</p></div>'}
+    <button class="btn wide" data-do="recipe-link">${ui('link')}Rezept von Webseite laden</button>
+    <button class="btn line wide" data-do="recipe-edit">${ui('plus')}Rezept selbst eintragen</button>
   </main>`;
 
 const viewMarkets = () => `
@@ -152,6 +156,54 @@ const viewMarkets = () => `
     <button class="btn line wide" data-do="load-market">${ui('load')}Markt importieren</button>
     ${S.stores.length > 1 ? `<button class="btn line wide" data-do="share-market">${ui('share')}Alle Märkte teilen</button>` : ''}
   </main>`;
+
+// ---------- Kochen ----------
+function cooking() {
+  const pick = S.recipes.find(r => r.id === S.cook?.id) || S.recipes.find(r => S.onList[r.id]) || S.recipes[0];
+  if (!pick) return null;
+  if (S.cook?.id !== pick.id) S.cook = { id: pick.id, n: null, done: [] };
+  return { r: pick, n: S.cook.n || S.onList[pick.id] || pick.portions, done: S.cook.done };
+}
+function viewCook() {
+  const c = cooking();
+  if (!c) return `<header class="head"><h1>Kochen</h1><p>Hier steht die Zubereitung deiner Rezepte.</p></header><main class="main"><div class="empty"><h2>Noch kein Rezept</h2><p>Sobald du ein Rezept gespeichert hast, kannst du es hier Schritt für Schritt nachkochen.</p><button class="btn" data-do="recipe-link">${ui('link')}Rezept von Webseite laden</button></div></main>`;
+  const { r, n, done } = c; const f = n / r.portions; const isPart = t => /^.{1,60}:$/.test(t);
+  const number = i => r.steps.slice(0, i + 1).filter(t => !isPart(t)).length;
+  const all = [...S.recipes].sort((a, b) => !!S.onList[b.id] - !!S.onList[a.id]);
+  return `<header class="head"><h1>Kochen</h1><p>${esc(r.name)}</p></header>
+  <main class="main">
+    ${all.length > 1 ? `<div class="chips pickrow">${all.map(x => `<button class="chip" data-do="cook" data-arg="${esc(x.id)}" aria-pressed="${x.id === r.id}">${S.onList[x.id] ? ui('list') : ''}${esc(x.name)}</button>`).join('')}</div>` : ''}
+    <div class="row"><h2 class="grow">Zutaten</h2><div class="stepper"><button class="icon" data-do="cook-portion" data-arg="-1" aria-label="Weniger Portionen">${ui('minus')}</button><b>${n}</b><button class="icon" data-do="cook-portion" data-arg="1" aria-label="Mehr Portionen">${ui('plus')}</button></div><span>${n === 1 ? 'Portion' : 'Port.'}</span></div>
+    <ul class="needs">${r.ings.map(g => `<li><b>${esc(formatAmount({ n: g.n && g.n * f, u: g.u }))}</b><span>${esc(g.name)}</span></li>`).join('')}</ul>
+    <h2>Zubereitung</h2>
+    ${r.steps.length ? `${n !== r.portions && /\d/.test(r.steps.join('')) ? `<p class="notice small">Mengen im Text unten gelten für ${plural(r.portions, 'Portion', 'Portionen')}, nur die Zutaten oben sind umgerechnet.</p>` : ''}<ol class="steps">${r.steps.map((t, i) => (isPart(t) ? `<li class="part"><h3>${esc(t.slice(0, -1))}</h3></li>` : `<li><button class="step${done.includes(i) ? ' isdone' : ''}" role="checkbox" aria-checked="${done.includes(i)}" data-do="step" data-arg="${i}"><span class="num">${done.includes(i) ? ui('check') : number(i)}</span><span>${esc(t)}</span></button></li>`)).join('')}</ol>`
+    : `<div class="empty"><p>Für dieses Rezept ist noch keine Zubereitung gespeichert.</p><button class="btn line" data-do="recipe-edit" data-arg="${esc(r.id)}">${ui('edit')}Zubereitung ergänzen</button></div>`}
+    ${r.url ? `<p class="soft">Quelle: <a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">${esc(siteOf(r.url))}</a></p>` : ''}
+  </main>`;
+}
+
+// ---------- Rezept von einer Webseite ----------
+let draft = null; let loading = 0;
+async function loadRecipe(text) {
+  const out = html => { const o = $('#link-out'); if (o) o.innerHTML = html; const b = $('#link-go'); if (b) { b.disabled = false; b.textContent = 'Rezept laden'; } };
+  const byHand = '<button class="btn small line" data-do="recipe-edit">Selbst eintragen</button>';
+  const url = findUrl(text);
+  if (!url) return out('<p class="notice">Das ist kein Link. Er beginnt meistens mit https:// und lässt sich oben in der Adresszeile kopieren.</p>');
+  if (!native) return out(`<div class="notice stack" style="gap:12px"><p>In dieser Vorschau darf die App keine fremden Webseiten öffnen. In der installierten App lädt sie hier das Rezept von ${esc(siteOf(url))}.</p><button class="btn small" data-do="sample-page">Mit einer Beispielseite ausprobieren</button></div>`);
+  const run = ++loading; const b = $('#link-go'); b.disabled = true; b.textContent = 'Lädt …'; $('#link-out').innerHTML = '';
+  let page;
+  try {
+    page = await native.CapacitorHttp.get({ url, responseType: 'text', connectTimeout: 15000, readTimeout: 20000, headers: { Accept: 'text/html,application/xhtml+xml', 'Accept-Language': 'de-DE,de;q=0.9,en;q=0.5' } });
+  } catch { if (run === loading) out('<p class="notice">Die Seite ist nicht erreichbar. Prüfe deine Internetverbindung und den Link.</p>'); return; }
+  if (run !== loading || sheetName !== 'recipeLink') return;
+  if (page.status >= 400) return out(`<div class="notice stack" style="gap:12px"><p>${esc(siteOf(url))} ${page.status === 404 ? 'kennt diese Adresse nicht. Prüfe den Link.' : 'lässt sich von der App nicht laden. Kopiere Zutaten und Zubereitung von Hand.'}</p>${byHand}</div>`);
+  if (!useRecipe(readRecipe(typeof page.data === 'string' ? page.data : JSON.stringify(page.data ?? '')), url)) out(`<div class="notice stack" style="gap:12px"><p>Auf dieser Seite steckt kein Rezept, das die App lesen kann. Kopiere Zutaten und Zubereitung von Hand.</p>${byHand}</div>`);
+}
+function useRecipe(found, url) {
+  if (!found) return false;
+  draft = { ...found, url }; openSheet('recipeEdit', null);
+  return true;
+}
 
 // ---------- Einkauf ----------
 function renderShopping() {
@@ -413,20 +465,25 @@ const SHEETS = {
   more: () => ['Etwas vergessen?', `<form data-form="more"><label for="more-text">Artikel</label><div class="row"><input id="more-text" autocomplete="off" enterkeyhint="done" placeholder="Butter, 2 Zitronen"><button class="btn">Dazu</button></div></form><p class="soft">Der Weg wird ab deinem Standort neu berechnet.</p>`],
 
   recipe: () => {
-    const r = S.recipes.find(x => x.id === sheetData.id); const n = sheetData.n; const f = n / r.portions; const on = S.onList[r.id];
+    const { id, n, skip } = sheetData; const r = S.recipes.find(x => x.id === id); const f = n / r.portions; const on = S.onList[r.id];
+    const off = g => skip.includes(keyOf(g.name)); const count = r.ings.filter(g => !off(g)).length;
     return [r.name, `
-      <div class="row"><div class="stepper"><button class="icon" data-do="portion" data-arg="-1" aria-label="Weniger Portionen">${ui('minus')}</button><b>${n}</b><button class="icon" data-do="portion" data-arg="1" aria-label="Mehr Portionen">${ui('plus')}</button></div><span>${n === 1 ? 'Portion' : 'Portionen'}</span></div>
-      <div><p class="soft small" style="margin-bottom:4px">Nimm den Haken weg bei allem, was du immer zu Hause hast.</p>
-      ${r.ings.map((g, k) => `<div class="line${g.skip ? '' : ' isdone'}"><button class="tick" role="checkbox" aria-checked="${!g.skip}" data-do="ing-skip" data-arg="${k}"><span class="box">${ui('check')}</span><span><b style="text-decoration:none;color:${g.skip ? 'var(--soft)' : 'inherit'}">${esc(g.name)}</b><span class="amount">${esc(formatAmount({ n: g.n && g.n * f, u: g.u }))}</span></span></button></div>`).join('')}</div>
-      <button class="btn line" data-do="recipe-edit" data-arg="${esc(r.id)}">${ui('edit')}Rezept bearbeiten</button>`,
-      `${on ? '<button class="btn danger" data-do="recipe-clear">Von der Liste</button>' : ''}<button class="btn" data-do="recipe-put">${on ? 'Übernehmen' : 'Auf die Liste'}</button>`];
+      <div class="row"><div class="stepper"><button class="icon" data-do="portion" data-arg="-1" aria-label="Weniger Portionen">${ui('minus')}</button><b>${n}</b><button class="icon" data-do="portion" data-arg="1" aria-label="Mehr Portionen">${ui('plus')}</button></div><span class="grow">${n === 1 ? 'Portion' : 'Portionen'}</span></div>
+      <div><p>Welche Zutaten brauchst du? Nimm den Haken weg bei allem, was du schon zu Hause hast.</p>
+      <div class="row" style="margin-top:8px"><span class="soft grow">${count} von ${r.ings.length} ausgewählt</span><button class="chip" data-do="ing-all">${count ? 'Alle abwählen' : 'Alle auswählen'}</button></div>
+      ${r.ings.map((g, k) => `<div class="line${off(g) ? '' : ' isdone'}"><button class="tick" role="checkbox" aria-checked="${!off(g)}" data-do="ing-skip" data-arg="${k}"><span class="box">${ui('check')}</span><span><b style="text-decoration:none;color:${off(g) ? 'var(--soft)' : 'inherit'}">${esc(g.name)}</b><span class="amount">${esc(formatAmount({ n: g.n && g.n * f, u: g.u }))}</span></span></button></div>`).join('')}</div>
+      <button class="btn line" data-do="cook" data-arg="${esc(r.id)}">${ui('pot')}Zubereitung ansehen</button><button class="btn line" data-do="recipe-edit" data-arg="${esc(r.id)}">${ui('edit')}Rezept bearbeiten</button>${r.url ? `<p class="soft">Quelle: <a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">${esc(siteOf(r.url))}</a></p>` : ''}`,
+      `${on ? '<button class="btn danger" data-do="recipe-clear">Von der Liste</button>' : ''}<button class="btn" data-do="recipe-put"${count ? '' : ' disabled'}>${on ? 'Übernehmen' : `${plural(count, 'Zutat', 'Zutaten')} auf die Liste`}</button>`];
   },
+  recipeLink: () => ['Rezept von Webseite', `<p>Öffne das Rezept im Browser und kopiere den Link, zum Beispiel über „Teilen“ und „Link kopieren“.</p>${clipButton('link-text')}<form data-form="link" id="link-form"><label for="link-text">Link zum Rezept</label><input id="link-text" inputmode="url" autocapitalize="none" autocomplete="off" spellcheck="false" enterkeyhint="go" placeholder="https://www.chefkoch.de/rezepte/…"></form><div id="link-out" aria-live="polite"></div>`, '<button class="btn" form="link-form" id="link-go">Rezept laden</button>'],
   recipeEdit: () => {
-    const r = S.recipes.find(x => x.id === sheetData);
-    return [r ? 'Rezept bearbeiten' : 'Neues Rezept', `<form data-form="recipe" id="recipe-form" class="stack">
-      <div><label for="r-name">Name</label><input id="r-name" required maxlength="80" value="${esc(r?.name)}" placeholder="Linsensuppe"></div>
-      <div><label for="r-portions">Portionen</label><input id="r-portions" type="number" inputmode="numeric" min="1" max="99" value="${r?.portions || 2}"></div>
-      <div><label for="r-text">Zutaten, eine je Zeile</label>${clipButton('r-text')}<textarea id="r-text" required placeholder="250 g rote Linsen\n1 Zwiebel\n1 l Gemüsebrühe">${esc(r?.ings.map(g => `${formatAmount(g)} ${g.name}`.trim()).join('\n'))}</textarea></div></form>
+    const r = S.recipes.find(x => x.id === sheetData); const d = !r && draft;
+    const lines = d ? parseIngredients(d.ingredients.join('\n')) : r?.ings || [];
+    return [r ? 'Rezept bearbeiten' : d ? 'Rezept prüfen' : 'Neues Rezept', `${d ? `<p class="notice">Geladen von ${esc(siteOf(d.url))}. Schau kurz drüber und speichere es dann.${d.portions ? '' : ' Die Portionen standen nicht dabei.'}${d.steps.length ? '' : ' Eine Zubereitung stand nicht dabei.'}</p>` : ''}<form data-form="recipe" id="recipe-form" class="stack">
+      <div><label for="r-name">Name</label><input id="r-name" required maxlength="80" value="${esc(r?.name ?? (d?.name || ''))}" placeholder="Linsensuppe"></div>
+      <div><label for="r-portions">Portionen</label><input id="r-portions" type="number" inputmode="numeric" min="1" max="99" value="${r?.portions || (d && (d.portions || 4)) || 2}"></div>
+      <div><label for="r-text">Zutaten, eine je Zeile</label>${d ? '' : clipButton('r-text')}<textarea id="r-text" required placeholder="250 g rote Linsen\n1 Zwiebel\n1 l Gemüsebrühe">${esc(lines.map(g => `${formatAmount(g)} ${g.name}`.trim()).join('\n'))}</textarea></div>
+      <div><label for="r-steps">Zubereitung, ein Absatz je Schritt</label>${d ? '' : clipButton('r-steps')}<textarea id="r-steps" placeholder="Zwiebel würfeln und anbraten.\n\nLinsen und Brühe dazugeben.">${esc((d ? d.steps : r?.steps || []).join('\n\n'))}</textarea></div></form>
       ${r ? `<button class="btn danger" data-do="recipe-delete" data-arg="${esc(r.id)}">${ui('trash')}Rezept löschen</button>` : ''}`,
       '<button class="btn" form="recipe-form">Rezept speichern</button>'];
   },
@@ -555,7 +612,7 @@ const recipeBy = id => S.recipes.find(r => r.id === id);
 
 // ---------- Aktionen ----------
 const DO = {
-  tab: v => { clearToast(); view = v; render(); window.scrollTo(0, 0); },
+  tab: v => { clearToast(); view = v; if (v === 'kochen') { cooking(); native?.KeepAwake?.keepAwake?.(); } else native?.KeepAwake?.allowSleep?.(); render(); window.scrollTo(0, 0); },
   close: closeSheet,
   settings: () => openSheet('settings'),
   looks: () => openSheet('looks'),
@@ -582,8 +639,9 @@ const DO = {
     const field = $(`#${id}`); if (!field) return;
     if (!text?.trim()) return toast('In der Zwischenablage ist kein Text.');
     const now = field.value.trim();
-    field.value = now && id !== 'load-text' && id !== 'backup' ? `${now}\n${text}` : text;
+    field.value = now && !['load-text', 'backup', 'link-text'].includes(id) ? `${now}\n${text}` : text;
     field.dispatchEvent(new Event('input', { bubbles: true }));
+    if (id === 'link-text') loadRecipe(text);
   },
   'fix-keep': typed => { choices[typed] = { keep: true }; refreshPaste(); },
   'fix-name': arg => { const [typed, name] = JSON.parse(arg); choices[typed] = { name }; refreshPaste(); },
@@ -611,14 +669,20 @@ const DO = {
   'item-place': () => { if (!applyItem()) return; save(); render(); openSheet('place', sheetData); },
   'place-reset': () => { const i = byId(sheetData); delete market().places[i.key]; delete order[S.storeId]; save(); render(); openSheet('item', i.id); },
 
-  recipe: id => openSheet('recipe', { id, n: S.onList[id] || recipeBy(id).portions }),
+  recipe: id => { const r = recipeBy(id); openSheet('recipe', { id, n: S.onList[id] || r.portions, skip: S.onList[id] ? r.ings.filter(g => g.skip).map(g => keyOf(g.name)) : [] }); },
   portion: d => { sheetData.n = Math.min(99, Math.max(1, sheetData.n + Number(d))); drawSheet(); },
-  'ing-skip': k => { const g = recipeBy(sheetData.id).ings[k]; g.skip = !g.skip; save(); drawSheet(); },
-  'recipe-put': () => { const r = recipeBy(sheetData.id); const items = L.setRecipe(S, r, sheetData.n); closeSheet(); save(); render(); toast(items.length ? `${r.name} steht auf der Liste` : 'Alle Zutaten sind abgewählt'); },
+  'ing-skip': k => { const key = keyOf(recipeBy(sheetData.id).ings[k].name); const { skip } = sheetData; sheetData.skip = skip.includes(key) ? skip.filter(x => x !== key) : [...skip, key]; drawSheet(); },
+  'ing-all': () => { const keys = recipeBy(sheetData.id).ings.map(g => keyOf(g.name)); sheetData.skip = keys.every(k => sheetData.skip.includes(k)) ? [] : keys; drawSheet(); },
+  'recipe-put': () => { const r = recipeBy(sheetData.id); L.setRecipe(S, r, sheetData.n, sheetData.skip); closeSheet(); save(); render(); toast(`${r.name} steht auf der Liste`); },
+  'recipe-link': () => { draft = null; openSheet('recipeLink'); },
+  'sample-page': () => useRecipe(readRecipe(SAMPLE_PAGE), 'https://beispiel.example.org/ofengemuese'),
+  cook: id => { if (S.cook?.id !== id) S.cook = { id, n: null, done: [] }; closeSheet(); save(); DO.tab('kochen'); },
+  'cook-portion': d => { const c = cooking(); S.cook.n = Math.min(99, Math.max(1, c.n + Number(d))); save(); const y = window.scrollY; render(); window.scrollTo(0, y); },
+  step: i => { const k = Number(i); const { done } = S.cook; S.cook.done = done.includes(k) ? done.filter(x => x !== k) : [...done, k]; save(); const y = window.scrollY; render(); window.scrollTo(0, y); },
   'recipe-clear': () => { const r = recipeBy(sheetData.id); closeSheet(); DO['recipe-off'](r.id); },
   'recipe-off': id => { const r = recipeBy(id); undoable(`${r.name} von der Liste genommen`, () => L.setRecipe(S, r, 0)); },
-  'recipe-toggle': id => { const r = recipeBy(id); if (S.onList[id]) return DO['recipe-off'](id); undoable(`${r.name} steht auf der Liste`, () => L.setRecipe(S, r, r.portions)); },
-  'recipe-edit': id => openSheet('recipeEdit', id || null),
+  'recipe-toggle': id => { const r = recipeBy(id); if (S.onList[id]) return DO['recipe-off'](id); L.setRecipe(S, r, r.portions, []); save(); render(); toast(`${r.name} steht auf der Liste`, () => DO.recipe(id), 'Zutaten abwählen'); },
+  'recipe-edit': id => { draft = null; openSheet('recipeEdit', id || null); },
   'recipe-delete': id => { const r = recipeBy(id); closeSheet(); undoable(`${r.name} gelöscht`, () => L.deleteRecipe(S, id)); },
 
   'choose-market': () => (S.stores.length ? openSheet('chooseMarket') : DO['new-market']()),
@@ -728,12 +792,13 @@ document.addEventListener('submit', e => {
   if (kind === 'add') { const input = $('#entry'); const items = addText(input.value); if (items.length) { input.value = ''; addedKeep(items); input.focus(); } }
   if (kind === 'more') { const items = addText($('#more-text').value); if (items.length) { closeSheet(); save(); render(); toast(`${items.map(i => i.name).join(', ')} eingeplant`); } }
   if (kind === 'item') { if (applyItem()) { save(); render(); closeSheet(); } }
+  if (kind === 'link') loadRecipe($('#link-text').value);
   if (kind === 'recipe') {
     const text = $('#r-text').value;
     if (!parseList(text).length) return toast('Trage mindestens eine Zutat ein.');
-    const isNew = !sheetData;
-    const r = L.saveRecipe(S, sheetData, { name: $('#r-name').value, portions: Number($('#r-portions').value), text });
-    save(); render(); if (isNew) closeSheet(); else openSheet('recipe', { id: r.id, n: S.onList[r.id] || r.portions });
+    const r = L.saveRecipe(S, sheetData, { name: $('#r-name').value, portions: Number($('#r-portions').value), text, steps: $('#r-steps').value, url: sheetData ? '' : draft?.url });
+    draft = null; if (S.cook?.id === r.id) S.cook.done = [];
+    save(); render(); DO.recipe(r.id);
     toast('Rezept gespeichert');
   }
   if (kind === 'market') {
@@ -756,5 +821,8 @@ native?.App?.addListener?.('backButton', () => {
   else native.App.minimizeApp?.();
 });
 
-S = await load() || (document.documentElement.dataset.demo != null ? demo() : L.fresh());
+const saved = await load();
+// In der Vorschau bekommen schon gespeicherte Beispielrezepte ihre Zubereitung nachgereicht
+if (saved && document.documentElement.dataset.demo != null) for (const x of saved.recipes) if (!x.steps.length && DEMO_STEPS[x.name]) x.steps = L.parseSteps(DEMO_STEPS[x.name]);
+S = saved || (document.documentElement.dataset.demo != null ? demo() : L.fresh());
 render();

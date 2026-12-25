@@ -1,0 +1,44 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readRecipe, findUrl, siteOf } from '../www/js/webrecipe.js';
+import { parseIngredients, formatAmount } from '../www/js/parse.js';
+import { fresh, saveRecipe, setRecipe, finish, clean, parseSteps } from '../www/js/list.js';
+
+const page = data => `<html><head><title>Titel | Seite</title><script type="application/ld+json">${typeof data === 'string' ? data : JSON.stringify(data)}</script></head></html>`;
+const names = lines => parseIngredients(lines.join('\n')).map(i => `${formatAmount(i)} ${i.name}`.trim());
+
+test('Rezept im Graph, mit Abschnitten und Zeichen-Codes', () => {
+  const r = readRecipe(page({ '@graph': [{ '@type': 'WebPage' }, { '@type': ['Thing', 'Recipe'], name: 'M&amp;M K&auml;sekuchen', recipeYield: ['4', '4 Portionen'], recipeIngredient: ['1 EL &Ouml;l', ' '],
+    recipeInstructions: [{ '@type': 'HowToSection', name: 'Teig', itemListElement: [{ '@type': 'HowToStep', text: '1. R&uuml;hren.' }, { '@type': 'HowToStep', text: '<p>Backen.Dann k&#252;hlen.</p>' }] }] }] }));
+  assert.deepEqual(r, { name: 'M&M Käsekuchen', portions: 4, ingredients: ['1 EL Öl'], steps: ['Teig:', 'Rühren.', 'Backen. Dann kühlen.'] });
+});
+test('Kaputtes JSON, Text statt Liste, lange Absätze', () => {
+  const r = readRecipe(page('{"@type":"Recipe","name":"A","recipeIngredient":["Mehl",],"recipeInstructions":"Eins\ntun.<br>Zwei tun."};'));
+  assert.deepEqual(r.ingredients, ['Mehl']); assert.ok(r.steps.length >= 1);
+  const long = readRecipe(page({ '@type': 'Recipe', name: 'B', recipeIngredient: ['Mehl'], recipeInstructions: Array(12).fill('Den Teig gut kneten und dann eine Weile ruhen lassen.').map((s, i) => s.replace('gut', `gut${'x'.repeat(i)}`)).join(' ') }));
+  assert.ok(long.steps.length > 2 && long.steps.every(s => s.length < 420));
+});
+test('Microdata und Seiten ohne Rezept', () => {
+  const r = readRecipe('<h1>Suppe</h1><span itemprop="recipeYield">für 3 Personen</span><li itemprop="recipeIngredient"><b>2</b> Möhren</li><li itemprop="recipeIngredient">1 l Wasser</li><div itemprop="recipeInstructions"><div>Kochen.</div><div>Essen.</div></div>');
+  assert.deepEqual(r, { name: 'Suppe', portions: 3, ingredients: ['2 Möhren', '1 l Wasser'], steps: ['Kochen.', 'Essen.'] });
+  assert.equal(readRecipe('<html>Hallo</html>'), null); assert.equal(readRecipe(page('{kaputt')), null); assert.equal(readRecipe(''), null);
+});
+test('Zutaten werden einkaufstauglich', () => {
+  assert.deepEqual(names(['2 kleine Zwiebel(n)', '1 Möhre(n)', '1 kl. Bund Petersilie', '2 kleine Ei(er)', '1 Dose/n Tomaten, stückige', '2 TL, gestr. Backpulver', 'Salz und Pfeffer', 'etwas Öl zum Braten', '4 EL Bratöl', '4 EL MILSANI Butter', '500 g TK Erbsen', '1 Msp. Zimt', 'Fett für die Form', 'Für die Soße:', '1 Stange/n Lauch', '3-4 mittelgroße Kartoffeln']),
+    ['2 Zwiebeln', '1 Möhre', '1 Bund Petersilie', '2 Eier', '1 Dose Tomaten', '2 TL Backpulver', 'Salz', 'Pfeffer', 'Öl', '4 EL Bratöl', '4 EL Butter', '500 g TK Erbsen', '1 Msp. Zimt', 'Fett', '1 Stange Lauch', '4 Kartoffeln']);
+  assert.deepEqual(names(['1 Prise Salz', '200 g Mehl', '50 g Mehl', 'Salz']), ['1 Prise Salz', '250 g Mehl']);
+});
+test('Links werden erkannt, Unsicheres nicht', () => {
+  assert.equal(findUrl('Schau mal: http://www.chefkoch.de/rezepte/1/a.html.'), 'https://www.chefkoch.de/rezepte/1/a.html');
+  assert.equal(findUrl('rewe.de/rezepte/x'), 'https://rewe.de/rezepte/x');
+  for (const t of ['Linsensuppe', 'javascript:alert(1)', 'http://192.168.0.1/', 'http://localhost/x', 'https://drucker.local/', '']) assert.equal(findUrl(t), null, t);
+  assert.equal(siteOf('https://www.lecker.de/x'), 'lecker.de');
+});
+test('Abwahl gilt für diesen Einkauf, danach ist wieder alles ausgewählt', () => {
+  const s = fresh(); const r = saveRecipe(s, null, { name: 'T', portions: 1, text: 'Mehl\nSalz', steps: '1. Eins\n2. Zwei', url: 'https://a.de/x' });
+  setRecipe(s, r, 1, ['salz']); assert.deepEqual(s.items.map(i => i.name), ['Mehl']);
+  s.items[0].done = 1; finish(s); assert.deepEqual(r.ings.map(i => i.skip), [false, false]);
+  assert.deepEqual(r.steps, ['Eins', 'Zwei']); assert.deepEqual(parseSteps('A\nb\n\nC'), ['A b', 'C']);
+  s.cook = { id: r.id, n: 2, done: [0] }; const back = clean(JSON.parse(JSON.stringify(s))); assert.deepEqual(back.recipes, s.recipes); assert.deepEqual(back.cook, s.cook);
+  const bad = JSON.parse(JSON.stringify(s)); bad.recipes[0].url = 'javascript:alert(1)'; assert.equal(clean(bad).recipes[0].url, '');
+});

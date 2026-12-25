@@ -1,5 +1,5 @@
 // Macht aus eingetipptem oder eingefügtem Text einzelne Artikel mit Menge.
-import { classify, isKnown } from './catalog.js';
+import { classify, isKnown, keyOf } from './catalog.js';
 import { check } from './spell.js';
 
 const UNITS = {
@@ -10,9 +10,10 @@ const UNITS = {
   dose: 'Dose', dosen: 'Dose', glas: 'Glas', gläser: 'Glas', flasche: 'Flasche', flaschen: 'Flasche', fl: 'Flasche',
   becher: 'Becher', bund: 'Bund', zehe: 'Zehe', zehen: 'Zehe', prise: 'Prise', prisen: 'Prise', scheibe: 'Scheibe', scheiben: 'Scheibe',
   tüte: 'Tüte', tüten: 'Tüte', beutel: 'Beutel', netz: 'Netz', kopf: 'Kopf', köpfe: 'Kopf', tafel: 'Tafel', tafeln: 'Tafel',
-  kasten: 'Kasten', kästen: 'Kasten', kiste: 'Kiste', kisten: 'Kiste', rolle: 'Rolle', rollen: 'Rolle', handvoll: 'Handvoll', tasse: 'Tasse', tassen: 'Tasse',
+  kasten: 'Kasten', kästen: 'Kasten', kiste: 'Kiste', kisten: 'Kiste', rolle: 'Rolle', rollen: 'Rolle', handvoll: 'Handvoll', schuss: 'Schuss', spritzer: 'Spritzer', msp: 'Msp.', messerspitze: 'Msp.', messerspitzen: 'Msp.',
+  zweig: 'Zweig', zweige: 'Zweig', stiel: 'Stiel', stiele: 'Stiel', stange: 'Stange', stangen: 'Stange', würfel: 'Würfel', blatt: 'Blatt', blätter: 'Blatt', topf: 'Topf', töpfe: 'Topf', ecke: 'Ecke', cm: 'cm', tasse: 'Tasse', tassen: 'Tasse',
 };
-const PLURAL = { Dose: 'Dosen', Glas: 'Gläser', Flasche: 'Flaschen', Zehe: 'Zehen', Prise: 'Prisen', Scheibe: 'Scheiben', Tüte: 'Tüten', Kopf: 'Köpfe', Tafel: 'Tafeln', Kasten: 'Kästen', Kiste: 'Kisten', Rolle: 'Rollen', Tasse: 'Tassen', Netz: 'Netze' };
+const PLURAL = { Dose: 'Dosen', Glas: 'Gläser', Flasche: 'Flaschen', Zehe: 'Zehen', Prise: 'Prisen', Scheibe: 'Scheiben', Tüte: 'Tüten', Kopf: 'Köpfe', Tafel: 'Tafeln', Kasten: 'Kästen', Kiste: 'Kisten', Rolle: 'Rollen', Tasse: 'Tassen', Zweig: 'Zweige', Stiel: 'Stiele', Stange: 'Stangen', Topf: 'Töpfe', Netz: 'Netze' };
 const FRACTION = { '½': 0.5, '¼': 0.25, '¾': 0.75, '⅓': 1 / 3, '⅔': 2 / 3, '⅛': 0.125 };
 const NUM = '(?:\\d+\\s+\\d+/\\d+|\\d+/\\d+|\\d+(?:[.,]\\d+)?\\s?[½¼¾⅓⅔⅛]?|[½¼¾⅓⅔⅛])';
 const UNIT = Object.keys(UNITS).sort((a, b) => b.length - a.length).join('|');
@@ -68,11 +69,38 @@ export function parseList(text) {
     .flatMap(splitLine).map(parseItem).filter(Boolean);
 }
 
-/** Zutatenliste eines Rezepts: eine Zutat je Zeile, Zusätze hinter dem Komma fallen weg. */
+// Rezepte schreiben ausführlich. Für den Einkauf zählt nur, was man in den Wagen legt.
+const SIZE = /(^|[\s\d½¼¾])(?:(?:mittel)?gro(?:ß|ss)e?[rsn]?|kleine?[rsn]?|mittlere?[rsn]?|gr\.|kl\.|m\.-gro(?:ß|ss)e?|dicke?[rsn]?|gehäufte?[rsn]?|gestrichene?[rsn]?|gestr\.|geh\.)(?=\s)/gi;
+const EXTRA = /\s+(?:zum|zur|für|nach|aus der|aus dem|à|oder|bzw\.?|in (?:Scheiben|Würfeln|Stücken|Streifen|Ringen)|am Stück|ohne Haut|je nach|extra)(?=\s|$).*$/i;
+const FILLER = /^(?:(?:etwas|evtl\.?|eventuell|ggf\.?|gegebenenfalls|optional|nach Belieben|nach Geschmack|n\.\s?B\.?|je|zusätzlich|außerdem|ca\.)\s*:?\s+)+/i;
+const BRAND = /^((?:[\d½¼¾.,/–-]+\s*(?:[a-zA-ZäöüÄÖÜ]{1,8}\.?\s+)?)?)(?:(?!(?:TK|EL|TL)\b)[A-ZÄÖÜ][A-ZÄÖÜ’'&!-]+\s+)+(?=\S*[a-zäöü]{3})/;
+
+function forShopping(line) {
+  // „1 Zwiebel(n)“ ist eine Zwiebel, „2 Zwiebel(n)“ sind Zwiebeln
+  const one = /^\s*(?:1|½|¼|¾|0,\d+)(?![\d.,/–-]|\s*[½¼¾\d–-])/.test(line);
+  let s = line.replace(/([a-zäöüß])\((n|en|e|er|s)\)/gi, one ? '$1' : '$1$2').replace(/([a-zäöüß])\/(n|en|e|er)\b/gi, '$1$2');
+  s = s.replace(/\([^)]*\)?/g, ' ').replace(/,\s*(?:gestr(?:ichen)?|geh(?:äuft)?)\.?(?=\s)/gi, ' ').replace(/,(?!\d).*$/, '');
+  s = s.replace(SIZE, '$1').replace(/\s+/g, ' ').trim().replace(FILLER, '').replace(BRAND, '$1');
+  const short = s.replace(EXTRA, '');
+  return /[a-zäöü]{2}/i.test(short.replace(/^[\d\s½¼¾.,/–-]+/, '')) ? short : s;
+}
+
+/** Zutatenliste eines Rezepts: eine Zutat je Zeile, Größen und Zusätze fallen weg. */
 export function parseIngredients(text) {
   const lines = text.split(/\r?\n/).filter(l => l.trim() && !/:\s*$/.test(l));
   if (lines.length === 1) return parseList(text);
-  return lines.map(l => parseItem(l.replace(/,(?!\d).*$/, ''))).filter(Boolean);
+  const items = lines.map(forShopping).filter(l => !/^(?:in|oder|zzgl\.?|sowie|und|bei Bedarf)\s/i.test(l)).map(parseItem).filter(Boolean).flatMap(i => {
+    // „Salz und Pfeffer“ sind zwei Artikel, „Kraut und Rüben“ bleibt zusammen
+    const parts = i.name.split(/\s+(?:und|&|\+)\s+/i);
+    return !i.n && parts.length > 1 && parts.every(p => isKnown(p)) ? parts.map(p => parseItem(p)) : [i];
+  });
+  // Dieselbe Zutat an zwei Stellen im Rezept wird zusammengezählt
+  const out = [];
+  for (const i of items) {
+    const same = out.find(o => keyOf(o.name) === keyOf(i.name) && (o.u === i.u || !o.n || !i.n));
+    if (!same) out.push(i); else if (i.n) Object.assign(same, { n: (same.n || 0) + i.n, u: i.u });
+  }
+  return out;
 }
 
 /** Zählt Mengen zusammen: 500 g + 0,7 kg = 1,2 kg; Unvereinbares bleibt nebeneinander. */

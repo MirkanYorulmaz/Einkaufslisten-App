@@ -8,7 +8,7 @@ let counter = 0;
 export const uid = p => `${p}${Date.now().toString(36)}${(counter++).toString(36)}`;
 
 export const fresh = () => ({
-  v: 1, items: [], recipes: [], onList: {}, stores: [], storeId: null, trip: false,
+  v: 1, items: [], recipes: [], onList: {}, stores: [], storeId: null, trip: false, cook: null,
   learned: {}, freq: {}, custom: [], opts: { theme: 'markthalle', frozenLast: false, bigMap: true },
 });
 
@@ -100,8 +100,12 @@ export function removeItem(state, id) {
   tidyRecipes(state);
 }
 
-/** Setzt ein Rezept mit dieser Portionszahl auf die Liste; 0 nimmt es samt seinen Mengen wieder herunter. */
-export function setRecipe(state, recipe, portions) {
+/**
+ * Setzt ein Rezept mit dieser Portionszahl auf die Liste; 0 nimmt es samt seinen Mengen wieder herunter.
+ * skip: Schlüssel der Zutaten, die nicht gebraucht werden. Die Abwahl gilt nur, solange das Rezept auf der Liste steht.
+ */
+export function setRecipe(state, recipe, portions, skip = null) {
+  if (skip || !portions) for (const i of recipe.ings) i.skip = !!skip && skip.includes(keyOf(i.name));
   const src = `r:${recipe.id}`;
   state.items = state.items.filter(i => {
     const had = i.parts.some(p => p.src === src);
@@ -116,11 +120,17 @@ export function setRecipe(state, recipe, portions) {
   return added;
 }
 
-export function saveRecipe(state, id, { name, portions, text }) {
+/** Zubereitung aus dem Textfeld: Absätze sind Schritte, ohne Leerzeilen zählt jede Zeile */
+export function parseSteps(text) {
+  const blocks = text.trim().split(/\n\s*\n/);
+  return (blocks.length > 1 ? blocks : blocks[0].split('\n')).map(s => s.replace(/\s+/g, ' ').replace(/^\d{1,2}[.)]\s+/, '').trim().slice(0, 1500)).filter(Boolean).slice(0, 60);
+}
+
+export function saveRecipe(state, id, { name, portions, text, steps = '', url = '' }) {
   const old = state.recipes.find(r => r.id === id);
   const skip = new Set((old?.ings || []).filter(i => i.skip).map(i => keyOf(i.name)));
   const ings = parseIngredients(text).map(i => ({ ...i, skip: skip.has(keyOf(i.name)) }));
-  const recipe = { id: id || uid('r'), name: name.trim().slice(0, 80), portions: Math.max(1, Math.round(portions) || 1), ings };
+  const recipe = { id: id || uid('r'), name: name.trim().slice(0, 80), portions: Math.max(1, Math.round(portions) || 1), ings, steps: parseSteps(steps), url: url || old?.url || '' };
   if (old) Object.assign(old, recipe); else state.recipes.push(recipe);
   if (old && state.onList[id]) setRecipe(state, old, state.onList[id]);
   return old || recipe;
@@ -130,6 +140,7 @@ export function deleteRecipe(state, id) {
   const r = state.recipes.find(x => x.id === id);
   if (r) setRecipe(state, r, 0);
   state.recipes = state.recipes.filter(x => x.id !== id);
+  if (state.cook?.id === id) state.cook = null;
 }
 
 /** Ordnet einen Artikel einer Abteilung zu und merkt sich das für die Zukunft. */
@@ -144,7 +155,11 @@ export function finish(state) {
   tidyRecipes(state);
 }
 function tidyRecipes(state) {
-  for (const id of Object.keys(state.onList)) if (!state.items.some(i => i.parts.some(p => p.src === `r:${id}`))) delete state.onList[id];
+  for (const id of Object.keys(state.onList)) {
+    if (state.items.some(i => i.parts.some(p => p.src === `r:${id}`))) continue;
+    delete state.onList[id];
+    for (const i of state.recipes.find(r => r.id === id)?.ings || []) i.skip = false;
+  }
 }
 
 export const favourites = (state, limit = 8) => Object.entries(state.freq)
@@ -205,9 +220,11 @@ export function clean(raw) {
   s.recipes = arr(raw.recipes).map(r => ({
     id: str(r?.id) || uid('r'), name: str(r?.name), portions: int(r?.portions, 1, 99, 1),
     ings: arr(r?.ings).map(i => ({ name: str(i?.name), ...amount(obj(i)), skip: !!i?.skip })).filter(i => i.name),
+    steps: arr(r?.steps).map(x => str(x, 1500)).filter(Boolean).slice(0, 60), url: /^https:\/\/[^\s"'<>]+$/.test(r?.url) ? str(r.url, 500) : '',
   })).filter(r => r.name);
   s.onList = dict(raw.onList, v => int(v, 1, 99, 0));
   for (const id of Object.keys(s.onList)) if (!s.recipes.some(r => r.id === id)) delete s.onList[id];
+  if (s.recipes.some(x => x.id === raw.cook?.id)) s.cook = { id: raw.cook.id, n: int(raw.cook.n, 1, 99, 0) || null, done: arr(raw.cook.done).filter(Number.isInteger).slice(0, 60) };
   s.stores = arr(raw.stores).map(t => {
     const w = int(t?.w, 8, 60, 24); const h = int(t?.h, 8, 60, 30);
     const at = p => ({ x: int(p?.x, 0, w - 1, 0), y: int(p?.y, 0, h - 1, h - 1) });
