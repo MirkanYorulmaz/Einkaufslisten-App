@@ -134,7 +134,7 @@ const viewRecipes = () => `
 const viewMarkets = () => `
   <header class="head"><h1>Märkte</h1><p>Der ausgewählte Markt bestimmt die Reihenfolge deiner Liste.</p></header>
   <main class="main">
-    ${S.stores.map(m => `<article class="card shop${m.id === S.storeId ? ' active' : ''}"><div class="thumb">${mapSvg(S, m, {})}</div><div class="side"><div><h3 style="font-size:20px">${esc(m.name)}</h3><p class="soft">${m.sample ? 'Beispielplan, nicht der echte Aufbau' : plural(m.shelves.length, 'Regal', 'Regale')}</p></div><div class="row wrap">${m.id === S.storeId ? '<span class="chip">Ausgewählt</span>' : `<button class="btn small" data-do="use-market" data-arg="${esc(m.id)}">Auswählen</button>`}<button class="btn line small" data-do="edit-market" data-arg="${esc(m.id)}">Einrichten</button></div></div></article>`).join('')
+    ${S.stores.map(m => `<article class="card shop${m.id === S.storeId ? ' active' : ''}"><div class="thumb">${mapSvg(S, m, {})}</div><div class="side"><div><h3 style="font-size:20px">${esc(m.name)}</h3><p class="soft">${m.sample ? 'Beispielplan, nicht der echte Aufbau' : plural(m.shelves.length, 'Regal', 'Regale')}</p></div><div class="row wrap">${m.id === S.storeId ? '<span class="chip">Ausgewählt</span>' : `<button class="btn small" data-do="use-market" data-arg="${esc(m.id)}">Auswählen</button>`}<button class="btn line small" data-do="edit-market" data-arg="${esc(m.id)}">Einrichten</button><button class="btn line small" data-do="copy-market" data-arg="${esc(m.id)}">Duplizieren</button></div></div></article>`).join('')
       || '<div class="empty"><h2>Lege deinen Markt an</h2><p>Starte mit einer typischen Aufteilung und schiebe die Regale so hin, wie sie bei dir stehen.</p></div>'}
     <button class="btn ${S.stores.length ? 'line' : ''} wide" data-do="new-market">${ui('plus')}Neuer Markt</button>
   </main>`;
@@ -359,8 +359,13 @@ const SHEETS = {
   chooseMarket: () => ['Wo kaufst du ein?', `<div class="options">${S.stores.map(m => `<button class="option" data-do="use-market" data-arg="${esc(m.id)}" aria-pressed="${m.id === S.storeId}"><span class="tile" style="width:44px;height:52px;padding:3px">${mapSvg(S, m)}</span><span>${esc(m.name)}</span>${m.id === S.storeId ? `<span class="state">${ui('check')}</span>` : ''}</button>`).join('')}</div>`, `<button class="btn line" data-do="new-market">${ui('plus')}Neuer Markt</button>`],
   newMarket: () => {
     const pick = sheetData.pick;
+    const field = `<form data-form="market" id="market-form" class="stack"><div><label for="m-name">Name und Ort</label><input id="m-name" required maxlength="80" value="${esc(sheetData.name)}" placeholder="Lidl Berlin Neukölln"></div></form>`;
+    if (sheetData.copy) {
+      const m = S.stores.find(x => `copy:${x.id}` === pick);
+      return ['Markt duplizieren', `${field}<div class="row" style="align-items:flex-start;gap:16px"><span style="width:110px;flex:none">${mapSvg(S, m)}</span><p>Die Kopie übernimmt alle Regale, Abteilungen und gemerkten Plätze von ${esc(m.name)}. Du kannst sie danach anpassen, das Original bleibt unverändert.</p></div>`, '<button class="btn" form="market-form">Kopie anlegen</button>'];
+    }
     const from = [...TEMPLATES.map(t => [t.id, t.name, t.hint, { ...t, shelves: t.shelves.map((s, i) => ({ ...s, id: `t${i}` })) }]), ...S.stores.map(m => [`copy:${m.id}`, `Wie ${m.name}`, 'Kopie zum Anpassen', m])];
-    return ['Neuer Markt', `<form data-form="market" id="market-form" class="stack"><div><label for="m-name">Name und Ort</label><input id="m-name" required maxlength="80" value="${esc(sheetData.name)}" placeholder="Lidl Berlin Neukölln"></div></form>
+    return ['Neuer Markt', `${field}
       <div><h3>Womit anfangen?</h3><p class="soft small" style="margin:2px 0 8px">Typische Aufteilungen, keine echten Grundrisse. Du passt sie gleich an.</p><div class="options">${from.map(([id, name, hint, m]) => `<button class="option" data-do="pick-template" data-arg="${esc(id)}" aria-pressed="${id === pick}"><span style="width:64px;flex:none">${mapSvg(S, m)}</span><span>${esc(name)}<br><span class="soft small">${esc(hint)}</span></span>${id === pick ? `<span class="state">${ui('check')}</span>` : ''}</button>`).join('')}</div></div>`,
       '<button class="btn" form="market-form">Markt anlegen</button>'];
   },
@@ -451,6 +456,7 @@ const DO = {
   'choose-market': () => (S.stores.length ? openSheet('chooseMarket') : DO['new-market']()),
   'use-market': id => { S.storeId = id; closeSheet(); save(); render(); },
   'new-market': () => { openSheet('newMarket', { pick: 'discounter', name: '' }); $('#m-name').focus(); },
+  'copy-market': id => { openSheet('newMarket', { copy: true, pick: `copy:${id}`, name: '' }); $('#m-name').focus(); },
   'pick-template': id => { sheetData = { pick: id, name: $('#m-name').value }; drawSheet(); },
   'edit-market': id => { editor = { store: S.stores.find(m => m.id === id), sel: null, undo: [] }; render(); window.scrollTo(0, 0); },
   'market-options': () => openSheet('marketOptions'),
@@ -550,6 +556,7 @@ document.addEventListener('submit', e => {
   if (kind === 'market') {
     const id = sheetData.pick; const base = id.startsWith('copy:') ? S.stores.find(m => m.id === id.slice(5)) : TEMPLATES.find(t => t.id === id);
     const m = newStore($('#m-name').value.trim(), base);
+    m.sample = !!base.sample;
     // Festgelegte Plätze zeigen auf die alten Regale und müssen auf die kopierten umziehen
     const ids = new Map(base.shelves.map((s, i) => [s.id, m.shelves[i].id]));
     m.places = Object.fromEntries(Object.entries(m.places).map(([k, v]) => { const [a, b] = v.split('/'); return [k, `${ids.get(a)}/${b}`]; }));
