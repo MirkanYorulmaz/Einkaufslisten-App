@@ -372,7 +372,7 @@ const clipButton = id => `<button type="button" class="btn wide clip" data-do="c
 const SHEETS = {
   looks: () => ['Aussehen wählen', lookGrid(), '<button class="btn" data-do="close">Fertig</button>'],
   paste: () => ['Liste einfügen',
-    `${clipButton('paste-text')}<div><label for="paste-text">Oder hier tippen</label><textarea id="paste-text" placeholder="Milch\n2 Paprika\n500 g Hackfleisch\nBrot, Butter, Käse">${esc(sheetData || '')}</textarea><p class="soft small" style="margin-top:6px">Zeile für Zeile oder mit Komma getrennt, zum Beispiel aus einer Notiz oder Nachricht.</p></div><div id="paste-out" aria-live="polite"></div>`,
+    `${clipButton('paste-text')}<div><label for="paste-text">Oder hier tippen</label><textarea id="paste-text" placeholder="Zum Beispiel:\nMilch\n2 Paprika\n500 g Hackfleisch">${esc(sheetData || '')}</textarea><p class="soft small" style="margin-top:6px">Zeile für Zeile oder mit Komma getrennt, zum Beispiel aus einer Notiz oder Nachricht.</p></div><div id="paste-out" aria-live="polite"></div>`,
     '<button class="btn" data-do="paste-add" id="paste-add" disabled>Hinzufügen</button>'],
 
   item: () => {
@@ -555,8 +555,11 @@ const DO = {
     let text = '';
     try { text = native?.Clipboard ? (await native.Clipboard.read()).value : await navigator.clipboard.readText(); }
     catch {
-      $(`#${id}`)?.focus();
-      return toast(native ? 'In der Zwischenablage ist kein Text.' : 'Hier darf die App nicht selbst einfügen. Halte das Feld gedrückt und wähle „Einfügen“.');
+      if (native) return toast('In der Zwischenablage ist kein Text.');
+      // Steht direkt am Knopf, weil unten gleich die Tastatur aufgeht
+      const button = sheet.querySelector('.clip');
+      if (!$('#clip-note')) button.insertAdjacentHTML('afterend', '<p class="notice" id="clip-note">In dieser Vorschau geht das nur von Hand: Halte das Feld darunter gedrückt und wähle „Einfügen“.</p>');
+      return $(`#${id}`)?.focus();
     }
     const field = $(`#${id}`); if (!field) return;
     if (!text?.trim()) return toast('In der Zwischenablage ist kein Text.');
