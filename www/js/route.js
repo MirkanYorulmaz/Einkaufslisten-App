@@ -98,7 +98,7 @@ export function unreachable(store) {
 /** Wo steht dieser Artikel? Ein von Hand gewählter Platz gewinnt gegen die Abteilung. */
 export function placesFor(store, item) {
   const all = store.shelves.flatMap(segments);
-  const own = store.places?.[item.key];
+  const own = Object.hasOwn(store.places || {}, item.key) && store.places[item.key];
   if (own) {
     const seg = all.find(s => s.id === own);
     if (seg) return [seg];
@@ -227,7 +227,7 @@ function evaluate({ G, D, S, E, N }, order, withSeq) {
 
 // Viele Haltepunkte: Startlösung, dann Teilstücke umdrehen und verschieben, mit einigen Neustarts
 function search(task) {
-  const { G } = task;
+  const { G } = task; const until = Date.now() + 350;
   const n = G.length;
   const score = order => {
     let penalty = 0; let seen = false;
@@ -235,9 +235,9 @@ function search(task) {
     return evaluate(task, order) + penalty;
   };
   const improve = (order, value) => {
-    for (let again = true; again;) {
+    for (let again = true; again && Date.now() < until;) {
       again = false;
-      for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
+      for (let i = 0; i < n && Date.now() < until; i++) for (let j = i + 1; j < n; j++) {
         const mid = order.slice(i, j + 1);
         const rest = [...order.slice(0, i), ...order.slice(j + 1)];
         const tries = [[...order.slice(0, i), ...mid.reverse(), ...order.slice(j + 1)]];
@@ -250,8 +250,9 @@ function search(task) {
     }
     return [order, value];
   };
-  let order = [];
-  for (let g = 0; g < n; g++) {
+  // Sehr viele Haltepunkte (über 80) kommen praktisch nicht vor; dann einfach der nächste zuerst
+  let order = n > 80 ? nearest(task) : [];
+  for (let g = order.length; g < n; g++) {
     let best = null;
     for (let k = 0; k <= order.length; k++) {
       const t = [...order.slice(0, k), g, ...order.slice(k)];
@@ -263,13 +264,24 @@ function search(task) {
   let [top, value] = improve(order, score(order));
   let seed = 7;
   const rand = m => { seed = (seed * 1103515245 + 12345) % 2147483648; return Math.floor(seed / 2147483648 * m); };
-  const until = Date.now() + 250;
   for (let r = 0; r < 25 && n > 3 && Date.now() < until; r++) {
     const [a, b, c] = [rand(n), rand(n), rand(n)].sort((x, y) => x - y);
     const [o, v] = improve(...(k => [k, score(k)])([...top.slice(0, a), ...top.slice(b, c), ...top.slice(a, b), ...top.slice(c)]));
     if (v < value) { top = o; value = v; }
   }
   return evaluate(task, top, true);
+}
+
+function nearest({ G, D, S, N }) {
+  const left = new Set(G.map((_, i) => i)); const order = []; let at = -1;
+  const far = j => (at < 0 ? S[j] : D[at * N + j]);
+  const closest = g => G[g].nodes.reduce((a, b) => (far(b) < far(a) ? b : a));
+  while (left.size) {
+    const pool = [...left].filter(g => !G[g].last); const from = pool.length ? pool : [...left];
+    const g = from.reduce((a, b) => (far(closest(b)) < far(closest(a)) ? b : a));
+    const node = closest(g); order.push(g); left.delete(g); at = node;
+  }
+  return order;
 }
 
 function keep(task, prev) {

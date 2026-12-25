@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { exportMarkets, readMarkets, addMarkets } from '../www/js/share.js';
-import { demo, newStore } from '../www/js/demo.js';
-import { fresh } from '../www/js/list.js';
-import { TEMPLATES } from '../www/js/templates.js';
+import { exportMarkets, readMarkets, addMarkets } from '../../www/js/share.js';
+import { demo, newStore } from '../../www/js/demo.js';
+import { fresh } from '../../www/js/list.js';
+import { TEMPLATES } from '../../www/js/templates.js';
 
 const plan = m => ({ ...m, id: 0, name: 0, places: Object.entries(m.places).map(([k, v]) => { const [s, c] = v.split('/'); return [k, m.shelves.findIndex(x => x.id === s), c]; }), shelves: m.shelves.map(s => ({ ...s, id: 0 })) });
 const full = () => {

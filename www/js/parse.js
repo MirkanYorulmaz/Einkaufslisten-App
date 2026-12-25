@@ -14,6 +14,10 @@ const UNITS = {
   zweig: 'Zweig', zweige: 'Zweig', stiel: 'Stiel', stiele: 'Stiel', stange: 'Stange', stangen: 'Stange', würfel: 'Würfel', blatt: 'Blatt', blätter: 'Blatt', topf: 'Topf', töpfe: 'Topf', ecke: 'Ecke', cm: 'cm', tasse: 'Tasse', tassen: 'Tasse',
 };
 const PLURAL = { Dose: 'Dosen', Glas: 'Gläser', Flasche: 'Flaschen', Zehe: 'Zehen', Prise: 'Prisen', Scheibe: 'Scheiben', Tüte: 'Tüten', Kopf: 'Köpfe', Tafel: 'Tafeln', Kasten: 'Kästen', Kiste: 'Kisten', Rolle: 'Rollen', Tasse: 'Tassen', Zweig: 'Zweige', Stiel: 'Stiele', Stange: 'Stangen', Topf: 'Töpfe', Netz: 'Netze' };
+export const UNIT_NAMES = new Set(['', ...Object.values(UNITS)].filter(u => u !== 'cl' && u !== 'dl'));
+// Grenzen gegen versehentlich eingefügte Riesentexte
+const MAX_TEXT = 100000; const MAX_LINE = 300; const MAX_ITEMS = 500; const MAX_NUMBER = 99999;
+const linesOf = text => text.slice(0, MAX_TEXT).split(/\r?\n/).map(l => l.slice(0, MAX_LINE));
 const FRACTION = { '½': 0.5, '¼': 0.25, '¾': 0.75, '⅓': 1 / 3, '⅔': 2 / 3, '⅛': 0.125 };
 const NUM = '(?:\\d+\\s+\\d+/\\d+|\\d+/\\d+|\\d+(?:[.,]\\d+)?\\s?[½¼¾⅓⅔⅛]?|[½¼¾⅓⅔⅛])';
 const UNIT = Object.keys(UNITS).sort((a, b) => b.length - a.length).join('|');
@@ -23,12 +27,12 @@ const BACK = new RegExp(`^(.+?)[\\s:,]+(?:x\\s?)?(${NUM})\\s*(${UNIT})?\\.?$`, '
 
 function toNumber(s) {
   let sum = 0;
-  let rest = s.replace(/[½¼¾⅓⅔⅛]/g, c => { sum += FRACTION[c]; return ' '; }).trim();
+  const rest = s.replace(/[½¼¾⅓⅔⅛]/g, c => { sum += FRACTION[c]; return ' '; }).trim();
   for (const part of rest.split(/\s+/).filter(Boolean)) {
     const [a, b] = part.replace(',', '.').split('/');
     sum += b ? Number(a) / Number(b) : Number(a);
   }
-  return Number.isFinite(sum) && sum > 0 ? sum : null;
+  return Number.isFinite(sum) && sum > 0 ? Math.min(sum, MAX_NUMBER) : null;
 }
 
 const unitOf = u => (u ? UNITS[u.toLowerCase()] ?? '' : '');
@@ -39,7 +43,7 @@ const tidy = s => {
 
 /** Ein Artikel: „500 g Mehl“, „Milch 2x“, „2 Dosen Tomaten“ */
 export function parseItem(text) {
-  let s = text.replace(/\u00a0/g, ' ').replace(/^\s*(?:(?:[-–•*·▢☐☑✓✔○●]|\[[ xX]?\]|\d+[.)](?=\s))\s*)+/, '').replace(/\([^)]*\)/g, ' ').trim();
+  let s = text.slice(0, MAX_LINE).replace(/\u00a0/g, ' ').replace(/^\s*(?:(?:[-–•*·▢☐☑✓✔○●]|\[[ xX]?\]|\d+[.)](?=\s))\s*)+/, '').replace(/\([^)]*\)/g, ' ').trim();
   if (!s) return null;
   s = s.replace(/^(eine?n?|einer)\s+/i, '1 ').replace(/^(halbe[rs]?)\s+/i, '½ ');
   let n = null; let u = ''; let name = s;
@@ -64,9 +68,9 @@ const splitLine = line => line
 
 /** Freier Text, z. B. eine Notiz oder Nachricht. Überschriften („Obst:“) werden übersprungen. */
 export function parseList(text) {
-  return text.split(/\r?\n/)
+  return linesOf(text)
     .filter(line => !/:\s*$/.test(line))
-    .flatMap(splitLine).map(parseItem).filter(Boolean);
+    .flatMap(splitLine).slice(0, MAX_ITEMS).map(parseItem).filter(Boolean);
 }
 
 // Rezepte schreiben ausführlich. Für den Einkauf zählt nur, was man in den Wagen legt.
@@ -87,7 +91,7 @@ function forShopping(line) {
 
 /** Zutatenliste eines Rezepts: eine Zutat je Zeile, Größen und Zusätze fallen weg. */
 export function parseIngredients(text) {
-  const lines = text.split(/\r?\n/).filter(l => l.trim() && !/:\s*$/.test(l));
+  const lines = linesOf(text).slice(0, MAX_ITEMS).filter(l => l.trim() && !/:\s*$/.test(l));
   if (lines.length === 1) return parseList(text);
   const items = lines.map(forShopping).filter(l => !/^(?:in|oder|zzgl\.?|sowie|und|bei Bedarf)\s/i.test(l)).map(parseItem).filter(Boolean).flatMap(i => {
     // „Salz und Pfeffer“ sind zwei Artikel, „Kraut und Rüben“ bleibt zusammen
@@ -151,7 +155,7 @@ export const formatAmounts = parts => sumAmounts(parts).map(formatAmount).join('
  * was = ursprünglicher Name, wenn berichtigt wurde; hints = Vorschläge bei Unbekanntem.
  * choices: Entscheidungen aus dem Einfügen-Fenster je Name: { keep } | { name } | { cat }
  */
-export function recognise(text, state, choices = {}) {
+export function recognise(text, state, choices = Object.create(null)) {
   return parseList(text).map(i => {
     const choice = choices[i.name] || {};
     const { fix, hints } = choice.keep ? { fix: null, hints: [] } : check(i.name, state);

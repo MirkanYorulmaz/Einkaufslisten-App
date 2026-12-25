@@ -1,14 +1,16 @@
 // Liest ein Rezept aus einer Webseite. Die meisten Seiten legen es für Suchmaschinen nach
 // schema.org ab: als JSON-LD oder direkt an den Textstellen (Microdata).
 
+const MAX_PAGE = 4e6; const MAX_STRING = 20000;
 const NAMED = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', auml: 'ä', ouml: 'ö', uuml: 'ü', Auml: 'Ä', Ouml: 'Ö', Uuml: 'Ü', szlig: 'ß', eacute: 'é', egrave: 'è', ecirc: 'ê', agrave: 'à', acirc: 'â', ccedil: 'ç', icirc: 'î', ntilde: 'ñ', frac12: '½', frac14: '¼', frac34: '¾', ndash: '–', mdash: '–', shy: '', deg: '°', rsquo: '’', lsquo: '‘', bdquo: '„', ldquo: '“', rdquo: '”', times: '×' };
 const decode = s => s.replace(/&(?:#(\d{1,7})|#x([0-9a-f]{1,6})|([a-z0-9]{2,8}));/gi, (all, dec, hex, name) => {
-  if (name) return NAMED[name] ?? all;
+  if (name) return Object.hasOwn(NAMED, name) ? NAMED[name] : all;
   const code = dec ? Number(dec) : parseInt(hex, 16);
   return code > 31 && code < 0x110000 ? String.fromCodePoint(code) : ' ';
 });
-const plain = s => decode(decode(String(s ?? '').replace(/<[^>]*>/g, ' '))).replace(/<[^>]*>/g, ' ').replace(/[\u00ad\u200b-\u200d\ufeff]/g, '').replace(/\s+/g, ' ').trim();
-const list = v => (Array.isArray(v) ? v : v == null ? [] : [v]);
+const plain = s => decode(decode(String(s ?? '').slice(0, MAX_STRING).replace(/<[^<>]*>/g, ' '))).replace(/<[^<>]*>/g, ' ').replace(/[\u00ad\u200b-\u200d\ufeff]/g, '').replace(/\s+/g, ' ').trim();
+const list = v => (Array.isArray(v) ? v.slice(0, 500) : v == null ? [] : [v]);
+const short = x => x.slice(0, MAX_STRING);
 
 function parseJson(text) {
   const t = text.replace(/^\s*(?:<!--|\/\*\s*<!\[CDATA\[\s*\*\/|<!\[CDATA\[)/, '').replace(/(?:-->|\/\*\s*\]\]>\s*\*\/|\]\]>)\s*$/, '').trim();
@@ -19,7 +21,7 @@ function parseJson(text) {
 
 const isRecipe = o => list(o['@type']).some(t => /(^|[/:])Recipe$/i.test(String(t)));
 function findRecipes(node, out = [], depth = 0) {
-  if (!node || typeof node !== 'object' || depth > 12) return out;
+  if (!node || typeof node !== 'object' || depth > 12 || out.length > 50) return out;
   if (!Array.isArray(node) && isRecipe(node)) out.push(node);
   for (const v of Object.values(node)) findRecipes(v, out, depth + 1);
   return out;
@@ -33,7 +35,7 @@ const portionsFrom = v => {
   }
   return null;
 };
-const ingredientsFrom = v => list(v).flatMap(x => (typeof x === 'string' ? x.split(/\r?\n|<br\s*\/?>/i) : [x?.name ?? x?.text ?? '']))
+const ingredientsFrom = v => list(v).flatMap(x => (typeof x === 'string' ? short(x).split(/\r?\n|<br\s*\/?>/i) : [x?.name ?? x?.text ?? '']))
   .map(plain).filter(t => /[a-zäöüß]/i.test(t) && t.length < 200);
 
 // Zubereitung als Liste von Schritten. Zwischenüberschriften enden auf einen Doppelpunkt.
@@ -41,7 +43,7 @@ const STEP_NO = /^(?:(?:schritt|step)\s*\d+\s*[.:)–-]?\s*|\d{1,2}\s*[.)]\s+)/i
 function stepsFrom(v, depth = 0) {
   if (depth > 6) return [];
   return list(v).flatMap(x => {
-    if (typeof x === 'string') return x.split(/\r?\n|<br\s*\/?>|<\/(?:p|li|div|h\d)>/i).map(plain);
+    if (typeof x === 'string') return short(x).split(/\r?\n|<br\s*\/?>|<\/(?:p|li|div|h\d)>/i).map(plain);
     if (!x || typeof x !== 'object') return [];
     if (x.itemListElement) return [...(x.name && list(x['@type']).some(t => /Section/i.test(t)) ? [`${plain(x.name).replace(/:$/, '')}:`] : []), ...stepsFrom(x.itemListElement, depth + 1)];
     return stepsFrom(x.text ?? x.description ?? x.name ?? x.item ?? [], depth + 1);
@@ -60,14 +62,15 @@ function tidySteps(raw) {
 
 function microdata(html) {
   const values = prop => {
-    const out = []; const open = new RegExp(`<([a-z0-9]+)\\b[^>]*\\bitemprop\\s*=\\s*["'](?:[^"']*\\s)?${prop}(?:\\s[^"']*)?["'][^>]*>`, 'gi');
-    for (let m; (m = open.exec(html));) {
+    const out = []; const open = new RegExp(`<([a-z0-9]{1,20})\\b[^<>]{0,400}\\bitemprop\\s*=\\s*["'](?:[^"'<>]{0,80}\\s)?${prop}(?:\\s[^"'<>]{0,80})?["'][^<>]{0,400}>`, 'gi');
+    for (let m; out.length < 300 && (m = open.exec(html));) {
       const content = m[0].match(/\bcontent\s*=\s*"([^"]*)"/i);
       if (content) { out.push(content[1]); continue; }
       // Bis zum zugehörigen Ende lesen, auch wenn innen gleiche Elemente stecken
-      const tag = new RegExp(`<(/?)${m[1]}\\b[^>]*>`, 'gi'); tag.lastIndex = open.lastIndex; let depth = 1; let end = -1;
-      for (let t; depth && (t = tag.exec(html));) { depth += t[1] ? -1 : 1; end = t.index; }
-      if (end >= 0) out.push(html.slice(open.lastIndex, end));
+      const inner = html.slice(open.lastIndex, open.lastIndex + MAX_STRING);
+      const tag = new RegExp(`<(/?)${m[1]}\\b[^<>]{0,400}>`, 'gi'); let depth = 1; let end = -1;
+      for (let t; depth && (t = tag.exec(inner));) { depth += t[1] ? -1 : 1; end = t.index; }
+      if (end >= 0) out.push(inner.slice(0, end));
     }
     return out;
   };
@@ -75,22 +78,36 @@ function microdata(html) {
   return ingredients.length ? { ingredients, portions: portionsFrom(values('recipeYield')), steps: tidySteps(stepsFrom(values('recipeInstructions'))) } : null;
 }
 
+// Inhalte aller <script type="application/ld+json">
+function jsonBlocks(html) {
+  const out = []; const lower = html.toLowerCase();
+  const open = /<script\b[^<>]{0,400}\bld\+json\b[^<>]{0,400}>/gi;
+  for (let m; out.length < 50 && (m = open.exec(html));) {
+    const end = lower.indexOf('</script', open.lastIndex);
+    if (end < 0) break;
+    out.push(html.slice(open.lastIndex, end)); open.lastIndex = end;
+  }
+  return out;
+}
+
 /** { name, portions, ingredients: [Zeilen], steps: [Schritte] } oder null, wenn die Seite kein lesbares Rezept enthält */
 export function readRecipe(html) {
-  html = String(html).slice(0, 8e6);
-  const found = [...html.matchAll(/<script\b[^>]*type\s*=\s*["']?application\/ld\+json[^>]*>([\s\S]*?)<\/script\s*>/gi)]
-    .flatMap(m => findRecipes(parseJson(m[1])))
+  html = String(html ?? '').slice(0, MAX_PAGE);
+  const found = jsonBlocks(html)
+    .flatMap(text => findRecipes(parseJson(text)))
     .map(r => ({ name: plain(list(r.name)[0]), portions: portionsFrom(r.recipeYield ?? r.yield), ingredients: ingredientsFrom(r.recipeIngredient ?? r.ingredients), steps: tidySteps(stepsFrom(r.recipeInstructions)) }))
     .filter(r => r.ingredients.length).sort((a, b) => b.ingredients.length - a.ingredients.length);
   const best = found[0] || microdata(html);
   if (!best) return null;
-  const title = html.match(/<meta[^>]+property\s*=\s*["']og:title["'][^>]*content\s*=\s*"([^"]*)"/i)?.[1] || html.match(/<h1\b[^>]*>([\s\S]*?)<\/h1>/i)?.[1] || html.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '';
+  const head = html.slice(0, 300000);
+  const title = head.match(/<meta[^<>]{1,300}og:title["'][^<>]{0,40}content\s*=\s*"([^"<>]{0,300})"/i)?.[1] || head.match(/<h1\b[^<>]{0,400}>([\s\S]{0,1000}?)<\/h1>/i)?.[1] || head.match(/<title\b[^<>]{0,200}>([^<]{0,300})<\/title>/i)?.[1] || '';
   return { name: (best.name || plain(title).split(/\s[|–-]\s/)[0]).slice(0, 80), portions: best.portions, ingredients: best.ingredients.slice(0, 100), steps: best.steps };
 }
 
 /** Findet die Adresse in kopiertem Text, auch in „Schau mal: https://…“ */
 export function findUrl(text) {
-  const raw = String(text).match(/https?:\/\/[^\s<>"']+/i)?.[0] || String(text).trim().match(/^(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/\S*)?$/i)?.[0];
+  text = String(text ?? '').slice(0, 5000);
+  const raw = text.match(/https?:\/\/[^\s<>"']+/i)?.[0] || text.trim().match(/^(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/\S*)?$/i)?.[0];
   if (!raw) return null;
   try {
     const url = new URL(/^https?:/i.test(raw) ? raw.replace(/[).,;!]+$/, '') : `https://${raw}`);

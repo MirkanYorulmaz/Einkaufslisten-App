@@ -1,5 +1,6 @@
 node_modules/
 android/
+coverage/
 *.keystore
 *.jks
 CLAUDE.md

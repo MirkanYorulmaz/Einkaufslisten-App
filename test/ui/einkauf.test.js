@@ -1,0 +1,52 @@
+import test from 'node:test';
+import { open, assert, wait } from './helper.js';
+
+const begin = async (t, options) => { const ui = await open(t, options); await ui.page.click('text=Einkauf starten'); return ui; };
+
+test('Abhaken in Laufreihenfolge bis zur Kasse', async t => {
+  const { page, state } = await begin(t); const order = [];
+  while (await page.locator('.next .tick[aria-checked=false]').count()) { const x = page.locator('.next .tick[aria-checked=false]').first(); order.push(await x.locator('b').innerText()); await x.evaluate(el => el.click()); }
+  assert.equal(order.length, 16); assert.ok(order.indexOf('Bananen') < order.indexOf('Fladenbrot') && order.indexOf('Milch') < order.indexOf('Tiefkühlpizza'));
+  assert.match(await page.innerText('.hint'), /Zur Kasse/); await page.click('.finish .btn'); const s = await state(); assert.deepEqual([s.items.length, s.trip, Object.keys(s.onList).length], [0, false, 0]);
+  await page.click('[data-do=toast-undo]'); assert.equal((await state()).items.length, 16);
+});
+
+test('Abgehaktes bleibt an seinem Platz und lässt sich zurückholen', async t => {
+  const { page, tick, state } = await begin(t); const y = async n => (await tick(n).boundingBox()).y; const before = [await y('Bananen'), await y('Zitrone')];
+  for (const n of ['Bananen', 'Zitrone']) await tick(n).evaluate(el => el.click()); assert.deepEqual([await y('Bananen'), await y('Zitrone')], before);
+  assert.deepEqual(await page.locator('.num').allInnerTexts().then(a => a.slice(0, 3)), ['', '2', '3'], 'Nummern laufen weiter');
+  await tick('Zitrone').evaluate(el => el.click()); assert.equal((await state()).items.filter(i => i.done).length, 1); assert.match(await page.innerText('.hint'), /Obst/);
+  await tick('Zitrone').evaluate(el => el.click()); await wait(1100); assert.ok(await page.evaluate(() => window.scrollY) > 0, 'nächster Halt rückt nach');
+});
+
+test('Fortsetzen, Beenden, Neustart', async t => {
+  const { page, tick, state } = await begin(t); await tick('Bananen').click(); await page.click('[data-do=leave]');
+  assert.match(await page.innerText('#start'), /Einkauf läuft, 1 von 16/); await page.click('summary'); assert.match(await page.innerText('details'), /Bananen/);
+  await page.reload(); await page.waitForSelector('#start b'); await page.click('text=Fortsetzen'); assert.equal(await page.innerText('.bar p'), '1 von 16 im Wagen');
+  await page.click('.end'); assert.match(await page.innerText('#toast'), /15 Artikel bleiben/); assert.equal((await state()).items.length, 15); assert.match(await page.innerText('#start'), /Einkauf starten/);
+  await page.click('text=Einkauf starten'); await page.click('[data-do=leave]'); await page.click('text=Beenden'); assert.equal((await state()).trip, false);
+});
+
+test('Unterwegs hinzufügen, umplanen, Platz zeigen', async t => {
+  const { page, tick, state, toast } = await begin(t); await tick('Bananen').click();
+  await page.click('[data-do=more]'); await page.fill('#more-text', 'Butter, Zorbfix'); await page.click('text=Dazu'); assert.equal(await toast(), 'Butter, Zorbfix eingeplant'); assert.match(await page.innerText('.walk'), /Platz unbekannt/);
+  await page.click('[aria-label="Zorbfix bearbeiten"]'); await page.click('[data-do=item-place]'); await page.click('.pick [data-seg$="/haushalt"]'); assert.doesNotMatch(await page.innerText('.walk'), /Platz unbekannt/); assert.ok((await state()).stores[0].places.zorbfix);
+});
+
+test('Plan groß, klein und als eigenes Fenster', async t => {
+  const { page, state } = await begin(t); assert.equal(await page.locator('.guide.big').count(), 1); assert.match(await page.innerText('.guide'), /Obst/);
+  await page.click('.mini'); assert.match(await page.innerText('#sheet-title'), /Weg durch/); assert.equal(await page.locator('#sheet .way.now').count(), 1); await page.click('[data-do=close]');
+  await page.click('.sizer'); assert.equal(await page.locator('.guide.big').count(), 0); assert.match(await page.innerText('.guide'), /Danach/); assert.equal((await state()).opts.bigMap, false); await page.click('.sizer');
+});
+
+test('Tiefkühl zuletzt wirkt auf die Reihenfolge', async t => {
+  const { page } = await open(t); await page.click('[data-do=settings]'); await page.click('[data-do=frozen]'); await page.click('[data-do=close]'); await page.click('text=Einkauf starten');
+  const titles = await page.locator('.walk h3').allInnerTexts(); assert.equal(titles.at(-2), 'Tiefkühl & Eis'); assert.equal(titles.at(-1), 'Kasse');
+});
+
+test('Nur Unbekanntes auf der Liste, Marktwechsel mitten im Einkauf', async t => {
+  const store = (id, w) => ({ id, name: `Markt ${id}`, w, h: w, entry: { x: 0, y: w - 1 }, exit: { x: w - 1, y: w - 1 }, shelves: [{ id: `${id}s`, x: 2, y: 2, w: 2, h: 2, cats: ['obst'] }] });
+  const { page } = await begin(t, { state: { v: 1, storeId: 'a', stores: [store('a', 40), store('b', 8)], items: [{ id: '1', name: 'Zorbfix' }, { id: '2', name: 'Apfel', cat: 'obst' }] } });
+  await page.click('.next .tick'); assert.match(await page.innerText('.hint'), /Platz unbekannt/); await page.click('[data-do=leave]');
+  await page.click('[data-do=choose-market]'); await page.click('.option >> nth=1'); await page.click('text=Fortsetzen'); assert.match(await page.innerText('.past'), /Ohne festen Platz/); await page.click('.next .tick'); assert.match(await page.innerText('.hint'), /Zur Kasse/);
+});

@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseItem, parseList, parseIngredients, formatAmounts, recognise } from '../www/js/parse.js';
-import { fresh } from '../www/js/list.js';
-import { classify, keyOf, suggest, PRODUCTS } from '../www/js/catalog.js';
+import { parseItem, parseList, parseIngredients, formatAmounts, recognise } from '../../www/js/parse.js';
+import { fresh } from '../../www/js/list.js';
+import { classify, keyOf, suggest, PRODUCTS } from '../../www/js/catalog.js';
 
 const eq = (text, name, n, u) => assert.deepEqual(parseItem(text), { name, n, u }, text);
 

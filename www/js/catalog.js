@@ -33,7 +33,9 @@ const DATA = [
 ];
 
 export const CATS = DATA.map(([id, name, short, group]) => ({ id, name, short, group }));
-export const CAT = Object.fromEntries(CATS.map(c => [c.id, c]));
+/** Nachschlagetabelle ohne geerbte Einträge, sonst fände „constructor“ eine Funktion statt nichts */
+export const table = entries => Object.assign(Object.create(null), Object.fromEntries(entries));
+export const CAT = table(CATS.map(c => [c.id, c]));
 
 const fold = s => s.toLowerCase().replace(/ß/g, 'ss').normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
@@ -79,7 +81,7 @@ const longest = (word, test, min) => {
 export function classify(name, learned = {}, unit = '', strict = false) {
   const key = keyOf(name);
   if (!key) return null;
-  if (learned[key]) return learned[key];
+  if (Object.hasOwn(learned, key)) return learned[key];
   const list = key.split(' ');
   if (/^(tk|tiefkuhl|tiefgekuhlt|tiefgefror|gefror)/.test(key) || list.includes('tk')) return 'tk';
   const hit = phrases.find(([p]) => ` ${key} `.includes(` ${p} `));

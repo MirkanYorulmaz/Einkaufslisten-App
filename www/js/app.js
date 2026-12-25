@@ -18,22 +18,29 @@ const LOOKS = [['markthalle', 'Markthalle'], ['garten', 'Gemüsegarten'], ['kond
 // ---------- Speichern: auf Android in den App-Einstellungen, im Browser lokal ----------
 const KEY = 'laufliste.v1';
 const native = window.Capacitor?.isNativePlatform?.() ? window.Capacitor.Plugins : null;
+const read = async key => (native?.Preferences ? (await native.Preferences.get({ key })).value : localStorage.getItem(key));
+const write = async (key, value) => { if (native?.Preferences) await native.Preferences.set({ key, value }); else localStorage.setItem(key, value); };
+let locked = false;      // Lesen schlug fehl: nichts überschreiben
+let damaged = '';        // Rohtext, falls die Daten nicht mehr lesbar sind
 async function load() {
-  try {
-    const raw = native?.Preferences ? (await native.Preferences.get({ key: KEY })).value : localStorage.getItem(KEY);
-    return raw ? L.clean(JSON.parse(raw)) : null;
-  } catch { return null; }
+  let raw;
+  try { raw = await read(KEY); } catch { locked = !!native; return null; }
+  if (!raw) return null;
+  try { return L.clean(JSON.parse(raw)); } catch { damaged = raw; }
+  try { await write(`${KEY}.beschaedigt`, raw); } catch { /* der Rohtext steht noch im Fenster */ }
+  return null;
 }
 let failed = false;
 async function save() {
   const value = JSON.stringify(S);
-  try {
-    if (native?.Preferences) await native.Preferences.set({ key: KEY, value }); else localStorage.setItem(KEY, value);
-    failed = false;
-  } catch { if (!failed) { failed = true; toast('Speichern hat nicht geklappt. Lege unter Einstellungen eine Sicherung an.'); } }
+  // Nach einer weiteren Änderung würde „Rückgängig“ auch diese zurücknehmen
+  if (undoFn && undoState && undoState !== value) clearToast();
+  if (locked) return;
+  try { await write(KEY, value); failed = false; } catch { if (!failed) { failed = true; toast('Speichern hat nicht geklappt. Lege unter Einstellungen eine Sicherung an.'); } }
 }
 
 let S = L.fresh();
+let undoFn = null; let undoState = '';   // Knopf in der Meldung und der Stand, zu dem er gehört
 let view = 'liste';
 let shopping = false;
 let editor = null;       // { store, sel, undo, redo, zoom }
@@ -57,10 +64,11 @@ function currentPlan(store = market()) {
     from: shopping && last && last.at.cell < store.w * store.h ? last.at.cell : undefined, prev: order[store.id],
   });
   order[store.id] = p.stops.map(s => s.seg.id);
-  p.here = shopping && last ? last.at.cell : null;
+  p.here = shopping && last && last.at.cell < store.w * store.h ? last.at.cell : null;
   shown = p;
   return p;
 }
+const placeOf = (m, key) => (Object.hasOwn(m.places, key) ? m.places[key] : null);
 const byId = id => S.items.find(i => i.id === id);
 
 // ---------- Ansichten ----------
@@ -465,15 +473,15 @@ const SHEETS = {
       <form data-form="item" id="item-form" class="stack"><div><label for="item-name">Name</label><input id="item-name" required maxlength="80" value="${esc(i.name)}" autocomplete="off" enterkeyhint="done"></div>
       <div><label for="amount0">Menge</label>${(sums.length ? sums : [null]).map((a, k) => `<div class="amounts"><button type="button" class="icon" data-do="amount-step" data-hold data-arg="${k}-" aria-label="Weniger">${ui('minus')}</button><input id="amount${k}" class="amt" value="${esc(a ? formatAmount(a) : '')}" placeholder="1" autocomplete="off" enterkeyhint="done"><button type="button" class="icon" data-do="amount-step" data-hold data-arg="${k}+" aria-label="Mehr">${ui('plus')}</button></div>`).join('')}</div></form>
       <div><h3 style="margin-bottom:6px">Abteilung</h3><button class="option" data-do="item-cat"><span class="tile">${catIcon(i.cat)}</span><span>${esc(c.name)}</span><span class="state">${ui('edit')}</span></button></div>
-      ${m ? `<div><h3 style="margin-bottom:6px">Platz in ${esc(m.name)}</h3><button class="option" data-do="item-place"><span class="tile">${ui('pin')}</span><span>${m.places[i.key] ? 'Von dir festgelegt: ' : ''}${p ? `Regal ${esc(L.catInfo(S, p.seg.cat).name)}` : 'Noch unbekannt, jetzt zeigen'}</span><span class="state">${ui('edit')}</span></button></div>` : ''}`,
+      ${m ? `<div><h3 style="margin-bottom:6px">Platz in ${esc(m.name)}</h3><button class="option" data-do="item-place"><span class="tile">${ui('pin')}</span><span>${placeOf(m, i.key) ? 'Von dir festgelegt: ' : ''}${p ? `Regal ${esc(L.catInfo(S, p.seg.cat).name)}` : 'Noch unbekannt, jetzt zeigen'}</span><span class="state">${ui('edit')}</span></button></div>` : ''}`,
       `<button class="btn danger" data-do="remove" data-arg="${esc(i.id)}">${ui('trash')}Entfernen</button><button class="btn" form="item-form">Fertig</button>`];
   },
   pasteCat: () => [`Wo gehört ${sheetData.name} hin?`, catOptions(id => id === sheetData.cat, 'paste-cat')],
   itemCat: () => { const i = byId(sheetData); return [`Wo gehört ${i.name} hin?`, `${hintsFor(i)}<p class="soft">Die App merkt sich deine Wahl für das nächste Mal.</p>${catOptions(id => id === i.cat, 'set-cat')}`]; },
   place: () => {
     const i = byId(sheetData); const m = market();
-    return [`Wo steht ${i.name}?`, `<p class="soft">Tippe auf das richtige Regal. Das gilt nur für ${esc(m.name)}.</p><div class="pick">${mapSvg(S, m, { active: m.places[i.key] ? new Set([m.places[i.key]]) : null })}</div>`,
-      m.places[i.key] ? '<button class="btn line" data-do="place-reset">Wieder nach Abteilung</button>' : ''];
+    return [`Wo steht ${i.name}?`, `<p class="soft">Tippe auf das richtige Regal. Das gilt nur für ${esc(m.name)}.</p><div class="pick">${mapSvg(S, m, { active: placeOf(m, i.key) ? new Set([placeOf(m, i.key)]) : null })}</div>`,
+      placeOf(m, i.key) ? '<button class="btn line" data-do="place-reset">Wieder nach Abteilung</button>' : ''];
   },
   route: () => [`Weg durch ${market().name}`, `${mapSvg(S, market(), { plan: shown, here: shown.here, first: shown.first, active: new Set(shown.stops.map(s => s.seg.id)), label: 'Plan mit deinem Weg' })}<p class="soft small">Kräftige Linie: Weg zum nächsten Halt. Blasse Linie: der Rest bis zur Kasse.${shown.here != null ? ' Der Punkt zeigt, wo du bist.' : ''}</p>`],
   more: () => ['Etwas vergessen?', `<form data-form="more"><label for="more-text">Artikel</label><div class="row"><input id="more-text" autocomplete="off" enterkeyhint="done" placeholder="Butter, 2 Zitronen"><button class="btn">Dazu</button></div></form><p class="soft">Der Weg wird ab deinem Standort neu berechnet.</p>`],
@@ -535,6 +543,7 @@ const SHEETS = {
     <button class="btn danger" data-do="wipe">Alles löschen</button>`],
   export: () => ['Sicherung', `<p>Kopiere den Text und bewahre ihn auf, zum Beispiel in einer Notiz.</p><textarea id="backup" readonly aria-label="Sicherung">${esc(JSON.stringify(S))}</textarea>`, '<button class="btn" data-do="copy-backup">Text kopieren</button>'],
   import: () => ['Sicherung einspielen', `<p>Füge den kopierten Text ein. Deine jetzigen Daten werden dabei ersetzt.</p>${clipButton('backup')}<textarea id="backup" aria-label="Sicherung"></textarea>`, '<button class="btn" data-do="import-run">Daten ersetzen</button>'],
+  damaged: () => ['Daten nicht lesbar', `<p>Deine gespeicherten Daten sind beschädigt, deshalb startet die App leer. Kopiere diesen Text und bewahre ihn auf, damit sich vielleicht noch etwas retten lässt.</p><textarea id="backup" readonly aria-label="Beschädigte Daten">${esc(damaged)}</textarea>`, '<button class="btn line" data-do="close">Leer beginnen</button><button class="btn" data-do="copy-backup" data-arg="Text kopiert">Text kopieren</button>'],
   confirm: () => [sheetData.title, `<p>${esc(sheetData.text)}</p>`, `<button class="btn line" data-do="close">Abbrechen</button><button class="btn danger" data-do="confirm-yes">${esc(sheetData.yes)}</button>`],
 };
 
@@ -551,7 +560,7 @@ function refreshLoad() {
   const b = $('#load-run'); b.disabled = !found.length; b.textContent = found.length > 1 ? `${found.length} Märkte hinzufügen` : 'Hinzufügen';
 }
 
-let pasted = []; let choices = {};
+let pasted = []; let choices = Object.create(null);
 function reviewRow(p) {
   const arg = n => esc(JSON.stringify([p.typed, n])); 
   if (p.was) return `<li><span><s class="soft">${esc(p.was)}</s> <b>${esc(p.name)}</b></span><button class="chip" data-do="fix-keep" data-arg="${esc(p.typed)}">So lassen</button></li>`;
@@ -570,9 +579,10 @@ function refreshPaste() {
 }
 
 // ---------- Meldungen ----------
-let toastTimer; let undoFn = null;
+let toastTimer;
 function toast(text, undo = null, label = 'Rückgängig') {
-  undoFn = undo; clearTimeout(toastTimer);
+  undoFn = undo; undoState = ''; clearTimeout(toastTimer);
+  if (undo) setTimeout(() => { undoState = JSON.stringify(S); });
   placeToast();
   toastBox.innerHTML = `<div><span>${esc(text)}</span>${undo ? `<button data-do="toast-undo">${label}</button>` : ''}</div>`;
   toastTimer = setTimeout(() => { toastBox.innerHTML = ''; undoFn = null; }, undo ? 6000 : Math.max(3500, text.length * 65));
@@ -637,7 +647,7 @@ const DO = {
   frozen: () => { S.opts.frozenLast = !S.opts.frozenLast; for (const k in order) delete order[k]; save(); render(); drawSheet(); },
   demo: () => { const theme = S.opts.theme; S = demo(); S.opts.theme = theme; save(); render(); },
 
-  paste: () => { choices = {}; openSheet('paste'); },
+  paste: () => { choices = Object.create(null); openSheet('paste'); },
   'paste-add': () => {
     for (const p of pasted) if (choices[p.typed]?.cat) S.learned[keyOf(p.name)] = p.cat;
     const items = L.addItems(S, pasted); keepNames(items.filter(i => pasted.some(p => p.name === i.name && choices[p.typed]?.keep))); closeSheet(); added(items, `${plural(items.length, 'Artikel', 'Artikel')} einsortiert`); },
@@ -691,7 +701,7 @@ const DO = {
   'ing-skip': k => { const key = keyOf(recipeBy(sheetData.id).ings[k].name); const { skip } = sheetData; sheetData.skip = skip.includes(key) ? skip.filter(x => x !== key) : [...skip, key]; drawSheet(); },
   'ing-all': () => { const keys = recipeBy(sheetData.id).ings.map(g => keyOf(g.name)); sheetData.skip = keys.every(k => sheetData.skip.includes(k)) ? [] : keys; drawSheet(); },
   'recipe-put': () => { const r = recipeBy(sheetData.id); L.setRecipe(S, r, sheetData.n, sheetData.skip); closeSheet(); save(); render(); toast(`${r.name} steht auf der Liste`); },
-  'recipe-link': () => { draft = null; openSheet('recipeLink'); },
+  'recipe-link': () => { draft = null; loading++; openSheet('recipeLink'); },
   'sample-page': () => useRecipe(readRecipe(SAMPLE_PAGE), 'https://beispiel.example.org/ofengemuese'),
   cook: id => { if (S.cook?.id !== id) { S.cook = { id, n: null, done: [] }; showNeeds = false; } closeSheet(); save(); view = 'rezepte'; DO.tab('kochen'); },
   'cook-close': () => { S.cook = null; save(); DO.tab('kochen'); },
@@ -765,7 +775,10 @@ const DO = {
   export: () => openSheet('export'),
   import: () => openSheet('import'),
   'copy-backup': async (text = 'Sicherung kopiert') => { const t = $('#backup'); t.select(); try { await navigator.clipboard.writeText(t.value); toast(text); } catch { toast('Halte den Text gedrückt und wähle Kopieren.'); } },
-  'import-run': () => { try { S = L.clean(JSON.parse($('#backup').value)); } catch { return toast('Das ist keine vollständige Sicherung. Kopiere den ganzen Text.'); } closeSheet(); save(); render(); toast('Sicherung eingespielt'); },
+  'import-run': () => {
+    let next; try { next = L.clean(JSON.parse($('#backup').value)); } catch { return toast('Das ist keine vollständige Sicherung. Kopiere den ganzen Text.'); }
+    closeSheet(); undoable('Sicherung eingespielt', () => { S = next; for (const k in order) delete order[k]; });
+  },
   'toast-undo': () => { const f = undoFn; clearToast(); f?.(); },
 };
 function addedKeep(items) {
@@ -779,7 +792,11 @@ document.addEventListener('click', e => {
   if (seg) { const i = byId(sheetData); market().places[i.key] = seg.dataset.seg; delete order[S.storeId]; save(); render(); closeSheet(); return toast(`Gemerkt: ${i.name} steht dort`); }
   const b = e.target.closest('[data-do]');
   if (b?.dataset.hold != null && held) { held = false; return; }
-  if (b && !b.disabled) DO[b.dataset.do](b.dataset.arg);
+  if (!b || b.disabled) return;
+  const { do: act, arg } = b.dataset;
+  DO[act](arg);
+  // Nach dem Neuzeichnen bleibt der Fokus am selben Knopf, wichtig für Vorlese-Funktion und Tastatur
+  if (!b.isConnected && document.activeElement === document.body) [...document.querySelectorAll(`[data-do="${act}"]`)].find(x => x.dataset.arg === arg)?.focus({ preventScroll: true });
 });
 // Gedrückt halten wiederholt den Schritt, alles zusammen ist ein einziges „Rückgängig“
 let hold = null; let held = false;
@@ -802,7 +819,7 @@ document.addEventListener('input', e => {
 // Mehrere Zeilen im Eingabefeld gehen sonst verloren, deshalb öffnen sie das Einfügen-Fenster
 document.addEventListener('paste', e => {
   const text = e.clipboardData?.getData('text') || '';
-  if (e.target.id === 'entry' && /\n/.test(text.trim())) { e.preventDefault(); choices = {}; openSheet('paste', text); }
+  if (e.target.id === 'entry' && /\n/.test(text.trim())) { e.preventDefault(); choices = Object.create(null); openSheet('paste', text); }
 });
 document.addEventListener('submit', e => {
   e.preventDefault();
@@ -813,7 +830,7 @@ document.addEventListener('submit', e => {
   if (kind === 'link') loadRecipe($('#link-text').value);
   if (kind === 'recipe') {
     const text = $('#r-text').value;
-    if (!parseList(text).length) return toast('Trage mindestens eine Zutat ein.');
+    if (!parseIngredients(text).length) return toast('Trage mindestens eine Zutat ein.');
     const r = L.saveRecipe(S, sheetData, { name: $('#r-name').value, portions: Number($('#r-portions').value), text, steps: $('#r-steps').value, url: sheetData ? '' : draft?.url });
     draft = null; if (S.cook?.id === r.id) S.cook.done = [];
     save(); render(); DO.recipe(r.id);
@@ -825,7 +842,7 @@ document.addEventListener('submit', e => {
     m.sample = !!base.sample;
     // Festgelegte Plätze zeigen auf die alten Regale und müssen auf die kopierten umziehen
     const ids = new Map(base.shelves.map((s, i) => [s.id, m.shelves[i].id]));
-    m.places = Object.fromEntries(Object.entries(m.places).map(([k, v]) => { const [a, b] = v.split('/'); return [k, `${ids.get(a)}/${b}`]; }));
+    m.places = Object.fromEntries(Object.entries(m.places).map(([k, v]) => { const cut = v.indexOf('/'); return [k, `${ids.get(v.slice(0, cut))}${v.slice(cut)}`]; }));
     S.stores.push(m); S.storeId = m.id; save(); closeSheet(); DO['edit-market'](m.id);
   }
   if (kind === 'rename') { remember(); editor.store.name = $('#m-rename').value.trim() || editor.store.name; editor.store.sample = false; save(); closeSheet(); renderEditor(); }
@@ -846,3 +863,5 @@ if (saved && document.documentElement.dataset.demo != null) for (const x of save
 if (saved?.cook && !saved.cook.done.length) saved.cook = null;
 S = saved || (document.documentElement.dataset.demo != null ? demo() : L.fresh());
 render();
+if (damaged) openSheet('damaged');
+if (locked) toast('Deine Daten ließen sich nicht lesen. Schließe die App und öffne sie neu, bis dahin wird nichts gespeichert.');

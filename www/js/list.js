@@ -1,15 +1,15 @@
 // Zustand der App und alles, was ihn verändert. Kein Zugriff auf die Oberfläche.
-import { CAT, classify, keyOf } from './catalog.js';
+import { CAT, classify, keyOf, table } from './catalog.js';
 import { check } from './spell.js';
-import { parseIngredients, stepAmount, sumAmounts } from './parse.js';
+import { parseIngredients, stepAmount, sumAmounts, UNIT_NAMES } from './parse.js';
 import { segments } from './route.js';
 
 let counter = 0;
 export const uid = p => `${p}${Date.now().toString(36)}${(counter++).toString(36)}`;
 
 export const fresh = () => ({
-  v: 1, items: [], recipes: [], onList: {}, stores: [], storeId: null, trip: false, cook: null,
-  learned: {}, freq: {}, custom: [], opts: { theme: 'markthalle', frozenLast: false, bigMap: true },
+  v: 1, items: [], recipes: [], onList: table([]), stores: [], storeId: null, trip: false, cook: null,
+  learned: table([]), freq: table([]), custom: [], opts: { theme: 'markthalle', frozenLast: false, bigMap: true },
 });
 
 export const catInfo = (state, id) => CAT[id] || state.custom.find(c => c.id === id) || { id: '', name: 'Noch ohne Abteilung', short: '?', group: 'eigen' };
@@ -41,6 +41,7 @@ export function addItems(state, entries, src = 'hand') {
     }
     if (!touched.includes(item)) touched.push(item);
   }
+  tidyRecipes(state); // Abgehaktes neu aufgenommen: ein Rezept kann damit ganz erledigt sein
   return touched;
 }
 
@@ -53,8 +54,10 @@ export function renameItem(state, id, name) {
     twin.parts.push(...item.parts); state.items = state.items.filter(i => i !== item);
     return twin;
   }
+  if (twin) state.items = state.items.filter(i => i !== twin); // schon abgehakt: der offene Artikel ersetzt ihn
   if (key !== item.key) item.cat = guess(state, name) || item.cat;
   Object.assign(item, { name: name.trim().slice(0, 80), key });
+  tidyRecipes(state);
   return item;
 }
 
@@ -204,21 +207,24 @@ const obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 const arr = v => (Array.isArray(v) ? v.slice(0, 2000) : []);
 const str = (v, max = 80) => (typeof v === 'string' ? v.slice(0, max) : '');
 const int = (v, lo, hi, d) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : d);
-const dict = (v, f) => Object.fromEntries(Object.entries(obj(v)).filter(([k]) => k !== '__proto__').map(([k, x]) => [k.slice(0, 80), f(x)]).filter(([, x]) => x));
-const amount = p => ({ n: Number.isFinite(p.n) && p.n > 0 ? p.n : null, u: str(p.u, 12) });
+const dict = (v, f) => table(Object.entries(obj(v)).slice(0, 5000).map(([k, x]) => [k.slice(0, 80), f(x)]).filter(([k, x]) => x && k !== '__proto__'));
+// Kennungen landen in Regalfächern der Form „Regal/Abteilung“ und dürfen nichts anderes enthalten
+const ident = v => str(v).replace(/[^\w-]/g, '');
+const once = p => { const seen = new Set(); return v => { const id = ident(v); const ok = id && !seen.has(id) ? id : uid(p); seen.add(ok); return ok; }; };
+const amount = p => ({ n: Number.isFinite(p.n) && p.n > 0 ? Math.min(p.n, 99999) : null, u: UNIT_NAMES.has(p.u) ? p.u : '' });
 
 export function clean(raw) {
   raw = obj(raw);
   if (raw.v !== 1) throw new Error('Das ist keine Laufliste-Sicherung.');
-  const s = fresh();
-  s.custom = arr(raw.custom).map(c => ({ id: str(c?.id), name: str(c?.name, 40), short: str(c?.name, 12), group: 'eigen' })).filter(c => c.id && c.name && !CAT[c.id]);
+  const s = fresh(); const [item, recipe, market] = [once('i'), once('r'), once('m')];
+  s.custom = arr(raw.custom).slice(0, 200).map(c => ({ id: ident(c?.id), name: str(c?.name, 40), short: str(c?.name, 12), group: 'eigen' })).filter(c => c.id && c.name && !CAT[c.id]);
   s.items = arr(raw.items).map(i => ({
-    id: str(i?.id) || uid('i'), name: str(i?.name), key: keyOf(str(i?.name)), cat: str(i?.cat) || null,
-    parts: arr(i?.parts).map(p => ({ src: str(p?.src) || 'hand', ...amount(obj(p)) })), done: Number(i?.done) || 0,
-    at: Number.isInteger(i?.at?.cell) ? { cell: i.at.cell, seg: str(i.at.seg, 200), store: str(i.at.store) } : null,
+    id: item(i?.id), name: str(i?.name), key: keyOf(str(i?.name)), cat: ident(i?.cat) || null,
+    parts: arr(i?.parts).map(p => ({ src: str(p?.src) || 'hand', ...amount(obj(p)) })), done: int(i?.done, 0, 1e15, 0),
+    at: Number.isInteger(i?.at?.cell) && i.at.cell >= 0 ? { cell: i.at.cell, seg: str(i.at.seg, 200), store: ident(i.at.store) } : null,
   })).filter(i => i.key);
   s.recipes = arr(raw.recipes).map(r => ({
-    id: str(r?.id) || uid('r'), name: str(r?.name), portions: int(r?.portions, 1, 99, 1),
+    id: recipe(r?.id), name: str(r?.name), portions: int(r?.portions, 1, 99, 1),
     ings: arr(r?.ings).map(i => ({ name: str(i?.name), ...amount(obj(i)), skip: !!i?.skip })).filter(i => i.name),
     steps: arr(r?.steps).map(x => str(x, 1500)).filter(Boolean).slice(0, 60), url: /^https:\/\/[^\s"'<>]+$/.test(r?.url) ? str(r.url, 500) : '',
   })).filter(r => r.name);
@@ -228,16 +234,16 @@ export function clean(raw) {
   s.stores = arr(raw.stores).map(t => {
     const w = int(t?.w, 8, 60, 24); const h = int(t?.h, 8, 60, 30);
     const at = p => ({ x: int(p?.x, 0, w - 1, 0), y: int(p?.y, 0, h - 1, h - 1) });
-    const store = { id: str(t?.id) || uid('m'), name: str(t?.name) || 'Markt', sample: !!t?.sample, w, h, entry: at(t?.entry), exit: at(t?.exit), shelves: [], places: dict(t?.places, v => str(v, 200)) };
+    const shelfId = once('s'); const store = { id: market(t?.id), name: str(t?.name) || 'Markt', sample: !!t?.sample, w, h, entry: at(t?.entry), exit: at(t?.exit), shelves: [], places: dict(t?.places, v => str(v, 200)) };
     for (const r of arr(t?.shelves)) {
-      const shelf = { id: str(r?.id) || uid('s'), x: int(r?.x, 0, w, 0), y: int(r?.y, 0, h, 0), w: int(r?.w, 1, w, 1), h: int(r?.h, 1, h, 1), cats: [...new Set(arr(r?.cats).map(c => str(c)).filter(Boolean))].slice(0, 8) };
+      const shelf = { id: shelfId(r?.id), x: int(r?.x, 0, w, 0), y: int(r?.y, 0, h, 0), w: int(r?.w, 1, w, 1), h: int(r?.h, 1, h, 1), cats: [...new Set(arr(r?.cats).map(ident).filter(Boolean))].slice(0, 8) };
       if (fits(store, shelf)) store.shelves.push(shelf);
     }
     return store;
   });
   s.storeId = s.stores.find(t => t.id === raw.storeId)?.id || s.stores[0]?.id || null;
   s.trip = !!raw.trip && !!s.storeId;
-  s.learned = dict(raw.learned, v => str(v));
+  s.learned = dict(raw.learned, ident);
   s.freq = dict(raw.freq, v => (str(v?.name) ? { name: str(v.name), c: int(v.c, 1, 1e6, 1) } : null));
   const o = obj(raw.opts);
   s.opts = { theme: str(o.theme) || 'markthalle', frozenLast: !!o.frozenLast, bigMap: o.bigMap !== false };

@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { check } from '../www/js/spell.js';
-import { PRODUCTS } from '../www/js/catalog.js';
-import { fresh, addItems, renameItem } from '../www/js/list.js';
-import { recognise, formatAmounts } from '../www/js/parse.js';
+import { check } from '../../www/js/spell.js';
+import { PRODUCTS } from '../../www/js/catalog.js';
+import { fresh, addItems, renameItem } from '../../www/js/list.js';
+import { recognise, formatAmounts } from '../../www/js/parse.js';
 
 const S = fresh();
 test('Leerzeichen und Tippfehler werden berichtigt', () => {

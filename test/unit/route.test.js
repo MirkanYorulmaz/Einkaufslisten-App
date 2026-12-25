@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { plan, segments, unreachable, cellOf } from '../www/js/route.js';
-import { TEMPLATES, mirror } from '../www/js/templates.js';
-import { CATS } from '../www/js/catalog.js';
+import { plan, segments, unreachable, cellOf } from '../../www/js/route.js';
+import { TEMPLATES, mirror } from '../../www/js/templates.js';
+import { CATS } from '../../www/js/catalog.js';
 
 const store = i => { const t = structuredClone(TEMPLATES[i]); t.shelves.forEach((s, n) => { s.id = `r${n}`; }); return { ...t, places: {} }; };
 let seed = 1;

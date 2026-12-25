@@ -22,13 +22,13 @@ export const exportMarkets = (state, stores) => stores.map(m => exportMarket(sta
 /** Liest alle Marktpläne aus einem Text. broken zählt abgeschnittene oder beschädigte Codes. */
 export function readMarkets(state, text) {
   const found = []; let broken = 0;
-  for (const part of text.split('LL1:').slice(1)) {
+  for (const part of text.slice(0, 500000).split('LL1:').slice(1, 51)) {
     const code = part.match(/^([A-Za-z0-9+/=\s]+)\./);
     try {
       const [name, w, h, ex, ey, kx, ky, shelves, places, own, sample] = decode(code[1].replace(/\s/g, ''));
       // Eigene Abteilungen: gleichnamige zusammenführen, neue unter neuer Kennung anlegen
       const custom = []; const ids = new Map();
-      for (const [id, label] of own) {
+      for (const [id, label] of own.slice(0, 30)) {
         const known = [...state.custom, ...found.flatMap(f => f.custom)].find(c => keyOf(c.name) === keyOf(String(label)));
         const c = known || { id: uid('x'), name: String(label), short: String(label).slice(0, 10), group: 'eigen' };
         if (!known) custom.push(c);

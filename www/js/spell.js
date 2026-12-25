@@ -69,16 +69,25 @@ const pickSure = list => (list[0]?.sure && !(list[1] && list[1].score <= list[0]
 const ownWords = state => Object.entries(state.freq).filter(([key, f]) => f.c > 1 || state.learned[key])
   .map(([key, f]) => ({ name: f.name, key, flat: joined(f.name) }));
 
+// Beim Tippen im Einfügen-Fenster wird dieselbe Liste ständig neu geprüft, deshalb die Ergebnisse merken
+let memory = new Map(); let stamp = '';
+export function check(name, state) {
+  const now = `${Object.keys(state.learned).length}/${Object.entries(state.freq).filter(([, f]) => f.c > 1).map(([k]) => k).join()}`;
+  if (now !== stamp || memory.size > 3000) { memory = new Map(); stamp = now; }
+  if (!memory.has(name)) memory.set(name, lookup(name, state));
+  return memory.get(name);
+}
+
 /**
  * Prüft einen Namen. { fix } ist die sichere Berichtigung, { hints } sind Vorschläge.
  * Beides leer: Der Name ist bekannt, oder es gibt nichts Ähnliches.
  */
-export function check(name, state) {
+function lookup(name, state) {
   const none = { fix: null, hints: [] };
   const list = words(name); const flat = list.join(''); const key = keyOf(name);
   if (!flat) return none;
   const own = ownWords(state);
-  if (state.learned[key] || own.some(o => o.key === key)) return none;
+  if (Object.hasOwn(state.learned, key) || own.some(o => o.key === key)) return none;
   const all = [...own, ...CATALOG];
 
   // Nur die Leerzeichen sind anders

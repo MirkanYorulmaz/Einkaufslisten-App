@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import * as L from '../www/js/list.js';
-import { parseList, formatAmounts } from '../www/js/parse.js';
-import { stepAmount, parseAmounts } from '../www/js/parse.js';
-import { demo } from '../www/js/demo.js';
+import * as L from '../../www/js/list.js';
+import { parseList, formatAmounts } from '../../www/js/parse.js';
+import { stepAmount, parseAmounts } from '../../www/js/parse.js';
+import { demo } from '../../www/js/demo.js';
 
 const names = s => s.items.map(i => i.name).sort();
 const amount = (s, name) => formatAmounts(s.items.find(i => i.name === name).parts);
@@ -16,7 +16,7 @@ test('Rezept kommt mit Mengen dazu und geht rückstandsfrei wieder weg', () => {
   assert.equal(amount(s, 'Mehl'), '500 g'); assert.equal(amount(s, 'Eier'), '6');
   L.setRecipe(s, r, 2); assert.equal(amount(s, 'Mehl'), '300 g');
   L.setRecipe(s, r, 0);
-  assert.deepEqual(names(s), ['Brot', 'Mehl']); assert.equal(amount(s, 'Mehl'), '100 g'); assert.deepEqual(s.onList, {});
+  assert.deepEqual(names(s), ['Brot', 'Mehl']); assert.equal(amount(s, 'Mehl'), '100 g'); assert.deepEqual(Object.keys(s.onList), []);
 });
 
 test('Abgewählte Zutaten bleiben weg, auch nach dem Bearbeiten', () => {
@@ -47,10 +47,10 @@ test('Nach dem Einkauf bleibt nur Offenes', () => {
 
 test('Sicherung: vollständig hin und zurück, Unsinn wird abgewiesen', () => {
   const s = demo(); const back = L.clean(JSON.parse(JSON.stringify(s)));
-  assert.deepEqual(back, JSON.parse(JSON.stringify(s)));
+  assert.deepEqual(JSON.parse(JSON.stringify(back)), JSON.parse(JSON.stringify(s)));
   assert.throws(() => L.clean({ hallo: 1 })); assert.throws(() => L.clean(null));
   const odd = L.clean({ v: 1, items: [{ name: 5 }, null, { name: 'Ok', parts: 'x' }], stores: [{ name: 'M', w: 1e9, shelves: [{ x: -5, w: 'a' }, null] }], onList: { nix: 3 }, recipes: 7 });
-  assert.equal(odd.items.length, 1); assert.equal(odd.stores[0].w, 60); assert.deepEqual(odd.onList, {});
+  assert.equal(odd.items.length, 1); assert.equal(odd.stores[0].w, 60); assert.deepEqual(Object.keys(odd.onList), []);
 });
 
 test('Regale dürfen sich, Eingang und Rand nicht überdecken', () => {

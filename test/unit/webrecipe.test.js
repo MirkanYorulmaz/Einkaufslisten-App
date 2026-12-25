@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readRecipe, findUrl, siteOf } from '../www/js/webrecipe.js';
-import { parseIngredients, formatAmount, kitchenAmount } from '../www/js/parse.js';
-import { fresh, saveRecipe, setRecipe, finish, clean, parseSteps } from '../www/js/list.js';
+import { readRecipe, findUrl, siteOf } from '../../www/js/webrecipe.js';
+import { parseIngredients, formatAmount, kitchenAmount } from '../../www/js/parse.js';
+import { fresh, saveRecipe, setRecipe, finish, clean, parseSteps } from '../../www/js/list.js';
 
 const page = data => `<html><head><title>Titel | Seite</title><script type="application/ld+json">${typeof data === 'string' ? data : JSON.stringify(data)}</script></head></html>`;
 const names = lines => parseIngredients(lines.join('\n')).map(i => `${formatAmount(i)} ${i.name}`.trim());
