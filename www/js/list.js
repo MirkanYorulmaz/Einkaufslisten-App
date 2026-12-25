@@ -8,7 +8,7 @@ let counter = 0;
 export const uid = p => `${p}${Date.now().toString(36)}${(counter++).toString(36)}`;
 
 export const fresh = () => ({
-  v: 1, items: [], recipes: [], onList: {}, stores: [], storeId: null,
+  v: 1, items: [], recipes: [], onList: {}, stores: [], storeId: null, trip: false,
   learned: {}, freq: {}, custom: [], opts: { theme: 'markthalle', frozenLast: false, bigMap: true },
 });
 
@@ -139,6 +139,7 @@ export function teach(state, item, cat) {
 }
 
 export function finish(state) {
+  state.trip = false;
   state.items = state.items.filter(i => !i.done);
   tidyRecipes(state);
 }
@@ -147,7 +148,7 @@ function tidyRecipes(state) {
 }
 
 export const favourites = (state, limit = 8) => Object.entries(state.freq)
-  .filter(([key]) => !state.items.some(i => i.key === key && !i.done))
+  .filter(([key]) => !state.items.some(i => i.key === key))
   .sort((a, b) => b[1].c - a[1].c).slice(0, limit).map(([, f]) => f.name);
 
 /** Passt das Regal so in den Markt, ohne etwas zu überdecken? */
@@ -218,6 +219,7 @@ export function clean(raw) {
     return store;
   });
   s.storeId = s.stores.find(t => t.id === raw.storeId)?.id || s.stores[0]?.id || null;
+  s.trip = !!raw.trip && !!s.storeId;
   s.learned = dict(raw.learned, v => str(v));
   s.freq = dict(raw.freq, v => (str(v?.name) ? { name: str(v.name), c: int(v.c, 1, 1e6, 1) } : null));
   const o = obj(raw.opts);

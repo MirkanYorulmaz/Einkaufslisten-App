@@ -89,3 +89,9 @@ test('Geänderte Mengen bleiben dem Rezept zugeordnet', () => {
   L.stepItem(s, z, 1); L.setAmounts(s, li, [{ n: 700, u: 'g' }]); assert.equal(amount(s, 'Linsen'), '700 g');
   L.setRecipe(s, r, 0); assert.deepEqual(names(s), ['Zwiebel']); assert.equal(amount(s, 'Zwiebel'), '1');
 });
+
+test('Laufender Einkauf übersteht Neustart und endet sauber', () => {
+  const s = demo(); s.trip = true; const back = L.clean(JSON.parse(JSON.stringify(s))); assert.equal(back.trip, true);
+  L.finish(back); assert.equal(back.trip, false); assert.equal(back.items.length, s.items.length);
+  assert.equal(L.clean({ v: 1, trip: true }).trip, false);
+});

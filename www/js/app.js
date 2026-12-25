@@ -65,6 +65,7 @@ const byId = id => S.items.find(i => i.id === id);
 // ---------- Ansichten ----------
 function render() {
   document.documentElement.dataset.look = LOOKS.some(l => l[0] === S.opts.theme) ? S.opts.theme : 'markthalle';
+  document.body.style.removeProperty('--low');
   if (editor) return renderEditor();
   if (shopping) return renderShopping();
   app.className = '';
@@ -109,9 +110,13 @@ function refreshList() {
     + (done.length ? `<details style="margin-top:18px"><summary>Schon im Wagen (${done.length})</summary><ul class="items">${done.map(itemRow).join('')}</ul></details>` : '')
     + (S.items.length ? '' : `<div class="empty"><h2>Was brauchst du?</h2><p>Tippe oben etwas ein oder füge eine ganze Liste auf einmal ein. Jeder Artikel landet von selbst in seiner Abteilung.</p>${S.stores.length || S.recipes.length ? '' : '<button class="btn line" data-do="demo">Beispiel ansehen</button>'}</div>`);
   flash = new Set();
-  const m = market();
-  $('#start').innerHTML = `<button class="market" data-do="choose-market">${ui('shop')}<span>${m ? `<b>${esc(m.name)}</b><span class="soft small">Markt wechseln</span>` : '<b>Kein Markt</b><span class="soft small">Markt anlegen</span>'}</span></button>
-    <button class="btn" data-do="shop"${open.length ? '' : ' disabled'}>Einkauf starten</button>`;
+  const m = market(); const bar = $('#start'); const running = m && (S.trip || done.length > 0);
+  bar.classList.toggle('running', !!running);
+  bar.innerHTML = `<button class="market" data-do="choose-market">${ui('shop')}<span>${m ? `<b>${esc(m.name)}</b><span class="soft small">${running ? `Einkauf läuft, ${done.length} von ${S.items.length} im Wagen` : 'Markt wechseln'}</span>` : '<b>Kein Markt</b><span class="soft small">Markt anlegen</span>'}</span></button>`
+    + (running ? '<div class="both"><button class="btn line" data-do="finish">Beenden</button><button class="btn" data-do="shop">Fortsetzen</button></div>'
+      : `<button class="btn" data-do="shop"${open.length ? '' : ' disabled'}>Einkauf starten</button>`);
+  // Meldungen stehen immer knapp über dieser Leiste
+  document.body.style.setProperty('--low', `${bar.offsetHeight + 72}px`);
 }
 
 const itemRow = i => {
@@ -168,7 +173,7 @@ function renderShopping() {
   shown.first = first;
   app.className = 'shopping';
   app.innerHTML = `
-    <div class="dock"><header class="bar"><button class="icon" data-do="leave" aria-label="Zurück zur Liste">${ui('back')}</button><div class="grow"><h1>${esc(m.name)}</h1><p>${done.length} von ${total} im Wagen</p></div><button class="icon" data-do="more" aria-label="Etwas vergessen? Hinzufügen">${ui('plus')}</button></header>
+    <div class="dock"><header class="bar"><button class="icon" data-do="leave" aria-label="Zurück zur Liste">${ui('back')}</button><div class="grow"><h1>${esc(m.name)}</h1><p>${done.length} von ${total} im Wagen</p></div><button class="icon" data-do="more" aria-label="Etwas vergessen? Hinzufügen">${ui('plus')}</button><button class="end" data-do="finish">Beenden</button></header>
     <div class="progress"><i style="width:${total ? 100 * done.length / total : 0}%"></i></div>
     <div class="guide${big ? ' big' : ''}"><button class="mini" data-do="route" aria-label="Plan mit allen Regalnamen öffnen">${mapSvg(S, m, { plan: p, here: p.here, mini: big ? 'names' : true, first, active: new Set(p.stops.map(s => s.seg.id)) })}</button>
       <div class="hint"><span class="soft small top">${next || missing.length ? 'Als Nächstes' : 'Alles im Wagen'}</span>${next ? `<strong>${catIcon(next.seg.cat)}<span>${esc(L.catInfo(S, next.seg.cat).name)}</span></strong><span class="what">${next.items.map(i => esc(byId(i.id).name)).join(', ')}</span>` : `<strong><span>${missing.length ? 'Platz unbekannt' : 'Zur Kasse'}</span></strong>`}${p.stops[1] ? `<span class="soft small then">Danach ${esc(L.catInfo(S, p.stops[1].seg.cat).name)}</span>` : next ? '<span class="soft small then">Danach zur Kasse</span>' : ''}</div>
@@ -178,7 +183,7 @@ function renderShopping() {
       ${p.stops.map((s, n) => `<li class="${n ? '' : 'next'}"><span class="num">${first + n}</span>${title(s.seg.cat)}${rows([...s.items.map(i => byId(i.id)), ...(n ? [] : here)])}</li>`).join('')}
       ${missing.length ? `<li class="${next ? '' : 'next'}"><span class="num">?</span><h3>Platz unbekannt</h3><p class="soft small">Tippe auf die drei Punkte und zeige einmal, wo es steht.</p>${rows(missing)}</li>` : ''}
       <li class="${finished ? 'next' : ''}"><span class="num end">${ui('go')}</span><h3>Kasse</h3></li></ol>
-    ${done.length ? `<div class="finish${finished ? ' stay' : ''}"><button class="btn wide ${finished ? '' : 'line'}" data-do="finish">Einkauf beenden</button></div>` : ''}`;
+    ${finished ? '<div class="finish"><button class="btn wide" data-do="finish">Einkauf beenden</button></div>' : ''}`;
   window.scrollTo(0, scroll);
 }
 // Rückt den nächsten Halt ins Bild, der zuletzt erledigte bleibt darüber sichtbar
@@ -658,7 +663,7 @@ const DO = {
 
   shop: () => {
     if (!market()) return DO['new-market']();
-    clearToast(); shopping = true; native?.KeepAwake?.keepAwake?.(); render(); window.scrollTo(0, 0); followNext(0);
+    clearToast(); shopping = true; S.trip = true; save(); native?.KeepAwake?.keepAwake?.(); render(); window.scrollTo(0, 0); followNext(0);
   },
   leave: () => { clearToast(); if (shopping) native?.KeepAwake?.allowSleep?.(); shopping = false; editor = null; render(); window.scrollTo(0, 0); },
   more: () => { openSheet('more'); $('#more-text').focus(); },
