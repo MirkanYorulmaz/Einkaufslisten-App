@@ -100,6 +100,23 @@ export function fits(store, shelf) {
 export const freeCell = (store, p) => p.x >= 0 && p.y >= 0 && p.x < store.w && p.y < store.h
   && !store.shelves.some(s => p.x >= s.x && p.x < s.x + s.w && p.y >= s.y && p.y < s.y + s.h);
 
+/**
+ * Macht den Markt um ein Feld breiter oder länger (d = 1) oder kleiner (d = -1).
+ * Was rechts oder unten an der Wand steht, wandert mit der Wand mit. Liefert null, wenn es nicht passt.
+ */
+export function resized(store, side, d) {
+  const axis = side === 'w' ? 'x' : 'y';
+  const size = store[side];
+  if (size + d < 8 || size + d > 60) return null;
+  const shelves = store.shelves.map(s => {
+    if (s[axis] + s[side] !== size) return s;
+    return s[axis] === 0 ? { ...s, [side]: s[side] + d } : { ...s, [axis]: s[axis] + d };
+  });
+  const door = p => (p[axis] === size - 1 ? { ...p, [axis]: p[axis] + d } : p);
+  const next = { ...store, [side]: size + d, shelves, entry: door(store.entry), exit: door(store.exit) };
+  return shelves.every(s => fits(next, s)) && freeCell(next, next.entry) && freeCell(next, next.exit) ? next : null;
+}
+
 /** Feste Plätze entfernen, deren Regalfach es nicht mehr gibt */
 export function dropStalePlaces(store) {
   const ids = new Set(store.shelves.flatMap(segments).map(s => s.id));

@@ -6,7 +6,7 @@ Einkaufsliste für Android, die deinen Supermarkt kennt: Sie sortiert die Artike
 
 - **Liste:** Artikel eintippen („2 Milch, 500 g Mehl“) oder eine ganze Liste einfügen. Jeder Artikel wird automatisch einer Abteilung zugeordnet.
 - **Rezepte:** Zutaten einmal hinterlegen, mit einem Tipp auf die Liste setzen und genauso wieder herunternehmen. Gleiche Zutaten werden zusammengezählt.
-- **Märkte:** Für jeden Supermarkt Regale, Eingang und Kasse einzeichnen, auf Wunsch ausgehend von einer Vorlage.
+- **Märkte:** Für jeden Supermarkt Regale, Eingang und Kasse einzeichnen, auf Wunsch ausgehend von einer Vorlage. Pläne lassen sich duplizieren und als Text teilen.
 - **Einkauf:** Liste in Laufreihenfolge abhaken, mit Weg auf dem Plan. Ab deinem Standort wird laufend neu geplant.
 
 Alles bleibt auf dem Gerät. Die App braucht kein Internet und kein Konto.
@@ -28,6 +28,7 @@ npm test
 | `www/js/app.js` | Oberfläche |
 | `www/js/list.js` | Zustand, Rezepte, Sicherung |
 | `www/js/route.js` | Wegberechnung |
+| `www/js/share.js` | Märkte teilen und importieren |
 | `www/js/parse.js` | Mengen und eingefügter Text |
 | `www/js/catalog.js` | Abteilungen und bekannte Lebensmittel |
 | `www/js/templates.js` | Startpläne für neue Märkte |

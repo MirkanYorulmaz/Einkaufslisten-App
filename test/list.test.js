@@ -56,3 +56,17 @@ test('Regale dürfen sich, Eingang und Rand nicht überdecken', () => {
   const m = demo().stores[0]; const a = m.shelves[0];
   assert.ok(L.fits(m, a)); assert.ok(!L.fits(m, { ...a, id: 'neu' })); assert.ok(!L.fits(m, { id: 'n', x: m.entry.x, y: m.entry.y, w: 1, h: 1 })); assert.ok(!L.fits(m, { id: 'n', x: -1, y: 14, w: 1, h: 1 }));
 });
+
+test('Größe ändern: Wände wandern mit, nichts überlappt', () => {
+  let m = demo().stores[0]; const start = m; const wall = s => m.shelves.filter(x => x[s === 'w' ? 'x' : 'y'] + x[s] === m[s]).length;
+  const right = wall('w'); assert.ok(right > 0);
+  for (let i = 0; i < 6; i++) m = L.resized(m, 'w', 1);
+  for (let i = 0; i < 5; i++) m = L.resized(m, 'h', 1);
+  assert.deepEqual([m.w, m.h, m.entry.y, m.exit.y, wall('w')], [30, 35, 34, 34, right]);
+  for (let i = 0; i < 6; i++) m = L.resized(m, 'w', -1);
+  for (let i = 0; i < 5; i++) m = L.resized(m, 'h', -1);
+  assert.deepEqual(m, start);
+  let last = m; while (m) { last = m; assert.ok(m.shelves.every(s => L.fits(m, s))); m = L.resized(m, 'w', -1); }
+  assert.ok(last.w >= 8);
+  m = start; for (let i = 0; i < 80 && m; i++) { last = m; m = L.resized(m, 'w', 1); } assert.equal(last.w, 60);
+});

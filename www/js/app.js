@@ -6,6 +6,7 @@ import { TEMPLATES, mirror } from './templates.js';
 import { demo, newStore } from './demo.js';
 import { catIcon, ui } from './icons.js';
 import { mapSvg, mapInner } from './map.js';
+import { exportMarkets, readMarkets, addMarkets } from './share.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -134,9 +135,11 @@ const viewRecipes = () => `
 const viewMarkets = () => `
   <header class="head"><h1>Märkte</h1><p>Der ausgewählte Markt bestimmt die Reihenfolge deiner Liste.</p></header>
   <main class="main">
-    ${S.stores.map(m => `<article class="card shop${m.id === S.storeId ? ' active' : ''}"><div class="thumb">${mapSvg(S, m, {})}</div><div class="side"><div><h3 style="font-size:20px">${esc(m.name)}</h3><p class="soft">${m.sample ? 'Beispielplan, nicht der echte Aufbau' : plural(m.shelves.length, 'Regal', 'Regale')}</p></div><div class="row wrap">${m.id === S.storeId ? '<span class="chip">Ausgewählt</span>' : `<button class="btn small" data-do="use-market" data-arg="${esc(m.id)}">Auswählen</button>`}<button class="btn line small" data-do="edit-market" data-arg="${esc(m.id)}">Einrichten</button><button class="btn line small" data-do="copy-market" data-arg="${esc(m.id)}">Duplizieren</button></div></div></article>`).join('')
+    ${S.stores.map(m => `<article class="card shop${m.id === S.storeId ? ' active' : ''}"><div class="thumb">${mapSvg(S, m, {})}</div><div class="side"><div><h3 style="font-size:20px">${esc(m.name)}</h3><p class="soft">${m.sample ? 'Beispielplan, nicht der echte Aufbau' : plural(m.shelves.length, 'Regal', 'Regale')}</p></div><div class="row wrap">${m.id === S.storeId ? '<span class="chip">Ausgewählt</span>' : `<button class="btn small" data-do="use-market" data-arg="${esc(m.id)}">Auswählen</button>`}<button class="btn line small" data-do="edit-market" data-arg="${esc(m.id)}">Einrichten</button></div></div><div class="more"><button class="btn line small" data-do="copy-market" data-arg="${esc(m.id)}">${ui('copy')}Duplizieren</button><button class="btn line small" data-do="share-market" data-arg="${esc(m.id)}">${ui('share')}Teilen</button></div></article>`).join('')
       || '<div class="empty"><h2>Lege deinen Markt an</h2><p>Starte mit einer typischen Aufteilung und schiebe die Regale so hin, wie sie bei dir stehen.</p></div>'}
     <button class="btn ${S.stores.length ? 'line' : ''} wide" data-do="new-market">${ui('plus')}Neuer Markt</button>
+    <button class="btn line wide" data-do="load-market">${ui('load')}Markt importieren</button>
+    ${S.stores.length > 1 ? `<button class="btn line wide" data-do="share-market">${ui('share')}Alle Märkte teilen</button>` : ''}
   </main>`;
 
 // ---------- Einkauf ----------
@@ -180,8 +183,9 @@ function renderEditor() {
   const m = editor.store;
   app.className = 'edit';
   app.innerHTML = `
-    <header class="bar"><button class="icon" data-do="leave" aria-label="Fertig">${ui('back')}</button><div class="grow"><h1>${esc(m.name)}</h1><p>Wird automatisch gespeichert</p></div><button class="icon" data-do="undo" id="undo" aria-label="Rückgängig">${ui('undo')}</button><button class="icon" data-do="market-options" aria-label="Name, Größe und mehr">${ui('gear')}</button></header>
-    <div class="editbox"><svg class="map" id="plan" viewBox="0 0 ${m.w * 10} ${m.h * 10}" role="img" aria-label="Marktplan zum Bearbeiten"></svg></div>
+    <header class="bar"><button class="icon" data-do="leave" aria-label="Fertig">${ui('back')}</button><div class="grow"><h1>${esc(m.name)}</h1><p>Speichert automatisch</p></div><button class="icon" data-do="undo" id="undo" aria-label="Rückgängig">${ui('undo')}</button><button class="icon" data-do="market-options" aria-label="Name, Spiegeln und mehr">${ui('gear')}</button></header>
+    <div class="sizes" id="sizes"></div>
+    <div class="editbox${editor.zoom ? ' zoomed' : ''}"><svg class="map" id="plan" role="img" aria-label="Marktplan zum Bearbeiten"></svg></div>
     <div class="panel" id="panel"></div>`;
   drawEditor();
   const svg = $('#plan');
@@ -193,9 +197,12 @@ function renderEditor() {
 function drawEditor(draft) {
   const m = editor.store;
   const bad = new Set(unreachable(m).map(s => s.id));
+  $('#plan').setAttribute('viewBox', `0 0 ${m.w * 10} ${m.h * 10}`);
   $('#plan').innerHTML = mapInner(S, m, { grid: true, selected: editor.sel, draft, bad });
   $('#undo').disabled = !editor.undo.length; $('#undo').style.opacity = editor.undo.length ? 1 : 0.35;
   if (drag) return;
+  const stepper = (k, t) => `<div><span class="small">${t}</span><div class="stepper"><button class="icon" data-do="resize" data-hold data-arg="${k}-" aria-label="${t} verkleinern">${ui('minus')}</button><b>${m[k]}</b><button class="icon" data-do="resize" data-hold data-arg="${k}+" aria-label="${t} vergrößern">${ui('plus')}</button></div></div>`;
+  $('#sizes').innerHTML = `${stepper('w', 'Breite')}${stepper('h', 'Länge')}<div><span class="small">Lupe</span><button class="icon lens" data-do="zoom" aria-pressed="${!!editor.zoom}" aria-label="Kacheln größer anzeigen">${ui('lens')}</button></div>`;
   const s = sel();
   const have = new Set(m.shelves.flatMap(r => r.cats));
   const open = [...CATS, ...S.custom].filter(c => !have.has(c.id));
@@ -207,7 +214,7 @@ function drawEditor(draft) {
     ${s.cats.length > 1 ? `<p class="soft small">Die Abteilungen teilen sich das Regal von ${s.w >= s.h ? 'links nach rechts' : 'oben nach unten'}. <button data-do="shelf-reverse" style="text-decoration:underline;min-height:32px;font-weight:600">Reihenfolge umdrehen</button></p>` : ''}
     <div class="tools"><button data-do="shelf-turn">${ui('turn')}Drehen</button><button data-do="shelf-copy">${ui('copy')}Kopieren</button><button data-do="shelf-delete">${ui('trash')}Löschen</button><button data-do="shelf-done">${ui('check')}Fertig</button></div>`
     : `<h2>Passt der Aufbau?</h2>
-    <p>Ziehe auf einer freien Fläche ein neues Regal auf. Tippe ein Regal an, um es zu verschieben oder zu füllen. Eingang und Kasse kannst du auch ziehen.</p>${warn}
+    <p>${editor.zoom ? 'Mit der Lupe verschiebst du auf freier Fläche den Ausschnitt. Neue Regale ziehst du ohne Lupe auf.' : 'Ziehe auf einer freien Fläche ein neues Regal auf.'} Tippe ein Regal an, um es zu verschieben oder zu füllen. Eingang und Kasse kannst du auch ziehen.</p>${warn}
     ${open.length ? `<div><h3>Noch nicht eingezeichnet</h3><p class="soft small" style="margin:2px 0 10px">Tippe auf eine Abteilung, dann bekommt sie ein neues Regal.</p><div class="catlist">${open.map(c => chip(c, 'place-cat', 'plus')).join('')}</div></div>` : '<p class="soft">Alle Abteilungen haben einen Platz.</p>'}
     <button class="btn wide" data-do="leave">Fertig</button>`;
 }
@@ -227,12 +234,14 @@ function editorDown(e) {
   if (grip) drag = { ...base, kind: 'size', from: { ...sel() } };
   else if (door) drag = { ...base, kind: door.dataset.door, from: { ...m[door.dataset.door] } };
   else if (shelf) { editor.sel = shelf.dataset.shelf; drag = { ...base, kind: 'move', from: { ...sel() } }; }
+  else if (editor.zoom) { const b = $('.editbox'); drag = { ...base, kind: 'pan', x: e.clientX, y: e.clientY, left: b.scrollLeft, top: b.scrollTop }; }
   else drag = { ...base, kind: 'draw' };
   $('#plan').setPointerCapture(e.pointerId);
   if (shelf) drawEditor();
 }
 function editorMove(e) {
   if (!drag || e.pointerId !== drag.id) return;
+  if (drag.kind === 'pan') { const b = $('.editbox'); b.scrollLeft = drag.left + drag.x - e.clientX; b.scrollTop = drag.top + drag.y - e.clientY; if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 6) drag.panned = true; return; }
   const p = cellAt(e); const m = editor.store;
   const dx = Math.round(p.x - drag.p.x); const dy = Math.round(p.y - drag.p.y);
   if (drag.kind === 'draw') {
@@ -272,13 +281,19 @@ function editorUp(e) {
     if (d.draft?.ok) { remember(d.before); addShelf(d.draft); return; }
     if (d.draft) toast('Dort ist kein Platz für ein Regal.');
     else editor.sel = null;
-  } else if (d.moved && JSON.stringify(editor.store) !== d.before) { remember(d.before); commit(); }
+  } else if (d.kind === 'pan') { if (!d.panned) editor.sel = null; }
+  else if (d.moved && JSON.stringify(editor.store) !== d.before) { remember(d.before); commit(); }
   drawEditor();
 }
 function addShelf({ x, y, w, h }, cats = []) {
   const s = { id: L.uid('s'), x, y, w, h, cats };
   editor.store.shelves.push(s); editor.sel = s.id; commit(); drawEditor();
+  if (editor.zoom) showSelected();
   if (!cats.length) openSheet('cats');
+}
+function showSelected() {
+  const b = $('.editbox'); const s = sel(); const k = $('#plan').clientWidth / editor.store.w;
+  b.scrollTo((s.x + s.w / 2) * k - b.clientWidth / 2, (s.y + s.h / 2) * k - b.clientHeight / 2);
 }
 function spot(m, w, h, near) {
   let best = null;
@@ -369,11 +384,15 @@ const SHEETS = {
       <div><h3>Womit anfangen?</h3><p class="soft small" style="margin:2px 0 8px">Typische Aufteilungen, keine echten Grundrisse. Du passt sie gleich an.</p><div class="options">${from.map(([id, name, hint, m]) => `<button class="option" data-do="pick-template" data-arg="${esc(id)}" aria-pressed="${id === pick}"><span style="width:64px;flex:none">${mapSvg(S, m)}</span><span>${esc(name)}<br><span class="soft small">${esc(hint)}</span></span>${id === pick ? `<span class="state">${ui('check')}</span>` : ''}</button>`).join('')}</div></div>`,
       '<button class="btn" form="market-form">Markt anlegen</button>'];
   },
+  shareMarket: () => {
+    const { stores } = sheetData; const one = stores.length === 1;
+    return [one ? `${stores[0].name} teilen` : 'Alle Märkte teilen', `<p>Schicke diesen Text zum Beispiel per WhatsApp oder bewahre ihn in einer Notiz auf. Enthalten sind ${one ? 'der Plan' : `${stores.length} Pläne`} und die festgelegten Artikelplätze, nicht deine Liste und Rezepte.</p><textarea id="backup" readonly aria-label="Marktplan als Text" style="min-height:120px;font-size:14px">${esc(exportMarkets(S, stores))}</textarea>`,
+      `<button class="btn${native?.Share ? ' line' : ''}" data-do="copy-backup" data-arg="Marktplan kopiert">Text kopieren</button>${native?.Share ? '<button class="btn" data-do="send-market">Senden</button>' : ''}`];
+  },
+  loadMarket: () => ['Markt importieren', '<div><label for="load-text">Kopierter Marktplan</label><textarea id="load-text" style="min-height:120px" placeholder="Text hier einfügen"></textarea><p class="soft small" style="margin-top:6px">Der Markt kommt dazu. Deine vorhandenen Märkte bleiben, wie sie sind.</p></div><div id="load-out" aria-live="polite"></div>', '<button class="btn" data-do="load-run" id="load-run" disabled>Hinzufügen</button>'],
   marketOptions: () => {
     const m = editor.store;
-    const size = (k, t) => `<div class="row"><span class="grow">${t}</span><div class="stepper"><button class="icon" data-do="resize" data-arg="${k}-" aria-label="${t} verkleinern">${ui('minus')}</button><b>${m[k]}</b><button class="icon" data-do="resize" data-arg="${k}+" aria-label="${t} vergrößern">${ui('plus')}</button></div></div>`;
     return ['Markt anpassen', `<form data-form="rename" class="stack"><div><label for="m-rename">Name und Ort</label><div class="row"><input id="m-rename" required maxlength="80" value="${esc(m.name)}"><button class="btn small">Ändern</button></div></div></form>
-      <div class="stack"><h3>Größe in Feldern</h3>${size('w', 'Breite')}${size('h', 'Länge')}</div>
       <button class="btn line" data-do="mirror">${ui('flip')}Plan spiegeln</button><button class="btn danger" data-do="market-delete">${ui('trash')}Markt löschen</button>`];
   },
   cats: () => { const s = sel(); const other = new Set(editor.store.shelves.filter(x => x !== s).flatMap(x => x.cats)); return ['Was steht hier?', catOptions(id => s.cats.includes(id), 'shelf-toggle-cat', id => (other.has(id) ? '<br><span class="soft small">steht auch woanders</span>' : '')), '<button class="btn" data-do="close">Fertig</button>']; },
@@ -387,6 +406,15 @@ const SHEETS = {
   import: () => ['Sicherung einspielen', '<p>Füge den kopierten Text ein. Deine jetzigen Daten werden dabei ersetzt.</p><textarea id="backup" aria-label="Sicherung"></textarea>', '<button class="btn" data-do="import-run">Daten ersetzen</button>'],
   confirm: () => [sheetData.title, `<p>${esc(sheetData.text)}</p>`, `<button class="btn line" data-do="close">Abbrechen</button><button class="btn danger" data-do="confirm-yes">${esc(sheetData.yes)}</button>`],
 };
+
+let loaded = [];
+function refreshLoad() {
+  const text = $('#load-text').value; const { found, broken } = readMarkets(S, text);
+  loaded = found;
+  $('#load-out').innerHTML = (found.length ? `<div class="options">${found.map(f => `<div class="row"><span style="width:84px;flex:none">${mapSvg({ ...S, custom: [...S.custom, ...found.flatMap(x => x.custom)] }, f.store)}</span><span><b style="font-weight:650">${esc(f.store.name)}</b><br><span class="soft">${plural(f.store.shelves.length, 'Regal', 'Regale')}</span></span></div>`).join('')}</div>` : '')
+    + (broken ? `<p class="notice">${plural(broken, 'Marktplan ist', 'Marktpläne sind')} unvollständig. Kopiere den ganzen Text bis zum Punkt am Ende.</p>` : text.trim() && !found.length ? '<p class="notice">Darin steckt kein Marktplan. Der Text muss eine Zeile enthalten, die mit LL1: beginnt.</p>' : '');
+  const b = $('#load-run'); b.disabled = !found.length; b.textContent = found.length > 1 ? `${found.length} Märkte hinzufügen` : 'Hinzufügen';
+}
 
 let pasted = [];
 function refreshPaste() {
@@ -457,17 +485,21 @@ const DO = {
   'use-market': id => { S.storeId = id; closeSheet(); save(); render(); },
   'new-market': () => { openSheet('newMarket', { pick: 'discounter', name: '' }); $('#m-name').focus(); },
   'copy-market': id => { openSheet('newMarket', { copy: true, pick: `copy:${id}`, name: '' }); $('#m-name').focus(); },
+  'share-market': id => openSheet('shareMarket', { stores: id ? [S.stores.find(m => m.id === id)] : S.stores }),
+  'send-market': async () => { try { await native.Share.share({ title: 'Marktplan', text: $('#backup').value }); } catch { /* Teilen abgebrochen */ } },
+  'load-market': () => { openSheet('loadMarket'); $('#load-text').focus(); },
+  'load-run': () => { const n = loaded.length; const name = loaded[0].store.name; const add = loaded; closeSheet(); undoable(n > 1 ? `${n} Märkte hinzugefügt` : `${name} hinzugefügt`, () => addMarkets(S, add)); },
   'pick-template': id => { sheetData = { pick: id, name: $('#m-name').value }; drawSheet(); },
   'edit-market': id => { editor = { store: S.stores.find(m => m.id === id), sel: null, undo: [] }; render(); window.scrollTo(0, 0); },
   'market-options': () => openSheet('marketOptions'),
   mirror: () => { remember(); Object.assign(editor.store, mirror(editor.store)); commit(); closeSheet(); drawEditor(); },
-  resize: arg => {
-    const m = editor.store; const k = arg[0]; const axis = k === 'w' ? 'x' : 'y'; const v = m[k] + (arg[1] === '+' ? 1 : -1);
-    const used = Math.max(...m.shelves.map(s => s[axis] + s[k]), m.entry[axis] + 1, m.exit[axis] + 1);
-    if (v < 8 || v > 60) return;
-    if (v < used) return toast('Am Rand steht noch etwas. Schiebe es zuerst nach innen.');
-    remember(); m[k] = v; commit(); drawSheet(); renderEditor();
+  resize: (arg, keepUndo = true) => {
+    const next = L.resized(editor.store, arg[0], arg[1] === '+' ? 1 : -1);
+    if (!next) { stopHold(); return toast(arg[1] === '+' ? 'Größer geht es nicht.' : 'Kleiner geht es nicht, dort stehen Regale im Weg.'); }
+    if (keepUndo) remember();
+    Object.assign(editor.store, next); commit(); drawEditor();
   },
+  zoom: () => { editor.zoom = !editor.zoom; $('.editbox').classList.toggle('zoomed', editor.zoom); drawEditor(); if (editor.zoom && sel()) showSelected(); },
   'market-delete': () => openSheet('confirm', { title: 'Markt löschen?', text: `${editor.store.name} und der eingezeichnete Plan werden gelöscht.`, yes: 'Markt löschen', run: () => { const id = editor.store.id; editor = null; S.stores = S.stores.filter(m => m.id !== id); if (S.storeId === id) S.storeId = S.stores[0]?.id || null; save(); render(); } }),
   wipe: () => openSheet('confirm', { title: 'Alles löschen?', text: 'Liste, Rezepte und Märkte werden von diesem Gerät gelöscht.', yes: 'Alles löschen', run: () => { const theme = S.opts.theme; S = L.fresh(); S.opts.theme = theme; view = 'liste'; save(); render(); } }),
   'confirm-yes': () => { const { run } = sheetData; closeSheet(); run(); },
@@ -486,7 +518,7 @@ const DO = {
   'shelf-copy': () => { const s = sel(); const p = spot(editor.store, s.w, s.h, s); if (!p) return toast('Für eine Kopie ist kein Platz mehr.'); remember(); addShelf(p, [...s.cats]); if (!s.cats.length) closeSheet(); },
   'shelf-delete': () => { remember(); editor.store.shelves = editor.store.shelves.filter(s => s.id !== editor.sel); editor.sel = null; commit(); drawEditor(); },
   'shelf-done': () => { editor.sel = null; drawEditor(); },
-  'place-cat': id => { const m = editor.store; const c = { x: m.w / 2, y: m.h / 2 }; const p = spot(m, 2, 4, c) || spot(m, 4, 2, c) || spot(m, 1, 1, c); if (!p) return toast('Kein Platz mehr. Vergrößere den Markt oben rechts.'); remember(); addShelf(p, [id]); },
+  'place-cat': id => { const m = editor.store; const c = { x: m.w / 2, y: m.h / 2 }; const p = spot(m, 2, 4, c) || spot(m, 4, 2, c) || spot(m, 1, 1, c); if (!p) return toast('Kein Platz mehr. Vergrößere den Markt über dem Plan.'); remember(); addShelf(p, [id]); },
 
   shop: () => {
     if (!market()) return DO['new-market']();
@@ -508,7 +540,7 @@ const DO = {
 
   export: () => openSheet('export'),
   import: () => openSheet('import'),
-  'copy-backup': async () => { const t = $('#backup'); t.select(); try { await navigator.clipboard.writeText(t.value); toast('Sicherung kopiert'); } catch { toast('Halte den Text gedrückt und wähle Kopieren.'); } },
+  'copy-backup': async (text = 'Sicherung kopiert') => { const t = $('#backup'); t.select(); try { await navigator.clipboard.writeText(t.value); toast(text); } catch { toast('Halte den Text gedrückt und wähle Kopieren.'); } },
   'import-run': () => { try { S = L.clean(JSON.parse($('#backup').value)); } catch { return toast('Das ist keine vollständige Sicherung. Kopiere den ganzen Text.'); } closeSheet(); save(); render(); toast('Sicherung eingespielt'); },
   'toast-undo': () => { const f = undoFn; toastBox.innerHTML = ''; undoFn = null; f?.(); },
 };
@@ -522,11 +554,25 @@ document.addEventListener('click', e => {
   const seg = sheetName === 'place' && e.target.closest('[data-seg]');
   if (seg) { const i = byId(sheetData); market().places[i.key] = seg.dataset.seg; delete order[S.storeId]; save(); render(); closeSheet(); return toast(`Gemerkt: ${i.name} steht dort`); }
   const b = e.target.closest('[data-do]');
+  if (b?.dataset.hold != null && held) { held = false; return; }
   if (b && !b.disabled) DO[b.dataset.do](b.dataset.arg);
 });
+// Gedrückt halten wiederholt den Schritt, alles zusammen ist ein einziges „Rückgängig“
+let hold = null; let held = false;
+const stopHold = () => { clearTimeout(hold); hold = null; };
+document.addEventListener('pointerdown', e => {
+  held = false; stopHold();
+  const b = e.target.closest('[data-hold]'); if (!b) return;
+  const { do: act, arg } = b.dataset;
+  const again = () => { const first = !held; held = true; hold = setTimeout(again, 110); DO[act](arg, first); };
+  hold = setTimeout(again, 450);
+});
+for (const type of ['pointerup', 'pointercancel']) document.addEventListener(type, stopHold);
+document.addEventListener('contextmenu', e => { if (e.target.closest?.('[data-hold]')) e.preventDefault(); });
 document.addEventListener('input', e => {
   if (e.target.id === 'entry') refreshChips();
   if (e.target.id === 'paste-text') refreshPaste();
+  if (e.target.id === 'load-text') refreshLoad();
 });
 // Mehrere Zeilen im Eingabefeld gehen sonst verloren, deshalb öffnen sie das Einfügen-Fenster
 document.addEventListener('paste', e => {
