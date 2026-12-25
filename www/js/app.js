@@ -327,19 +327,22 @@ function openSheet(name, data = null) {
   sheetName = name; sheetData = data;
   drawSheet();
   if (!sheet.open) sheet.showModal();
+  placeToast();
 }
 function closeSheet() { if (sheetName === 'pasteCat') return backToPaste(); if (sheet.open) sheet.close(); }
 function backToPaste() { const { text, top } = sheetData; openSheet('paste', text); sheet.querySelector('.sheet-body').scrollTop = top; }
 sheet.addEventListener('cancel', e => { if (sheetName === 'pasteCat') { e.preventDefault(); backToPaste(); } });
-sheet.addEventListener('close', () => { sheetName = ''; sheet.innerHTML = ''; });
+sheet.addEventListener('close', () => { document.body.append(toastBox); sheetName = ''; sheet.innerHTML = ''; });
 sheet.addEventListener('click', e => { if (e.target === sheet) closeSheet(); });
 
 function drawSheet() {
   const [title, body, foot = ''] = SHEETS[sheetName]();
   const top = sheet.querySelector('.sheet-body')?.scrollTop || 0;
+  document.body.append(toastBox);
   sheet.innerHTML = `<div class="sheet-head"><h2 id="sheet-title">${esc(title)}</h2><button class="icon" data-do="close" aria-label="Schließen">${ui('x')}</button></div><div class="sheet-body">${body}</div>${foot ? `<div class="sheet-foot">${foot}</div>` : ''}`;
   sheet.querySelector('.sheet-body').scrollTop = top;
   if (sheetName === 'paste') refreshPaste();
+  if (sheet.open) placeToast();
 }
 
 const hintsFor = i => { const { hints } = i.cat ? { hints: [] } : check(i.name, S); return hints.length ? `<div><h3 style="margin-bottom:8px">Meintest du?</h3><div class="catlist">${hints.map(h => `<button class="chip" data-do="rename-to" data-arg="${esc(h)}">${esc(h)}</button>`).join('')}</div></div>` : ''; };
@@ -364,10 +367,12 @@ function filterCats() {
 
 const lookGrid = () => `<div class="grid2">${LOOKS.map(([id, name]) => `<button class="look" data-look="${id}" data-do="look" data-arg="${id}" aria-pressed="${S.opts.theme === id}"><i></i><u></u><span>${name}</span></button>`).join('')}</div>`;
 
+const clipButton = id => `<button type="button" class="btn wide clip" data-do="clip" data-arg="${id}">${ui('paste')}Aus Zwischenablage einfügen</button>`;
+
 const SHEETS = {
   looks: () => ['Aussehen wählen', lookGrid(), '<button class="btn" data-do="close">Fertig</button>'],
   paste: () => ['Liste einfügen',
-    `<div><label for="paste-text">Kopierte Lebensmittel</label><textarea id="paste-text" placeholder="Milch\n2 Paprika\n500 g Hackfleisch\nBrot, Butter, Käse">${esc(sheetData || '')}</textarea><p class="soft small" style="margin-top:6px">Zeile für Zeile oder mit Komma getrennt, zum Beispiel aus einer Notiz oder Nachricht.</p></div><div id="paste-out" aria-live="polite"></div>`,
+    `${clipButton('paste-text')}<div><label for="paste-text">Oder hier tippen</label><textarea id="paste-text" placeholder="Milch\n2 Paprika\n500 g Hackfleisch\nBrot, Butter, Käse">${esc(sheetData || '')}</textarea><p class="soft small" style="margin-top:6px">Zeile für Zeile oder mit Komma getrennt, zum Beispiel aus einer Notiz oder Nachricht.</p></div><div id="paste-out" aria-live="polite"></div>`,
     '<button class="btn" data-do="paste-add" id="paste-add" disabled>Hinzufügen</button>'],
 
   item: () => {
@@ -403,7 +408,7 @@ const SHEETS = {
     return [r ? 'Rezept bearbeiten' : 'Neues Rezept', `<form data-form="recipe" id="recipe-form" class="stack">
       <div><label for="r-name">Name</label><input id="r-name" required maxlength="80" value="${esc(r?.name)}" placeholder="Linsensuppe"></div>
       <div><label for="r-portions">Portionen</label><input id="r-portions" type="number" inputmode="numeric" min="1" max="99" value="${r?.portions || 2}"></div>
-      <div><label for="r-text">Zutaten, eine je Zeile</label><textarea id="r-text" required placeholder="250 g rote Linsen\n1 Zwiebel\n1 l Gemüsebrühe">${esc(r?.ings.map(g => `${formatAmount(g)} ${g.name}`.trim()).join('\n'))}</textarea></div></form>
+      <div><label for="r-text">Zutaten, eine je Zeile</label>${clipButton('r-text')}<textarea id="r-text" required placeholder="250 g rote Linsen\n1 Zwiebel\n1 l Gemüsebrühe">${esc(r?.ings.map(g => `${formatAmount(g)} ${g.name}`.trim()).join('\n'))}</textarea></div></form>
       ${r ? `<button class="btn danger" data-do="recipe-delete" data-arg="${esc(r.id)}">${ui('trash')}Rezept löschen</button>` : ''}`,
       '<button class="btn" form="recipe-form">Rezept speichern</button>'];
   },
@@ -426,7 +431,7 @@ const SHEETS = {
     return [one ? `${stores[0].name} teilen` : 'Alle Märkte teilen', `<p>Schicke diesen Text zum Beispiel per WhatsApp oder bewahre ihn in einer Notiz auf. Enthalten sind ${one ? 'der Plan' : `${stores.length} Pläne`} und die festgelegten Artikelplätze, nicht deine Liste und Rezepte.</p><textarea id="backup" readonly aria-label="Marktplan als Text" style="min-height:120px;font-size:14px">${esc(exportMarkets(S, stores))}</textarea>`,
       `<button class="btn${native?.Share ? ' line' : ''}" data-do="copy-backup" data-arg="Marktplan kopiert">Text kopieren</button>${native?.Share ? '<button class="btn" data-do="send-market">Senden</button>' : ''}`];
   },
-  loadMarket: () => ['Markt importieren', `<p>Hier lädst du einen fertigen Plan, den dir jemand geschickt hat. In dessen App steht er unter Märkte bei „Teilen“.</p><div><label for="load-text">Geschickter Text</label><textarea id="load-text" style="min-height:120px" placeholder="Text gedrückt halten, kopieren und hier einfügen"></textarea></div><div id="load-out" aria-live="polite"></div>`, '<button class="btn" data-do="load-run" id="load-run" disabled>Hinzufügen</button>'],
+  loadMarket: () => ['Markt importieren', `<p>Hier lädst du einen fertigen Plan, den dir jemand geschickt hat. In dessen App steht er unter Märkte bei „Teilen“.</p>${clipButton('load-text')}<div><label for="load-text">Geschickter Text</label><textarea id="load-text" style="min-height:120px" placeholder="Text gedrückt halten, kopieren und hier einfügen"></textarea></div><div id="load-out" aria-live="polite"></div>`, '<button class="btn" data-do="load-run" id="load-run" disabled>Hinzufügen</button>'],
   marketOptions: () => {
     const m = editor.store;
     return ['Markt anpassen', `<form data-form="rename" class="stack"><div><label for="m-rename">Name und Ort</label><div class="row"><input id="m-rename" required maxlength="80" value="${esc(m.name)}"><button class="btn small">Ändern</button></div></div></form>
@@ -440,7 +445,7 @@ const SHEETS = {
     <div><h3>Sicherung</h3><p class="soft small" style="margin:2px 0 10px">Alles liegt nur auf diesem Gerät. Mit einer Sicherung nimmst du Märkte, Rezepte und Liste auf ein anderes mit.</p><div class="row wrap"><button class="btn line small" data-do="export">Sicherung kopieren</button><button class="btn line small" data-do="import">Sicherung einspielen</button></div></div>
     <button class="btn danger" data-do="wipe">Alles löschen</button>`],
   export: () => ['Sicherung', `<p>Kopiere den Text und bewahre ihn auf, zum Beispiel in einer Notiz.</p><textarea id="backup" readonly aria-label="Sicherung">${esc(JSON.stringify(S))}</textarea>`, '<button class="btn" data-do="copy-backup">Text kopieren</button>'],
-  import: () => ['Sicherung einspielen', '<p>Füge den kopierten Text ein. Deine jetzigen Daten werden dabei ersetzt.</p><textarea id="backup" aria-label="Sicherung"></textarea>', '<button class="btn" data-do="import-run">Daten ersetzen</button>'],
+  import: () => ['Sicherung einspielen', `<p>Füge den kopierten Text ein. Deine jetzigen Daten werden dabei ersetzt.</p>${clipButton('backup')}<textarea id="backup" aria-label="Sicherung"></textarea>`, '<button class="btn" data-do="import-run">Daten ersetzen</button>'],
   confirm: () => [sheetData.title, `<p>${esc(sheetData.text)}</p>`, `<button class="btn line" data-do="close">Abbrechen</button><button class="btn danger" data-do="confirm-yes">${esc(sheetData.yes)}</button>`],
 };
 
@@ -479,9 +484,11 @@ function refreshPaste() {
 let toastTimer; let undoFn = null;
 function toast(text, undo = null, label = 'Rückgängig') {
   undoFn = undo; clearTimeout(toastTimer);
+  placeToast();
   toastBox.innerHTML = `<div><span>${esc(text)}</span>${undo ? `<button data-do="toast-undo">${label}</button>` : ''}</div>`;
-  toastTimer = setTimeout(() => { toastBox.innerHTML = ''; undoFn = null; }, undo ? 6000 : 3500);
+  toastTimer = setTimeout(() => { toastBox.innerHTML = ''; undoFn = null; }, undo ? 6000 : Math.max(3500, text.length * 65));
 }
+function placeToast() { const home = sheet.open ? sheet : document.body; if (toastBox.parentNode !== home) home.append(toastBox); }
 function clearToast() { clearTimeout(toastTimer); toastBox.innerHTML = ''; undoFn = null; }
 function undoable(text, change) {
   const before = JSON.stringify(S);
@@ -538,12 +545,25 @@ const DO = {
   frozen: () => { S.opts.frozenLast = !S.opts.frozenLast; for (const k in order) delete order[k]; save(); render(); drawSheet(); },
   demo: () => { const theme = S.opts.theme; S = demo(); S.opts.theme = theme; save(); render(); },
 
-  paste: () => { choices = {}; openSheet('paste'); $('#paste-text').focus(); },
+  paste: () => { choices = {}; openSheet('paste'); },
   'paste-add': () => {
     for (const p of pasted) if (choices[p.typed]?.cat) S.learned[keyOf(p.name)] = p.cat;
     const items = L.addItems(S, pasted); keepNames(items.filter(i => pasted.some(p => p.name === i.name && choices[p.typed]?.keep))); closeSheet(); added(items, `${plural(items.length, 'Artikel', 'Artikel')} einsortiert`); },
   'paste-pick': typed => { const p = pasted.find(x => x.typed === typed); openSheet('pasteCat', { typed, name: p.name, cat: p.cat, text: $('#paste-text').value, top: sheet.querySelector('.sheet-body').scrollTop }); sheet.querySelector('.sheet-body').scrollTop = 0; },
   'paste-cat': cat => { choices[sheetData.typed] = { ...choices[sheetData.typed], keep: true, cat }; save(); backToPaste(); },
+  clip: async id => {
+    let text = '';
+    try { text = native?.Clipboard ? (await native.Clipboard.read()).value : await navigator.clipboard.readText(); }
+    catch {
+      $(`#${id}`)?.focus();
+      return toast(native ? 'In der Zwischenablage ist kein Text.' : 'Hier darf die App nicht selbst einfügen. Halte das Feld gedrückt und wähle „Einfügen“.');
+    }
+    const field = $(`#${id}`); if (!field) return;
+    if (!text?.trim()) return toast('In der Zwischenablage ist kein Text.');
+    const now = field.value.trim();
+    field.value = now && id !== 'load-text' && id !== 'backup' ? `${now}\n${text}` : text;
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  },
   'fix-keep': typed => { choices[typed] = { keep: true }; refreshPaste(); },
   'fix-name': arg => { const [typed, name] = JSON.parse(arg); choices[typed] = { name }; refreshPaste(); },
   quick: text => { const items = addText(text); $('#entry').value = ''; addedKeep(items); },
@@ -586,7 +606,7 @@ const DO = {
   'copy-market': id => { openSheet('newMarket', { copy: true, pick: `copy:${id}`, name: '' }); $('#m-name').focus(); },
   'share-market': id => openSheet('shareMarket', { stores: id ? [S.stores.find(m => m.id === id)] : S.stores }),
   'send-market': async () => { try { await native.Share.share({ title: 'Marktplan', text: $('#backup').value }); } catch { /* Teilen abgebrochen */ } },
-  'load-market': () => { openSheet('loadMarket'); $('#load-text').focus(); },
+  'load-market': () => { openSheet('loadMarket'); },
   'load-run': () => { const n = loaded.length; const name = loaded[0].store.name; const add = loaded; closeSheet(); undoable(n > 1 ? `${n} Märkte hinzugefügt` : `${name} hinzugefügt`, () => addMarkets(S, add)); },
   'pick-template': id => { sheetData = { pick: id, name: $('#m-name').value }; drawSheet(); },
   'edit-market': id => { clearToast(); editor = { store: S.stores.find(m => m.id === id), sel: null, undo: [], redo: [] }; render(); window.scrollTo(0, 0); },
