@@ -164,14 +164,15 @@ function renderShopping() {
   const rows = items => [...items].sort((a, b) => at(a) - at(b)).map(i => `<div class="line${i.done ? ' isdone' : ''}"><button class="tick" role="checkbox" aria-checked="${!!i.done}" data-do="tick" data-arg="${esc(i.id)}"><span class="box">${ui('check')}</span><span><b>${esc(i.name)}</b><span class="amount">${esc(amountOf(i))}</span></span></button><button class="icon" data-do="item" data-arg="${esc(i.id)}" aria-label="${esc(i.name)} bearbeiten">${ui('dots')}</button></div>`).join('');
   const title = cat => `<h3>${catIcon(cat)}${esc(L.catInfo(S, cat).name)}</h3>`;
   const missing = p.missing.map(x => byId(x.id)); const first = past.length + 1; const finished = !p.stops.length && !missing.length;
-  const next = p.stops[0]; const scroll = window.scrollY;
+  const next = p.stops[0]; const scroll = window.scrollY; const big = S.opts.bigMap;
   shown.first = first;
   app.className = 'shopping';
   app.innerHTML = `
     <div class="dock"><header class="bar"><button class="icon" data-do="leave" aria-label="Zurück zur Liste">${ui('back')}</button><div class="grow"><h1>${esc(m.name)}</h1><p>${done.length} von ${total} im Wagen</p></div><button class="icon" data-do="more" aria-label="Etwas vergessen? Hinzufügen">${ui('plus')}</button></header>
     <div class="progress"><i style="width:${total ? 100 * done.length / total : 0}%"></i></div>
-    <button class="guide" data-do="route" aria-label="Plan groß anzeigen"><span class="mini">${mapSvg(S, m, { plan: p, here: p.here, mini: true, first, active: new Set(p.stops.map(s => s.seg.id)) })}</span>
-      <span class="hint"><span class="soft small top">${next || missing.length ? 'Als Nächstes' : 'Alles im Wagen'}${ui('size')}</span>${next ? `<strong>${catIcon(next.seg.cat)}${esc(L.catInfo(S, next.seg.cat).name)}</strong><span class="what">${next.items.map(i => esc(byId(i.id).name)).join(', ')}</span>` : `<strong>${missing.length ? 'Platz unbekannt' : 'Zur Kasse'}</strong>`}${p.stops[1] ? `<span class="soft small">Danach ${esc(L.catInfo(S, p.stops[1].seg.cat).name)}</span>` : next ? '<span class="soft small">Danach zur Kasse</span>' : ''}</span></button></div>
+    <div class="guide${big ? ' big' : ''}"><button class="mini" data-do="route" aria-label="Plan mit allen Regalnamen öffnen">${mapSvg(S, m, { plan: p, here: p.here, mini: big ? 'names' : true, first, active: new Set(p.stops.map(s => s.seg.id)) })}</button>
+      <div class="hint"><span class="soft small top">${next || missing.length ? 'Als Nächstes' : 'Alles im Wagen'}</span>${next ? `<strong>${catIcon(next.seg.cat)}<span>${esc(L.catInfo(S, next.seg.cat).name)}</span></strong><span class="what">${next.items.map(i => esc(byId(i.id).name)).join(', ')}</span>` : `<strong><span>${missing.length ? 'Platz unbekannt' : 'Zur Kasse'}</span></strong>`}${p.stops[1] ? `<span class="soft small then">Danach ${esc(L.catInfo(S, p.stops[1].seg.cat).name)}</span>` : next ? '<span class="soft small then">Danach zur Kasse</span>' : ''}</div>
+      <button class="icon sizer" data-do="map-size" aria-label="${big ? 'Plan verkleinern' : 'Plan vergrößern'}">${ui(big ? 'shrink' : 'grow')}</button></div></div>
     <ol class="walk grow">
       ${past.map(g => `<li class="past"><span class="num">${ui('check')}</span>${g.seg ? title(g.seg.slice(g.seg.indexOf('/') + 1)) : '<h3>Ohne festen Platz</h3>'}${rows(g.items)}</li>`).join('')}
       ${p.stops.map((s, n) => `<li class="${n ? '' : 'next'}"><span class="num">${first + n}</span>${title(s.seg.cat)}${rows([...s.items.map(i => byId(i.id)), ...(n ? [] : here)])}</li>`).join('')}
@@ -186,7 +187,7 @@ function followNext(wait) {
   clearTimeout(follow);
   follow = setTimeout(() => {
     const li = shopping && app.querySelector('.walk .next'); if (!li) return;
-    const before = li.previousElementSibling; const peek = before ? Math.min(before.offsetHeight, 130) : 0;
+    const before = li.previousElementSibling; const peek = before ? Math.min(before.offsetHeight, 130, (window.innerHeight - $('.dock').offsetHeight) * 0.3) : 0;
     const top = li.getBoundingClientRect().top + window.scrollY - $('.dock').offsetHeight - peek - 14;
     const calm = !wait || matchMedia('(prefers-reduced-motion:reduce)').matches;
     if (!wait || top > window.scrollY) window.scrollTo({ top, behavior: calm ? 'auto' : 'smooth' });
@@ -662,6 +663,7 @@ const DO = {
   leave: () => { clearToast(); if (shopping) native?.KeepAwake?.allowSleep?.(); shopping = false; editor = null; render(); window.scrollTo(0, 0); },
   more: () => { openSheet('more'); $('#more-text').focus(); },
   route: () => openSheet('route'),
+  'map-size': () => { S.opts.bigMap = !S.opts.bigMap; save(); render(); followNext(0); },
   tick: id => {
     const i = byId(id);
     if (i.done) { i.done = 0; i.at = null; } else {

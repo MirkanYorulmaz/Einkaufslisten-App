@@ -9,7 +9,7 @@ export const uid = p => `${p}${Date.now().toString(36)}${(counter++).toString(36
 
 export const fresh = () => ({
   v: 1, items: [], recipes: [], onList: {}, stores: [], storeId: null,
-  learned: {}, freq: {}, custom: [], opts: { theme: 'markthalle', frozenLast: false },
+  learned: {}, freq: {}, custom: [], opts: { theme: 'markthalle', frozenLast: false, bigMap: true },
 });
 
 export const catInfo = (state, id) => CAT[id] || state.custom.find(c => c.id === id) || { id: '', name: 'Noch ohne Abteilung', short: '?', group: 'eigen' };
@@ -221,6 +221,6 @@ export function clean(raw) {
   s.learned = dict(raw.learned, v => str(v));
   s.freq = dict(raw.freq, v => (str(v?.name) ? { name: str(v.name), c: int(v.c, 1, 1e6, 1) } : null));
   const o = obj(raw.opts);
-  s.opts = { theme: str(o.theme) || 'markthalle', frozenLast: !!o.frozenLast };
+  s.opts = { theme: str(o.theme) || 'markthalle', frozenLast: !!o.frozenLast, bigMap: o.bigMap !== false };
   return s;
 }
