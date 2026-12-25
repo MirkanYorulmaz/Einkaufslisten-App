@@ -34,7 +34,7 @@ async function save() {
 let S = L.fresh();
 let view = 'liste';
 let shopping = false;
-let editor = null;       // { store, sel, undo }
+let editor = null;       // { store, sel, undo, redo, zoom }
 let flash = new Set();
 let sheetName = '';
 let sheetData = null;
@@ -183,7 +183,7 @@ function renderEditor() {
   const m = editor.store;
   app.className = 'edit';
   app.innerHTML = `
-    <header class="bar"><button class="icon" data-do="leave" aria-label="Fertig">${ui('back')}</button><div class="grow"><h1>${esc(m.name)}</h1><p>Speichert automatisch</p></div><button class="icon" data-do="undo" id="undo" aria-label="Rückgängig">${ui('undo')}</button><button class="icon" data-do="market-options" aria-label="Name, Spiegeln und mehr">${ui('gear')}</button></header>
+    <header class="bar"><button class="icon" data-do="leave" aria-label="Fertig">${ui('back')}</button><div class="grow"><h1>${esc(m.name)}</h1><p>Speichert automatisch</p></div><button class="icon" data-do="undo" id="undo" aria-label="Rückgängig">${ui('undo')}</button><button class="icon" data-do="redo" id="redo" aria-label="Wiederholen">${ui('redo')}</button><button class="icon" data-do="market-options" aria-label="Name, Spiegeln und mehr">${ui('gear')}</button></header>
     <div class="sizes" id="sizes"></div>
     <div class="editbox${editor.zoom ? ' zoomed' : ''}"><svg class="map" id="plan" role="img" aria-label="Marktplan zum Bearbeiten"></svg></div>
     <div class="panel" id="panel"></div>`;
@@ -199,7 +199,7 @@ function drawEditor(draft) {
   const bad = new Set(unreachable(m).map(s => s.id));
   $('#plan').setAttribute('viewBox', `0 0 ${m.w * 10} ${m.h * 10}`);
   $('#plan').innerHTML = mapInner(S, m, { grid: true, selected: editor.sel, draft, bad });
-  $('#undo').disabled = !editor.undo.length; $('#undo').style.opacity = editor.undo.length ? 1 : 0.35;
+  for (const k of ['undo', 'redo']) { $(`#${k}`).disabled = !editor[k].length; $(`#${k}`).style.opacity = editor[k].length ? 1 : 0.35; }
   if (drag) return;
   const stepper = (k, t) => `<div><span class="small">${t}</span><div class="stepper"><button class="icon" data-do="resize" data-hold data-arg="${k}-" aria-label="${t} verkleinern">${ui('minus')}</button><b>${m[k]}</b><button class="icon" data-do="resize" data-hold data-arg="${k}+" aria-label="${t} vergrößern">${ui('plus')}</button></div></div>`;
   $('#sizes').innerHTML = `${stepper('w', 'Breite')}${stepper('h', 'Länge')}<div><span class="small">Lupe</span><button class="icon lens" data-do="zoom" aria-pressed="${!!editor.zoom}" aria-label="Kacheln größer anzeigen">${ui('lens')}</button></div>`;
@@ -218,7 +218,17 @@ function drawEditor(draft) {
     ${open.length ? `<div><h3>Noch nicht eingezeichnet</h3><p class="soft small" style="margin:2px 0 10px">Tippe auf eine Abteilung, dann bekommt sie ein neues Regal.</p><div class="catlist">${open.map(c => chip(c, 'place-cat', 'plus')).join('')}</div></div>` : '<p class="soft">Alle Abteilungen haben einen Platz.</p>'}
     <button class="btn wide" data-do="leave">Fertig</button>`;
 }
-function remember(before = JSON.stringify(editor.store)) { editor.undo.push(before); if (editor.undo.length > 60) editor.undo.shift(); }
+function remember(before = JSON.stringify(editor.store)) { editor.undo.push(before); if (editor.undo.length > 60) editor.undo.shift(); editor.redo = []; }
+function travel(from, to) {
+  const m = editor.store; if (!from.length) return;
+  to.push(JSON.stringify(m));
+  const state = JSON.parse(from.pop());
+  for (const k of Object.keys(m)) delete m[k];
+  Object.assign(m, state);
+  if (!sel()) editor.sel = null;
+  delete order[m.id]; save();
+  $('.bar h1').textContent = m.name; drawEditor();
+}
 function commit() { L.dropStalePlaces(editor.store); editor.store.sample = false; delete order[editor.store.id]; save(); }
 
 let drag = null;
@@ -490,7 +500,7 @@ const DO = {
   'load-market': () => { openSheet('loadMarket'); $('#load-text').focus(); },
   'load-run': () => { const n = loaded.length; const name = loaded[0].store.name; const add = loaded; closeSheet(); undoable(n > 1 ? `${n} Märkte hinzugefügt` : `${name} hinzugefügt`, () => addMarkets(S, add)); },
   'pick-template': id => { sheetData = { pick: id, name: $('#m-name').value }; drawSheet(); },
-  'edit-market': id => { editor = { store: S.stores.find(m => m.id === id), sel: null, undo: [] }; render(); window.scrollTo(0, 0); },
+  'edit-market': id => { editor = { store: S.stores.find(m => m.id === id), sel: null, undo: [], redo: [] }; render(); window.scrollTo(0, 0); },
   'market-options': () => openSheet('marketOptions'),
   mirror: () => { remember(); Object.assign(editor.store, mirror(editor.store)); commit(); closeSheet(); drawEditor(); },
   resize: (arg, keepUndo = true) => {
@@ -504,7 +514,8 @@ const DO = {
   wipe: () => openSheet('confirm', { title: 'Alles löschen?', text: 'Liste, Rezepte und Märkte werden von diesem Gerät gelöscht.', yes: 'Alles löschen', run: () => { const theme = S.opts.theme; S = L.fresh(); S.opts.theme = theme; view = 'liste'; save(); render(); } }),
   'confirm-yes': () => { const { run } = sheetData; closeSheet(); run(); },
 
-  undo: () => { const last = editor.undo.pop(); if (!last) return; const m = editor.store; for (const k of Object.keys(m)) delete m[k]; Object.assign(m, JSON.parse(last)); if (!sel()) editor.sel = null; save(); renderEditor(); },
+  undo: () => travel(editor.undo, editor.redo),
+  redo: () => travel(editor.redo, editor.undo),
   'shelf-cats': () => openSheet('cats'),
   'shelf-toggle-cat': id => { const s = sel(); remember(); if (s.cats.includes(id)) s.cats = s.cats.filter(c => c !== id); else if (s.cats.length < 8) s.cats.push(id); commit(); drawSheet(); drawEditor(); },
   'shelf-remove-cat': id => { const s = sel(); remember(); s.cats = s.cats.filter(c => c !== id); commit(); drawEditor(); },
@@ -608,7 +619,7 @@ document.addEventListener('submit', e => {
     m.places = Object.fromEntries(Object.entries(m.places).map(([k, v]) => { const [a, b] = v.split('/'); return [k, `${ids.get(a)}/${b}`]; }));
     S.stores.push(m); S.storeId = m.id; save(); closeSheet(); DO['edit-market'](m.id);
   }
-  if (kind === 'rename') { editor.store.name = $('#m-rename').value.trim() || editor.store.name; editor.store.sample = false; save(); closeSheet(); renderEditor(); }
+  if (kind === 'rename') { remember(); editor.store.name = $('#m-rename').value.trim() || editor.store.name; editor.store.sample = false; save(); closeSheet(); renderEditor(); }
   if (kind === 'custom') {
     const name = $('#custom-name').value.trim(); if (!name) return;
     const c = { id: L.uid('x'), name, short: name.slice(0, 10), group: 'eigen' }; S.custom.push(c);
