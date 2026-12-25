@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readRecipe, findUrl } from '../../www/js/webrecipe.js';
 import { recognise, parseIngredients, parseItem, parseList, sumAmounts } from '../../www/js/parse.js';
-import { fresh, clean, addItems, setRecipe, saveRecipe, setAmounts, stepItem, finish, resized, fits, dropStalePlaces, renameItem } from '../../www/js/list.js';
+import { addMeal, listMeal, dropMeal, fresh, clean, addItems, setRecipe, saveRecipe, setAmounts, stepItem, finish, resized, fits, dropStalePlaces, renameItem } from '../../www/js/list.js';
 import { plan, segments } from '../../www/js/route.js';
 import { exportMarkets, readMarkets, addMarkets } from '../../www/js/share.js';
 import { TEMPLATES } from '../../www/js/templates.js';
@@ -46,7 +46,7 @@ test('Sicherung: nur bekannte Felder, saubere Kennungen, keine Doppelten', () =>
 test('Zufällige Daten bringen Sicherung und Marktcode nie zum Absturz', () => {
   const junk = d => (d > 3 ? pick([null, 1, -1, 'x', '', true, 1e308, NaN]) : pick([() => null, () => rand(100) - 20, () => 'abc'.repeat(rand(40)), () => Array.from({ length: rand(5) }, () => junk(d + 1)), () => Object.fromEntries(['id', 'name', 'items', 'stores', 'shelves', 'x', 'y', 'w', 'h', 'cats', 'parts', 'ings', 'at', 'cell', 'entry'].filter(() => rand(2)).map(k => [k, junk(d + 1)]))])());
   for (let i = 0; i < 400; i++) {
-    const raw = { v: 1 }; for (const k of ['stock', 'items', 'recipes', 'stores', 'custom', 'learned', 'freq', 'onList', 'opts', 'cook', 'storeId']) raw[k] = junk(0);
+    const raw = { v: 1 }; for (const k of ['plan', 'stock', 'items', 'recipes', 'stores', 'custom', 'learned', 'freq', 'onList', 'opts', 'cook', 'storeId']) raw[k] = junk(0);
     const s = clean(raw); assert.deepEqual(JSON.parse(JSON.stringify(clean(JSON.parse(JSON.stringify(s))))), JSON.parse(JSON.stringify(s)), 'zweites Einlesen ändert nichts');
     for (const m of s.stores) { assert.ok(m.shelves.every(x => fits(m, x))); plan(m, [{ key: 'x', cat: 'obst' }]); }
     readMarkets(fresh(), `LL1:${Buffer.from(JSON.stringify(junk(0)) ?? 'null').toString('base64')}.`);
@@ -58,12 +58,12 @@ test('Zufälliger Alltag: Mengen, Rezepte und Liste bleiben stimmig', () => {
     const s = fresh(); const recipes = [0, 1].map(i => saveRecipe(s, null, { name: `R${i}`, portions: 1 + rand(4), text: Array.from({ length: 1 + rand(4) }, () => `${1 + rand(9)} ${pick(units)} ${pick(foods)}`).join('\n') }));
     for (let i = 0; i < 40; i++) {
       const item = s.items.length ? pick(s.items) : null;
-      pick([() => addItems(s, parseList(`${1 + rand(5)} ${pick(units)} ${pick(foods)}`)), () => setRecipe(s, pick(recipes), rand(4), rand(2) ? [] : null), () => item && stepItem(s, item, rand(2) ? 1 : -1), () => item && setAmounts(s, item, rand(3) ? [{ n: 1 + rand(900), u: pick(['', 'g', 'ml', 'Dose']) }] : []), () => { if (item) item.done = item.done ? 0 : 1 + i; }, () => item && renameItem(s, item.id, pick(foods)), () => !rand(6) && finish(s)])();
+      pick([() => addItems(s, parseList(`${1 + rand(5)} ${pick(units)} ${pick(foods)}`)), () => setRecipe(s, pick(recipes), rand(4), rand(2) ? [] : null), () => item && stepItem(s, item, rand(2) ? 1 : -1), () => item && setAmounts(s, item, rand(3) ? [{ n: 1 + rand(900), u: pick(['', 'g', 'ml', 'Dose']) }] : []), () => { if (item) item.done = item.done ? 0 : 1 + i; }, () => item && renameItem(s, item.id, pick(foods)), () => !rand(6) && finish(s), () => addMeal(s, '2026-12-28', { recipe: pick(recipes) }), () => s.plan.length && listMeal(s, pick(s.plan), 1 + rand(4), rand(2) ? [] : undefined), () => s.plan.length && dropMeal(s, pick(s.plan).id)])();
       for (const x of s.items) { assert.ok(x.parts.length, 'jeder Artikel hat eine Herkunft'); assert.ok(sumAmounts(x.parts).every(a => a.n > 0 && Number.isFinite(a.n))); }
       assert.equal(new Set(s.items.map(x => x.key)).size, s.items.length, 'kein Artikel doppelt');
       for (const id of Object.keys(s.onList)) assert.ok(s.items.some(x => x.parts.some(p => p.src === `r:${id}`)), 'Rezept auf der Liste ohne Zutaten');
     }
-    for (const r of recipes) setRecipe(s, r, 0); assert.ok(!s.items.some(x => !x.done && x.parts.some(p => p.src.startsWith('r:'))), 'nichts vom Rezept bleibt offen zurück');
+    for (const m of [...s.plan]) dropMeal(s, m.id); for (const r of recipes) setRecipe(s, r, 0); assert.ok(!s.items.some(x => !x.done && x.parts.some(p => /^[rw]:/.test(p.src))), 'nichts vom Rezept bleibt offen zurück');
   }
 });
 test('Zufällige Umbauten: Plan bleibt gültig, Teilen verlustfrei, Weg läuft nie durch Regale', () => {

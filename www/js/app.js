@@ -5,6 +5,7 @@ import * as L from './list.js';
 import { TEMPLATES, mirror } from './templates.js';
 import { demo, newStore, DEMO_STEPS, SAMPLE_PAGE } from './demo.js';
 import { findUrl, readRecipe, siteOf } from './webrecipe.js';
+import { dayMonth, dayName, nextDays, plusDays, shortDay, toDay, weekday } from './week.js';
 import { HOUSEHOLD } from './household.js';
 import { catIcon, ui } from './icons.js';
 import { mapSvg, mapInner } from './map.js';
@@ -116,8 +117,8 @@ function refreshList() {
     const ids = [...CATS.map(c => c.id), ...S.custom.map(c => c.id), ''];
     groups = ids.map(cat => ({ cat, items: open.filter(i => (i.cat || '') === cat) })).filter(g => g.items.length);
   }
-  const on = S.recipes.filter(r => S.onList[r.id]);
-  $('#items').innerHTML = (on.length ? `<div class="chips" style="margin-bottom:18px">${on.map(r => `<button class="chip" data-do="recipe-off" data-arg="${esc(r.id)}" aria-label="${esc(r.name)} von der Liste nehmen">${ui('book')}${esc(r.name)}${ui('x')}</button>`).join('')}</div>` : '')
+  const on = S.recipes.filter(r => S.onList[r.id]); const meals = planned().filter(x => L.mealState(S, x) === 'liste');
+  $('#items').innerHTML = (on.length + meals.length ? `<div class="chips" style="margin-bottom:18px">${on.map(r => `<button class="chip" data-do="recipe-off" data-arg="${esc(r.id)}" aria-label="${esc(r.name)} von der Liste nehmen">${ui('book')}${esc(r.name)}${ui('x')}</button>`).join('')}${meals.map(x => `<button class="chip" data-do="meal-off" data-arg="${esc(x.id)}" aria-label="${esc(mealName(x))} am ${weekday(x.day)} von der Liste nehmen">${ui('week')}${shortDay(x.day)}: ${esc(mealName(x))}${ui('x')}</button>`).join('')}</div>` : '')
     + groups.map(g => `<section class="dept"><h3><span class="tile">${catIcon(g.cat)}</span>${esc(L.catInfo(S, g.cat).name)}${g.note ? ` <span class="soft small">${g.note}</span>` : ''}</h3><ul class="items">${g.items.map(itemRow).join('')}</ul></section>`).join('')
     + (done.length ? `<details style="margin-top:18px"><summary>Schon im Wagen (${done.length})</summary><ul class="items">${done.map(itemRow).join('')}</ul></details>` : '')
     + (S.items.length ? '' : `<div class="empty"><h2>Was brauchst du?</h2><p>Tippe oben etwas ein oder füge eine ganze Liste auf einmal ein. Jeder Artikel landet von selbst in seiner Abteilung.</p>${S.stores.length || S.recipes.length ? '' : '<button class="btn line" data-do="demo">Beispiel ansehen</button>'}</div>`);
@@ -226,14 +227,37 @@ function applyStock() {
   return true;
 }
 
-const viewRecipes = () => `
-  <header class="head"><h1>Rezepte</h1><p>Plus setzt alle Zutaten auf die Liste. Tippe auf den Namen, um einzelne abzuwählen.</p></header>
+// ---------- Wochenplan ----------
+let week = false;        // Rezepte zeigt den Wochenplan
+let weekStart = 0;       // Tage ab heute
+const today = () => toDay(new Date());
+const planned = () => [...S.plan].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
+const mealBy = id => S.plan.find(m => m.id === id);
+const mealName = m => (m.r ? recipeBy(m.r).name : m.name);
+const onDay = day => { const n = dayName(day, today()); return n === 'Heute' || n === 'Morgen' ? n.toLowerCase() : `am ${n}`; };
+const switcher = () => `<div class="seg2" role="group" aria-label="Ansicht"><button data-do="week" data-arg="" aria-pressed="${!week}">${ui('book')}Alle Rezepte</button><button data-do="week" data-arg="1" aria-pressed="${week}">${ui('week')}Wochenplan</button></div>`;
+
+function viewWeek() {
+  const now = today(); const from = plusDays(now, weekStart); const days = nextDays(from);
+  const meal = m => {
+    const state = L.mealState(S, m); const note = { liste: 'auf der Liste', da: 'alles da', aus: 'nicht auf der Liste' }[state];
+    return `<button class="meal" data-do="meal" data-arg="${esc(m.id)}"><b>${esc(mealName(m))}</b>${note ? `<span class="note">${plural(m.n, 'Portion', 'Portionen')}, ${note}</span>` : ''}</button>`;
+  };
+  return `<header class="head"><h1>Wochenplan</h1><p>Lege Gerichte auf die Tage, die Zutaten kommen gleich auf die Einkaufsliste.</p>${switcher()}</header>
+  <main class="main"><div class="row weeknav"><button class="icon" data-do="week-move" data-arg="-7" aria-label="Sieben Tage zurück">${ui('back')}</button><h2 class="grow">${weekStart ? `${dayMonth(from)} bis ${dayMonth(days[6])}` : 'Die nächsten 7 Tage'}</h2><button class="icon" data-do="week-move" data-arg="7" aria-label="Sieben Tage weiter">${ui('next')}</button></div>
+    <ol class="week">${days.map(day => { const list = S.plan.filter(m => m.day === day); return `<li class="${day === now ? 'today' : day < now ? 'gone' : ''}"><div class="date"><b>${day === now ? 'Heute' : shortDay(day)}</b><span class="soft small">${dayMonth(day)}</span></div><div class="meals">${list.map(meal).join('') || '<span class="soft none">Noch nichts geplant</span>'}</div><button class="icon" data-do="meal-add" data-arg="${day}" aria-label="Gericht ${esc(onDay(day))} planen">${ui('plus')}</button></li>`; }).join('')}</ol>
+    ${weekStart ? '<button class="btn line wide" data-do="week-move" data-arg="0">Zurück zu heute</button>' : ''}</main>`;
+}
+const plannedFor = r => { const days = planned().filter(m => m.r === r.id && m.day >= today()).map(m => dayName(m.day, today())); return days.length ? `Geplant: ${days.slice(0, 3).join(', ')}${days.length > 3 ? ' …' : ''}` : ''; };
+
+const viewRecipes = () => (week ? viewWeek() : `
+  <header class="head"><h1>Rezepte</h1><p>Plus setzt alle Zutaten auf die Liste. Tippe auf den Namen, um einzelne abzuwählen.</p>${switcher()}</header>
   <main class="main">
-    ${S.recipes.map(r => { const n = S.onList[r.id]; return `<article class="card"><button class="open" data-do="recipe" data-arg="${esc(r.id)}"><b>${esc(r.name)}</b><span class="soft">${n ? `${plural(n, 'Portion', 'Portionen')} auf der Liste` : plural(r.ings.length, 'Zutat', 'Zutaten')}</span></button><button class="icon ${n ? 'on' : ''}" style="${n ? '' : 'background:var(--act);color:var(--on-act)'}" data-do="recipe-toggle" data-arg="${esc(r.id)}" aria-pressed="${!!n}" aria-label="${esc(r.name)} ${n ? 'von der Liste nehmen' : 'auf die Liste setzen'}">${ui(n ? 'check' : 'plus')}</button></article>`; }).join('')
+    ${S.recipes.map(r => { const n = S.onList[r.id]; return `<article class="card"><button class="open" data-do="recipe" data-arg="${esc(r.id)}"><b>${esc(r.name)}</b><span class="soft">${esc(n ? `${plural(n, 'Portion', 'Portionen')} auf der Liste` : plannedFor(r) || plural(r.ings.length, 'Zutat', 'Zutaten'))}</span></button><button class="icon ${n ? 'on' : ''}" style="${n ? '' : 'background:var(--act);color:var(--on-act)'}" data-do="recipe-toggle" data-arg="${esc(r.id)}" aria-pressed="${!!n}" aria-label="${esc(r.name)} ${n ? 'von der Liste nehmen' : 'auf die Liste setzen'}">${ui(n ? 'check' : 'plus')}</button></article>`; }).join('')
       || '<div class="empty"><h2>Lege dein erstes Rezept an</h2><p>Lade es per Link von einer Webseite oder trage die Zutaten selbst ein.</p></div>'}
     <button class="btn wide" data-do="recipe-link">${ui('link')}Rezept von Webseite laden</button>
     <button class="btn line wide" data-do="recipe-edit">${ui('plus')}Rezept selbst eintragen</button>
-  </main>`;
+  </main>`);
 
 const viewMarkets = () => `
   <header class="head"><h1>Märkte</h1><p>Der ausgewählte Markt bestimmt die Reihenfolge deiner Liste.</p></header>
@@ -258,10 +282,12 @@ const viewCook = () => (cooking() ? viewDish() : viewDishes());
 
 function viewDishes() {
   const card = r => { const n = stepIds(r).length; return `<button class="card dish" data-do="cook" data-arg="${esc(r.id)}"><span class="open"><b>${esc(r.name)}</b><span class="soft">${n ? plural(n, 'Schritt', 'Schritte') : 'Noch ohne Zubereitung'}, ${plural(r.ings.length, 'Zutat', 'Zutaten')}</span></span>${ui('next')}</button>`; };
-  const on = S.recipes.filter(r => S.onList[r.id]); const rest = S.recipes.filter(r => !S.onList[r.id]);
+  const now = S.plan.filter(m => m.r && m.day === today()); const first = new Set(now.map(m => m.r));
+  const buying = r => S.onList[r.id] || S.plan.some(m => m.r === r.id && L.mealState(S, m) === 'liste');
+  const others = S.recipes.filter(r => !first.has(r.id)); const on = others.filter(buying); const rest = others.filter(r => !buying(r));
   const part = (title, list) => (list.length ? `<section class="stack" style="gap:10px"><h3>${title}</h3>${list.map(card).join('')}</section>` : '');
   return `<header class="head"><h1>Was kochst du?</h1><p>${S.recipes.length ? 'Tippe auf ein Rezept, dann siehst du die Zubereitung.' : 'Hier steht die Zubereitung deiner Rezepte.'}</p></header>
-  <main class="main">${S.recipes.length ? part('Dafür kaufst du gerade ein', on) + part(on.length ? 'Weitere Rezepte' : 'Deine Rezepte', rest)
+  <main class="main">${S.recipes.length ? part('Heute geplant', S.recipes.filter(r => first.has(r.id))) + part('Dafür kaufst du gerade ein', on) + part(on.length || first.size ? 'Weitere Rezepte' : 'Deine Rezepte', rest)
     : `<div class="empty"><h2>Noch kein Rezept</h2><p>Speichere ein Rezept, dann kannst du es hier Schritt für Schritt nachkochen.</p><button class="btn" data-do="recipe-link">${ui('link')}Rezept von Webseite laden</button></div>`}</main>`;
 }
 
@@ -539,6 +565,11 @@ function filterCats() {
   $('#custom-add').disabled = !q; $('#custom-add').textContent = same ? 'Auswählen' : 'Anlegen';
 }
 
+const dayButton = m => `<div><h3 style="margin-bottom:6px">Tag</h3><button class="option" data-do="meal-move"><span class="tile">${ui('week')}</span><span>${esc(dayName(m.day, today()))}</span><span class="state">${ui('edit')}</span></button></div>`;
+function filterMeals() {
+  const q = words($('#meal-text').value).join(' '); $('#meal-go').disabled = !$('#meal-text').value.trim();
+  for (const b of sheet.querySelectorAll('#meal-list .option')) b.hidden = !b.dataset.name.includes(q);
+}
 const lookGrid = () => `<div class="grid2">${LOOKS.map(([id, name]) => `<button class="look" data-look="${id}" data-do="look" data-arg="${id}" aria-pressed="${S.opts.theme === id}"><i></i><u></u><span>${name}</span></button>`).join('')}</div>`;
 
 const clipButton = id => `<button type="button" class="btn wide clip" data-do="clip" data-arg="${id}">${ui('paste')}Aus Zwischenablage einfügen</button>`;
@@ -585,17 +616,31 @@ const SHEETS = {
   route: () => [`Weg durch ${market().name}`, `${mapSvg(S, market(), { plan: shown, here: shown.here, first: shown.first, active: new Set(shown.stops.map(s => s.seg.id)), label: 'Plan mit deinem Weg' })}<p class="soft small">Kräftige Linie: Weg zum nächsten Halt. Blasse Linie: der Rest bis zur Kasse.${shown.here != null ? ' Der Punkt zeigt, wo du bist.' : ''}</p>`],
   more: () => ['Etwas vergessen?', `<form data-form="more"><label for="more-text">Artikel</label><div class="row"><input id="more-text" autocomplete="off" enterkeyhint="done" placeholder="Butter, 2 Zitronen"><button class="btn">Dazu</button></div></form><p class="soft">Der Weg wird ab deinem Standort neu berechnet.</p>`],
 
+  mealAdd: () => {
+    const { day } = sheetData;
+    return [`Was gibt es ${onDay(day)}?`, `<form data-form="meal" class="row"><input id="meal-text" maxlength="80" placeholder="Suchen oder frei eintragen" aria-label="Rezept suchen oder frei eintragen" autocomplete="off" enterkeyhint="done"><button class="btn small" id="meal-go" disabled>Eintragen</button></form>
+      ${S.recipes.length ? `<div class="options" id="meal-list">${S.recipes.map(r => `<button class="option" style="padding-left:16px" data-do="meal-pick" data-arg="${esc(r.id)}" data-name="${esc(words(r.name).join(' '))}"><span><b style="font-weight:650">${esc(r.name)}</b><br><span class="soft small">${esc(plannedFor(r) || plural(r.ings.length, 'Zutat', 'Zutaten'))}</span></span><span class="state">${ui('plus')}</span></button>`).join('')}</div>` : '<p>Du hast noch keine Rezepte. Trage oben ein, was es gibt, oder lade zuerst ein Rezept. Dann kommen auch die Zutaten auf die Liste.</p>'}
+      <p class="soft small">Ohne Rezept geht auch, zum Beispiel „Reste“ oder „Essen gehen“.</p>`,
+      S.recipes.length ? '' : `<button class="btn line" data-do="recipe-link">${ui('link')}Rezept laden</button>`];
+  },
+  mealDay: () => {
+    const m = sheetData.meal && mealBy(sheetData.meal); const name = m ? mealName(m) : recipeBy(sheetData.recipe).name; const days = nextDays(today(), 14);
+    return [`Wann gibt es ${name}?`, `<div class="options">${days.map(d => { const list = S.plan.filter(x => x.day === d && x !== m).map(mealName).join(', '); return `<button class="option" style="padding-left:16px" data-do="meal-to" data-arg="${d}" aria-pressed="${m?.day === d}"><span><b style="font-weight:650">${esc(dayName(d, today()))}</b><br><span class="soft small">${esc(list || 'Noch nichts geplant')}</span></span>${m?.day === d ? `<span class="state">${ui('check')}</span>` : ''}</button>`; }).join('')}</div>`];
+  },
+  mealFree: () => { const m = mealBy(sheetData.meal); return [m.name, dayButton(m), `<button class="btn danger" data-do="meal-drop">${ui('trash')}Aus dem Plan</button><button class="btn" data-do="close">Fertig</button>`]; },
+
   recipe: () => {
-    const { id, n, skip } = sheetData; const r = S.recipes.find(x => x.id === id); const f = n / r.portions; const on = S.onList[r.id];
+    const { id, n, skip } = sheetData; const r = S.recipes.find(x => x.id === id); const f = n / r.portions;
+    const m = sheetData.meal && mealBy(sheetData.meal); const on = m ? L.mealState(S, m) !== 'aus' : S.onList[r.id];
     const home = g => L.stockBy(S, keyOf(g.name)) && !L.needed(S, keyOf(g.name))?.parts.some(p => p.src === 'hand');
     const off = g => skip.includes(keyOf(g.name)); const count = r.ings.filter(g => !off(g)).length;
-    return [r.name, `
+    return [r.name, `${m ? dayButton(m) : ''}
       <div class="row"><div class="stepper"><button class="icon" data-do="portion" data-arg="-1" aria-label="Weniger Portionen">${ui('minus')}</button><b>${n}</b><button class="icon" data-do="portion" data-arg="1" aria-label="Mehr Portionen">${ui('plus')}</button></div><span class="grow">${n === 1 ? 'Portion' : 'Portionen'}</span></div>
       <div><p>Welche Zutaten brauchst du? Nimm den Haken weg bei allem, was du schon zu Hause hast.</p>
       <div class="row" style="margin-top:8px"><span class="soft grow">${count} von ${r.ings.length} ausgewählt</span><button class="chip" data-do="ing-all">${count ? 'Alle abwählen' : 'Alle auswählen'}</button></div>${r.ings.some(g => home(g) && !off(g)) ? '<button class="chip" style="margin-top:8px" data-do="ing-home">Abwählen, was zu Hause ist</button>' : ''}
       ${r.ings.map((g, k) => `<div class="line${off(g) ? '' : ' isdone'}"><button class="tick" role="checkbox" aria-checked="${!off(g)}" data-do="ing-skip" data-arg="${k}"><span class="box">${ui('check')}</span><span><b style="text-decoration:none;color:${off(g) ? 'var(--soft)' : 'inherit'}">${esc(g.name)}</b><span class="amount">${esc(formatAmount({ n: g.n && g.n * f, u: g.u }))}</span>${home(g) ? '<span class="note">Hast du laut Inventar zu Hause</span>' : ''}</span></button></div>`).join('')}</div>
-      <button class="btn line" data-do="cook" data-arg="${esc(r.id)}">${ui('pot')}Zubereitung ansehen</button><button class="btn line" data-do="recipe-edit" data-arg="${esc(r.id)}">${ui('edit')}Rezept bearbeiten</button>${r.url ? `<p class="soft">Quelle: <a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">${esc(siteOf(r.url))}</a></p>` : ''}`,
-      `${on ? '<button class="btn danger" data-do="recipe-clear">Von der Liste</button>' : ''}<button class="btn" data-do="recipe-put"${count ? '' : ' disabled'}>${on ? 'Übernehmen' : `${plural(count, 'Zutat', 'Zutaten')} auf die Liste`}</button>`];
+      ${m ? '' : `<button class="btn line" data-do="meal-plan" data-arg="${esc(r.id)}">${ui('week')}In den Wochenplan</button>`}<button class="btn line" data-do="cook" data-arg="${esc(r.id)}">${ui('pot')}Zubereitung ansehen</button><button class="btn line" data-do="recipe-edit" data-arg="${esc(r.id)}">${ui('edit')}Rezept bearbeiten</button>${r.url ? `<p class="soft">Quelle: <a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">${esc(siteOf(r.url))}</a></p>` : ''}`,
+      `${m ? '<button class="btn danger" data-do="meal-drop">Aus dem Plan</button>' : on ? '<button class="btn danger" data-do="recipe-clear">Von der Liste</button>' : ''}<button class="btn" data-do="${m ? 'meal-put' : 'recipe-put'}"${count || (m && on) ? '' : ' disabled'}>${on ? 'Übernehmen' : `${plural(count, 'Zutat', 'Zutaten')} auf die Liste`}</button>`];
   },
   recipeLink: () => ['Rezept von Webseite', `<p>Öffne das Rezept im Browser und kopiere den Link, zum Beispiel über „Teilen“ und „Link kopieren“.</p>${clipButton('link-text')}<form data-form="link" id="link-form"><label for="link-text">Link zum Rezept</label><input id="link-text" inputmode="url" autocapitalize="none" autocomplete="off" spellcheck="false" enterkeyhint="go" placeholder="https://www.chefkoch.de/rezepte/…"></form><div id="link-out" aria-live="polite"></div>`, '<button class="btn" form="link-form" id="link-go">Rezept laden</button>'],
   recipeEdit: () => {
@@ -639,7 +684,7 @@ const SHEETS = {
   settings: () => ['Einstellungen', `
     <div><h3 style="margin-bottom:10px">Aussehen</h3>${lookGrid()}</div>
     <button class="switch" role="switch" aria-checked="${S.opts.frozenLast}" data-do="frozen"><span><b style="font-weight:600">Tiefkühl zuletzt</b><br><span class="soft small">Gefrorenes kommt kurz vor der Kasse dran, auch wenn der Weg dadurch länger wird.</span></span><i></i></button>
-    <div><h3>Sicherung</h3><p class="soft small" style="margin:2px 0 10px">Alles liegt nur auf diesem Gerät. Mit einer Sicherung nimmst du Liste, Inventar, Rezepte und Märkte auf ein anderes mit.</p><div class="row wrap"><button class="btn line small" data-do="export">Sicherung kopieren</button><button class="btn line small" data-do="import">Sicherung einspielen</button></div></div>
+    <div><h3>Sicherung</h3><p class="soft small" style="margin:2px 0 10px">Alles liegt nur auf diesem Gerät. Mit einer Sicherung nimmst du Liste, Inventar, Rezepte, Wochenplan und Märkte auf ein anderes mit.</p><div class="row wrap"><button class="btn line small" data-do="export">Sicherung kopieren</button><button class="btn line small" data-do="import">Sicherung einspielen</button></div></div>
     <button class="btn danger" data-do="wipe">Alles löschen</button>`],
   export: () => ['Sicherung', `<p>Kopiere den Text und bewahre ihn auf, zum Beispiel in einer Notiz.</p><textarea id="backup" readonly aria-label="Sicherung">${esc(JSON.stringify(S))}</textarea>`, '<button class="btn" data-do="copy-backup">Text kopieren</button>'],
   import: () => ['Sicherung einspielen', `<p>Füge den kopierten Text ein. Deine jetzigen Daten werden dabei ersetzt.</p>${clipButton('backup')}<textarea id="backup" aria-label="Sicherung"></textarea>`, '<button class="btn" data-do="import-run">Daten ersetzen</button>'],
@@ -740,7 +785,7 @@ function stayAwake() { if (view === 'kochen' && cooking()) native?.KeepAwake?.ke
 
 // ---------- Aktionen ----------
 const DO = {
-  tab: v => { clearToast(); stockText = ''; if (v === 'kochen' && view === v) S.cook = null; view = v; stayAwake(); render(); window.scrollTo(0, 0); },
+  tab: v => { clearToast(); stockText = ''; if (v === 'rezepte' && view === v) week = false; weekStart = 0; if (v === 'kochen' && view === v) S.cook = null; view = v; stayAwake(); render(); window.scrollTo(0, 0); },
   close: closeSheet,
   settings: () => openSheet('settings'),
   looks: () => openSheet('looks'),
@@ -823,9 +868,21 @@ const DO = {
   'ing-all': () => { const keys = recipeBy(sheetData.id).ings.map(g => keyOf(g.name)); sheetData.skip = keys.every(k => sheetData.skip.includes(k)) ? [] : keys; drawSheet(); },
   'ing-home': () => { const keys = recipeBy(sheetData.id).ings.map(g => keyOf(g.name)).filter(k => L.stockBy(S, k) && !L.needed(S, k)?.parts.some(p => p.src === 'hand')); sheetData.skip = [...new Set([...sheetData.skip, ...keys])]; drawSheet(); },
   'recipe-put': () => { const r = recipeBy(sheetData.id); L.setRecipe(S, r, sheetData.n, sheetData.skip); closeSheet(); save(); render(); toast(`${r.name} steht auf der Liste`); },
+  week: on => { week = !!on; weekStart = 0; clearToast(); render(); window.scrollTo(0, 0); },
+  'week-move': d => { clearToast(); weekStart = Number(d) ? Math.max(-364, Math.min(364, weekStart + Number(d))) : 0; render(); },
+  'meal-add': day => { clearToast(); openSheet('mealAdd', { day }); },
+  'meal-pick': id => planMeal(sheetData.day, { recipe: recipeBy(id) }),
+  meal: id => { clearToast(); const m = mealBy(id); if (!m.r) return openSheet('mealFree', { meal: id }); openSheet('recipe', { id: m.r, meal: id, n: m.n, skip: [...m.skip] }); },
+  'meal-plan': id => openSheet('mealDay', { recipe: id }),
+  'meal-move': () => openSheet('mealDay', { meal: sheetData.meal }),
+  'meal-to': day => { const { meal, recipe } = sheetData; if (!meal) return planMeal(day, { recipe: recipeBy(recipe) }); const m = mealBy(meal); closeSheet(); undoable(`${mealName(m)} gibt es ${onDay(day)}`, () => { m.day = day; }); },
+  'meal-put': () => { const m = mealBy(sheetData.meal); const { n, skip } = sheetData; L.listMeal(S, m, n, skip); closeSheet(); save(); render(); toast(L.mealState(S, m) === 'liste' ? `Zutaten für ${mealName(m)} stehen auf der Liste` : `Für ${mealName(m)} ist alles da`); },
+  'meal-off': id => { const m = mealBy(id); undoable(`${mealName(m)} von der Liste genommen`, () => L.unlistMeal(S, m)); },
+  'meal-drop': () => { const m = mealBy(sheetData.meal); const name = mealName(m); closeSheet(); undoable(`${name} aus dem Plan genommen`, () => L.dropMeal(S, m.id)); },
+
   'recipe-link': () => { draft = null; loading++; openSheet('recipeLink'); },
   'sample-page': () => useRecipe(readRecipe(SAMPLE_PAGE), 'https://beispiel.example.org/ofengemuese'),
-  cook: id => { if (S.cook?.id !== id) { S.cook = { id, n: null, done: [] }; showNeeds = false; } closeSheet(); save(); view = 'rezepte'; DO.tab('kochen'); },
+  cook: id => { const meal = (sheetName === 'recipe' && sheetData.meal && mealBy(sheetData.meal)) || S.plan.find(m => m.r === id && m.day === today()); if (S.cook?.id !== id) { S.cook = { id, n: meal ? meal.n : null, done: [] }; showNeeds = false; } closeSheet(); save(); view = 'rezepte'; DO.tab('kochen'); },
   'cook-close': () => { S.cook = null; save(); DO.tab('kochen'); },
   'cook-portion': d => { const c = cooking(); S.cook.n = Math.min(99, Math.max(1, c.n + Number(d))); save(); const y = window.scrollY; render(); window.scrollTo(0, y); },
   step: i => { const k = Number(i); const { done } = S.cook; S.cook.done = done.includes(k) ? done.filter(x => x !== k) : [...done, k]; save(); const y = window.scrollY; render(); window.scrollTo(0, y); },
@@ -855,7 +912,7 @@ const DO = {
   },
   zoom: () => { editor.zoom = !editor.zoom; $('.editbox').classList.toggle('zoomed', editor.zoom); drawEditor(); if (editor.zoom && sel()) showSelected(); },
   'market-delete': () => openSheet('confirm', { title: 'Markt löschen?', text: `${editor.store.name} und der eingezeichnete Plan werden gelöscht.`, yes: 'Markt löschen', run: () => { const id = editor.store.id; editor = null; S.stores = S.stores.filter(m => m.id !== id); if (S.storeId === id) S.storeId = S.stores[0]?.id || null; save(); render(); } }),
-  wipe: () => openSheet('confirm', { title: 'Alles löschen?', text: 'Liste, Inventar, Rezepte und Märkte werden von diesem Gerät gelöscht.', yes: 'Alles löschen', run: () => { const theme = S.opts.theme; S = L.fresh(); S.opts.theme = theme; view = 'liste'; save(); render(); } }),
+  wipe: () => openSheet('confirm', { title: 'Alles löschen?', text: 'Liste, Inventar, Rezepte, Wochenplan und Märkte werden von diesem Gerät gelöscht.', yes: 'Alles löschen', run: () => { const theme = S.opts.theme; S = L.fresh(); S.opts.theme = theme; view = 'liste'; save(); render(); } }),
   'confirm-yes': () => { const { run } = sheetData; closeSheet(); run(); },
 
   undo: () => travel(editor.undo, editor.redo),
@@ -903,6 +960,11 @@ const DO = {
   },
   'toast-undo': () => { const f = undoFn; clearToast(); f?.(); },
 };
+function planMeal(day, what) {
+  closeSheet(); const y = window.scrollY; const m = L.addMeal(S, day, what); if (!m) return;
+  save(); render(); window.scrollTo(0, y);
+  if (m.r) toast(`${mealName(m)} geplant`, () => DO.meal(m.id), 'Zutaten abwählen'); else toast(`${m.name} ${onDay(day)} geplant`);
+}
 function addedKeep(items) {
   flash = new Set(items.map(i => i.id)); save(); refreshList();
   app.querySelector('.flash')?.scrollIntoView({ block: 'nearest' });
@@ -936,6 +998,7 @@ document.addEventListener('input', e => {
   if (e.target.id === 'entry') refreshChips();
   if (e.target.id === 'stock-entry') { stockText = e.target.value; refreshStock(); }
   if (e.target.id === 'custom-name') filterCats();
+  if (e.target.id === 'meal-text') filterMeals();
   if (e.target.id === 'paste-text') refreshPaste();
   if (e.target.id === 'load-text') refreshLoad();
 });
@@ -952,6 +1015,7 @@ document.addEventListener('submit', e => {
   if (kind === 'stock') { if (applyStock()) { save(); render(); closeSheet(); } }
   if (kind === 'more') { const items = addText($('#more-text').value); if (items.length) { closeSheet(); save(); render(); toast(`${items.map(i => i.name).join(', ')} eingeplant`); } }
   if (kind === 'item') { if (applyItem()) { save(); render(); closeSheet(); } }
+  if (kind === 'meal') { const text = $('#meal-text').value; const r = S.recipes.find(x => keyOf(x.name) === keyOf(text)); planMeal(sheetData.day, r ? { recipe: r } : { name: text }); }
   if (kind === 'link') loadRecipe($('#link-text').value);
   if (kind === 'recipe') {
     const text = $('#r-text').value;

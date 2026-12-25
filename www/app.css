@@ -91,7 +91,7 @@ label{display:block;font-weight:600;margin-bottom:6px}
 .dept>h3{display:flex;align-items:center;gap:10px;padding-bottom:4px}
 .tile{width:38px;height:38px;border-radius:11px;background:var(--tile);display:grid;place-items:center;flex:none}
 [data-look=markthalle] .tile{background:var(--card)}
-[data-look=abendmarkt] .tile .ui{color:var(--shelf-ink)}
+.tile .ui{color:var(--act)}[data-look=abendmarkt] .tile .ui{color:var(--shelf-ink)}
 .items li{display:flex;flex-wrap:wrap;align-items:center;border-top:1px solid var(--line);margin-left:48px}
 .items .name{flex:1 1 80px;min-height:48px;text-align:left;padding:8px 0;overflow-wrap:anywhere}
 .items .name b{font-weight:500}
@@ -125,6 +125,20 @@ label{display:block;font-weight:600;margin-bottom:6px}
 .shop{align-items:stretch;flex-wrap:wrap}.shop .more{flex-basis:100%;display:grid;grid-template-columns:1fr 1fr;gap:8px}.shop .more .btn{padding:0 8px}.shop .thumb{width:92px;flex:none}.shop .thumb svg{display:block;width:100%}
 .shop .side{flex:1;display:grid;align-content:space-between;gap:10px}
 .shop.active{box-shadow:inset 0 0 0 3px var(--route)!important}
+
+/* ---------- Wochenplan ---------- */
+.seg2{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:14px;padding:4px;border-radius:15px;background:var(--bg);color:var(--ink)}
+.seg2 button{min-height:44px;border-radius:11px;font-weight:650;font-size:16px;display:flex;align-items:center;justify-content:center;gap:7px}.seg2 .ui{width:20px;height:20px}
+.seg2 [aria-pressed=true]{background:var(--act);color:var(--on-act)}
+.weeknav{margin:0 -10px;text-align:center}.weeknav h2{font-size:21px}
+.week{display:grid;gap:8px}
+.week li{display:grid;grid-template-columns:56px minmax(0,1fr) 44px;gap:10px;align-items:center;background:var(--card);border-radius:18px;padding:10px 6px 10px 14px;min-height:68px}
+[data-look=garten] .week li,[data-look=konditorei] .week li{box-shadow:0 0 0 1.5px var(--line)}
+.week .today{background:var(--mark)}.week .today .soft,.week .today .note{color:var(--ink)}.week .gone{opacity:.62}
+.date b{display:block;font-weight:700;font-size:18px;line-height:1.15}.week>li>.icon{align-self:center;color:var(--act)}
+.meals{display:grid;gap:4px}.meal{text-align:left;min-height:46px;padding:3px 0;width:100%}.meal+.meal{border-top:1px solid var(--line)}
+.today .meal+.meal{border-color:color-mix(in srgb,var(--ink) 18%,transparent)}
+.meal b{font-weight:600;font-size:18px;line-height:1.2;overflow-wrap:anywhere}
 
 /* ---------- Kochen ---------- */
 .dish{width:100%;text-align:left;min-height:76px}.dish .open{display:block}.dish .ui{color:var(--route)}

@@ -3,13 +3,14 @@ import { CAT, classify, keyOf, table } from './catalog.js';
 import { check } from './spell.js';
 import { parseIngredients, stepAmount, sumAmounts, UNIT_NAMES } from './parse.js';
 import { segments } from './route.js';
+import { isDay } from './week.js';
 
 let counter = 0;
 export const uid = p => `${p}${Date.now().toString(36)}${(counter++).toString(36)}`;
 
 export const fresh = () => ({
   v: 1, items: [], recipes: [], onList: table([]), stores: [], storeId: null, trip: false, cook: null,
-  learned: table([]), freq: table([]), custom: [], stock: [], opts: { theme: 'markthalle', frozenLast: false, bigMap: true },
+  learned: table([]), freq: table([]), custom: [], stock: [], plan: [], opts: { theme: 'markthalle', frozenLast: false, bigMap: true },
 });
 
 export const catInfo = (state, id) => CAT[id] || state.custom.find(c => c.id === id) || { id: '', name: 'Noch ohne Abteilung', short: '?', group: 'eigen' };
@@ -103,6 +104,18 @@ export function removeItem(state, id) {
   tidyRecipes(state);
 }
 
+/** Nimmt alles herunter, was aus dieser Quelle stammt. Was schon im Wagen liegt, bleibt. */
+function unlist(state, src) {
+  state.items = state.items.filter(i => {
+    const had = i.parts.some(p => p.src === src);
+    if (had && !i.done) i.parts = i.parts.filter(p => p.src !== src);
+    return !had || i.parts.length;
+  });
+}
+
+// Was davon schon im Wagen liegt, zählt ab jetzt als eigener Einkauf, weil es die Quelle nicht mehr gibt
+function own(state, src) { for (const i of state.items) for (const p of i.parts) if (p.src === src) p.src = 'hand'; }
+
 /**
  * Setzt ein Rezept mit dieser Portionszahl auf die Liste; 0 nimmt es samt seinen Mengen wieder herunter.
  * skip: Schlüssel der Zutaten, die nicht gebraucht werden. Die Abwahl gilt nur, solange das Rezept auf der Liste steht.
@@ -110,11 +123,7 @@ export function removeItem(state, id) {
 export function setRecipe(state, recipe, portions, skip = null) {
   if (skip || !portions) for (const i of recipe.ings) i.skip = !!skip && skip.includes(keyOf(i.name));
   const src = `r:${recipe.id}`;
-  state.items = state.items.filter(i => {
-    const had = i.parts.some(p => p.src === src);
-    if (had && !i.done) i.parts = i.parts.filter(p => p.src !== src);
-    return !had || i.parts.length;
-  });
+  unlist(state, src);
   delete state.onList[recipe.id];
   if (!portions) return [];
   const f = portions / recipe.portions;
@@ -136,14 +145,49 @@ export function saveRecipe(state, id, { name, portions, text, steps = '', url = 
   const recipe = { id: id || uid('r'), name: name.trim().slice(0, 80), portions: Math.max(1, Math.round(portions) || 1), ings, steps: parseSteps(steps), url: url || old?.url || '' };
   if (old) Object.assign(old, recipe); else state.recipes.push(recipe);
   if (old && state.onList[id]) setRecipe(state, old, state.onList[id]);
+  if (old) for (const m of state.plan) if (m.r === id && mealState(state, m) === 'liste') listMeal(state, m);
   return old || recipe;
 }
 
 export function deleteRecipe(state, id) {
   const r = state.recipes.find(x => x.id === id);
-  if (r) setRecipe(state, r, 0);
+  if (r) { setRecipe(state, r, 0); own(state, `r:${id}`); }
+  for (const m of state.plan.filter(x => x.r === id)) dropMeal(state, m.id);
   state.recipes = state.recipes.filter(x => x.id !== id);
   if (state.cook?.id === id) state.cook = null;
+}
+
+// ---------- Wochenplan: jedes Gericht ist eine eigene Quelle auf der Liste, auch wenn es ein Rezept zweimal gibt ----------
+const mealSrc = m => `w:${m.id}`;
+
+/** Legt ein Rezept oder einen freien Eintrag wie „Essen gehen“ auf einen Tag. Rezeptzutaten kommen gleich auf die Liste. */
+export function addMeal(state, day, { recipe = null, name = '' }) {
+  const before = recipe && state.plan.findLast(m => m.r === recipe.id);
+  const meal = { id: uid('w'), day, r: recipe?.id || '', name: recipe ? '' : name.trim().slice(0, 80), n: before?.n || recipe?.portions || 1, on: false, skip: [] };
+  if (!recipe && !meal.name) return null;
+  state.plan.push(meal);
+  if (recipe) listMeal(state, meal);
+  return meal;
+}
+
+/** Setzt die Zutaten auf die Liste, bis auf skip (Schlüssel) und alles, was für dieses Gericht schon im Wagen liegt */
+export function listMeal(state, meal, n = meal.n, skip = meal.skip) {
+  const recipe = state.recipes.find(r => r.id === meal.r); if (!recipe) return [];
+  Object.assign(meal, { n, skip: [...skip], on: true });
+  const src = mealSrc(meal); unlist(state, src);
+  const got = new Set(state.items.filter(i => i.parts.some(p => p.src === src)).map(i => i.key));
+  return addItems(state, recipe.ings.filter(i => !skip.includes(keyOf(i.name)) && !got.has(keyOf(i.name))).map(i => ({ ...i, n: i.n && i.n * n / recipe.portions })), src);
+}
+export function unlistMeal(state, meal) { unlist(state, mealSrc(meal)); meal.on = false; }
+export function dropMeal(state, id) {
+  const meal = state.plan.find(m => m.id === id); if (!meal) return;
+  unlist(state, mealSrc(meal)); own(state, mealSrc(meal)); state.plan = state.plan.filter(m => m !== meal);
+}
+/** liste: es fehlt noch etwas. da: alles gekauft oder zu Hause. aus: bewusst nicht auf der Liste. */
+export function mealState(state, meal) {
+  if (!meal.r) return '';
+  if (!meal.on) return 'aus';
+  return state.items.some(i => !i.done && i.parts.some(p => p.src === mealSrc(meal))) ? 'liste' : 'da';
 }
 
 /** Ordnet einen Artikel einer Abteilung zu und merkt sich das für die Zukunft. */
@@ -195,6 +239,8 @@ export function renameStock(state, v, name) {
 
 export function finish(state) {
   state.trip = false;
+  // Gekauftes gilt für das geplante Gericht als vorhanden und kommt nicht noch einmal auf die Liste
+  for (const m of state.plan) for (const i of state.items) if (i.done && i.parts.some(p => p.src === mealSrc(m)) && !m.skip.includes(i.key)) m.skip.push(i.key);
   state.items = state.items.filter(i => !i.done);
   tidyRecipes(state);
 }
@@ -271,6 +317,8 @@ export function clean(raw) {
   })).filter(r => r.name);
   const place = once('v'); const seen = new Set();
   s.stock = arr(raw.stock).map(v => ({ id: place(v?.id), name: str(v?.name), key: keyOf(str(v?.name)), cat: ident(v?.cat) || null, ...amount(obj(v)) })).filter(v => v.key && !seen.has(v.key) && seen.add(v.key));
+  const dish = once('w');
+  s.plan = arr(raw.plan).filter(m => isDay(m?.day)).slice(-600).map(m => ({ id: dish(m.id), day: m.day, r: s.recipes.find(r => r.id === m.r)?.id || '', name: str(m.name), n: int(m.n, 1, 99, 1), on: !!m.on, skip: arr(m.skip).map(k => str(k)).filter(Boolean) })).filter(m => m.r || m.name);
   s.onList = dict(raw.onList, v => int(v, 1, 99, 0));
   for (const id of Object.keys(s.onList)) if (!s.recipes.some(r => r.id === id)) delete s.onList[id];
   if (s.recipes.some(x => x.id === raw.cook?.id)) s.cook = { id: raw.cook.id, n: int(raw.cook.n, 1, 99, 0) || null, done: arr(raw.cook.done).filter(Number.isInteger).slice(0, 60) };
