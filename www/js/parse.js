@@ -123,6 +123,13 @@ export function formatAmount({ n, u }) {
   if (!u) return num(n);
   return `${num(n)} ${n > 1 && PLURAL[u] ? PLURAL[u] : u}`;
 }
+/** Umgerechnete Menge auf etwas runden, das sich in der Küche abmessen lässt: 155 ml statt 156,25 ml */
+export function kitchenAmount({ n, u }, factor) {
+  if (!n || factor === 1) return { n, u };
+  const x = n * factor; const step = u === 'g' || u === 'ml' ? (x >= 100 ? 5 : 1) : u === 'kg' || u === 'l' ? 0.05 : x >= 3 ? 0.5 : 0.25;
+  return { n: Math.max(step, Math.round(x / step) * step), u };
+}
+
 /** „500 g“ oder „1 + 2 Dosen“; null, wenn etwas davon keine Menge ist */
 export function parseAmounts(text) {
   if (!text.trim()) return [];

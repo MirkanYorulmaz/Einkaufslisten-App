@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readRecipe, findUrl, siteOf } from '../www/js/webrecipe.js';
-import { parseIngredients, formatAmount } from '../www/js/parse.js';
+import { parseIngredients, formatAmount, kitchenAmount } from '../www/js/parse.js';
 import { fresh, saveRecipe, setRecipe, finish, clean, parseSteps } from '../www/js/list.js';
 
 const page = data => `<html><head><title>Titel | Seite</title><script type="application/ld+json">${typeof data === 'string' ? data : JSON.stringify(data)}</script></head></html>`;
@@ -41,4 +41,8 @@ test('Abwahl gilt für diesen Einkauf, danach ist wieder alles ausgewählt', () 
   assert.deepEqual(r.steps, ['Eins', 'Zwei']); assert.deepEqual(parseSteps('A\nb\n\nC'), ['A b', 'C']);
   s.cook = { id: r.id, n: 2, done: [0] }; const back = clean(JSON.parse(JSON.stringify(s))); assert.deepEqual(back.recipes, s.recipes); assert.deepEqual(back.cook, s.cook);
   const bad = JSON.parse(JSON.stringify(s)); bad.recipes[0].url = 'javascript:alert(1)'; assert.equal(clean(bad).recipes[0].url, '');
+});
+test('Umgerechnete Mengen sind messbar', () => {
+  const k = (n, u, f) => formatAmount(kitchenAmount({ n, u }, f));
+  assert.deepEqual([k(125, 'ml', 1.25), k(1.5, '', 1.25), k(50, 'g', 1.25), k(1, 'TL', 0.1), k(125, 'ml', 1), k(2, '', 2)], ['155 ml', '2', '63 g', '0,25 TL', '125 ml', '4']);
 });

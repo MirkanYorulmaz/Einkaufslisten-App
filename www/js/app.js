@@ -1,5 +1,5 @@
 import { CATS, keyOf, suggest } from './catalog.js';
-import { parseList, parseAmounts, recognise, formatAmounts, formatAmount, stepAmount, sumAmounts, parseIngredients } from './parse.js';
+import { parseList, parseAmounts, recognise, formatAmounts, formatAmount, stepAmount, sumAmounts, parseIngredients, kitchenAmount } from './parse.js';
 import { plan, unreachable } from './route.js';
 import * as L from './list.js';
 import { TEMPLATES, mirror } from './templates.js';
@@ -72,8 +72,7 @@ function render() {
   app.className = '';
   app.innerHTML = { liste: viewList, rezepte: viewRecipes, maerkte: viewMarkets, kochen: viewCook }[view]() + tabs();
   if (view === 'liste') refreshList();
-  const row = app.querySelector('.pickrow'); const on = row?.querySelector('[aria-pressed=true]');
-  if (on) row.scrollLeft = on.offsetLeft - (row.clientWidth - on.offsetWidth) / 2;
+  app.querySelector('.needbox')?.addEventListener('toggle', e => { showNeeds = e.target.open; });
 }
 
 const tabs = () => `<nav class="tabs">${[['liste', 'list', 'Liste'], ['rezepte', 'book', 'Rezepte'], ['maerkte', 'shop', 'Märkte'], ['kochen', 'pot', 'Kochen']]
@@ -158,26 +157,41 @@ const viewMarkets = () => `
   </main>`;
 
 // ---------- Kochen ----------
+const isPart = t => /^.{1,60}:$/.test(t);   // Zwischenüberschrift wie „Für den Teig:“
+const stepIds = r => r.steps.map((t, i) => i).filter(i => !isPart(r.steps[i]));
 function cooking() {
-  const pick = S.recipes.find(r => r.id === S.cook?.id) || S.recipes.find(r => S.onList[r.id]) || S.recipes[0];
-  if (!pick) return null;
-  if (S.cook?.id !== pick.id) S.cook = { id: pick.id, n: null, done: [] };
-  return { r: pick, n: S.cook.n || S.onList[pick.id] || pick.portions, done: S.cook.done };
+  const r = S.cook && S.recipes.find(x => x.id === S.cook.id);
+  return r ? { r, n: S.cook.n || S.onList[r.id] || r.portions, done: S.cook.done } : null;
 }
-function viewCook() {
-  const c = cooking();
-  if (!c) return `<header class="head"><h1>Kochen</h1><p>Hier steht die Zubereitung deiner Rezepte.</p></header><main class="main"><div class="empty"><h2>Noch kein Rezept</h2><p>Sobald du ein Rezept gespeichert hast, kannst du es hier Schritt für Schritt nachkochen.</p><button class="btn" data-do="recipe-link">${ui('link')}Rezept von Webseite laden</button></div></main>`;
-  const { r, n, done } = c; const f = n / r.portions; const isPart = t => /^.{1,60}:$/.test(t);
-  const number = i => r.steps.slice(0, i + 1).filter(t => !isPart(t)).length;
-  const all = [...S.recipes].sort((a, b) => !!S.onList[b.id] - !!S.onList[a.id]);
-  return `<header class="head"><h1>Kochen</h1><p>${esc(r.name)}</p></header>
-  <main class="main">
-    ${all.length > 1 ? `<div class="chips pickrow">${all.map(x => `<button class="chip" data-do="cook" data-arg="${esc(x.id)}" aria-pressed="${x.id === r.id}">${S.onList[x.id] ? ui('list') : ''}${esc(x.name)}</button>`).join('')}</div>` : ''}
-    <div class="row"><h2 class="grow">Zutaten</h2><div class="stepper"><button class="icon" data-do="cook-portion" data-arg="-1" aria-label="Weniger Portionen">${ui('minus')}</button><b>${n}</b><button class="icon" data-do="cook-portion" data-arg="1" aria-label="Mehr Portionen">${ui('plus')}</button></div><span>${n === 1 ? 'Portion' : 'Port.'}</span></div>
-    <ul class="needs">${r.ings.map(g => `<li><b>${esc(formatAmount({ n: g.n && g.n * f, u: g.u }))}</b><span>${esc(g.name)}</span></li>`).join('')}</ul>
-    <h2>Zubereitung</h2>
-    ${r.steps.length ? `${n !== r.portions && /\d/.test(r.steps.join('')) ? `<p class="notice small">Mengen im Text unten gelten für ${plural(r.portions, 'Portion', 'Portionen')}, nur die Zutaten oben sind umgerechnet.</p>` : ''}<ol class="steps">${r.steps.map((t, i) => (isPart(t) ? `<li class="part"><h3>${esc(t.slice(0, -1))}</h3></li>` : `<li><button class="step${done.includes(i) ? ' isdone' : ''}" role="checkbox" aria-checked="${done.includes(i)}" data-do="step" data-arg="${i}"><span class="num">${done.includes(i) ? ui('check') : number(i)}</span><span>${esc(t)}</span></button></li>`)).join('')}</ol>`
-    : `<div class="empty"><p>Für dieses Rezept ist noch keine Zubereitung gespeichert.</p><button class="btn line" data-do="recipe-edit" data-arg="${esc(r.id)}">${ui('edit')}Zubereitung ergänzen</button></div>`}
+let showNeeds = false;
+
+const viewCook = () => (cooking() ? viewDish() : viewDishes());
+
+function viewDishes() {
+  const card = r => { const n = stepIds(r).length; return `<button class="card dish" data-do="cook" data-arg="${esc(r.id)}"><span class="open"><b>${esc(r.name)}</b><span class="soft">${n ? plural(n, 'Schritt', 'Schritte') : 'Noch ohne Zubereitung'}, ${plural(r.ings.length, 'Zutat', 'Zutaten')}</span></span>${ui('next')}</button>`; };
+  const on = S.recipes.filter(r => S.onList[r.id]); const rest = S.recipes.filter(r => !S.onList[r.id]);
+  const part = (title, list) => (list.length ? `<section class="stack" style="gap:10px"><h3>${title}</h3>${list.map(card).join('')}</section>` : '');
+  return `<header class="head"><h1>Was kochst du?</h1><p>${S.recipes.length ? 'Tippe auf ein Rezept, dann siehst du die Zubereitung.' : 'Hier steht die Zubereitung deiner Rezepte.'}</p></header>
+  <main class="main">${S.recipes.length ? part('Dafür kaufst du gerade ein', on) + part(on.length ? 'Weitere Rezepte' : 'Deine Rezepte', rest)
+    : `<div class="empty"><h2>Noch kein Rezept</h2><p>Speichere ein Rezept, dann kannst du es hier Schritt für Schritt nachkochen.</p><button class="btn" data-do="recipe-link">${ui('link')}Rezept von Webseite laden</button></div>`}</main>`;
+}
+
+function viewDish() {
+  const { r, n, done } = cooking(); const f = n / r.portions; const ids = stepIds(r);
+  const now = ids.find(i => !done.includes(i)); const ready = ids.length && now === undefined;
+  const status = !ids.length ? 'Noch ohne Zubereitung' : ready ? 'Alle Schritte erledigt' : `Schritt ${ids.indexOf(now) + 1} von ${ids.length}`;
+  return `<header class="bar"><button class="icon" data-do="cook-close" aria-label="Zurück zur Auswahl">${ui('back')}</button><div class="grow"><h1>${esc(r.name)}</h1><p>${status}</p></div></header>
+  <div class="progress"><i style="width:${ids.length ? 100 * ids.filter(i => done.includes(i)).length / ids.length : 0}%"></i></div>
+  <main class="main" style="padding-top:18px">
+    <details class="needbox"${showNeeds ? ' open' : ''}><summary><span>Zutaten für ${plural(n, 'Portion', 'Portionen')}</span>${ui('down')}</summary>
+      <div class="row" style="margin-bottom:8px"><span class="grow soft">Portionen</span><div class="stepper"><button class="icon" data-do="cook-portion" data-arg="-1" aria-label="Weniger Portionen">${ui('minus')}</button><b>${n}</b><button class="icon" data-do="cook-portion" data-arg="1" aria-label="Mehr Portionen">${ui('plus')}</button></div></div>
+      <ul class="needs">${r.ings.map(g => `<li><b>${esc(formatAmount(kitchenAmount(g, f)))}</b><span>${esc(g.name)}</span></li>`).join('')}</ul></details>
+    ${ids.length ? `<div><h2>Zubereitung</h2><p class="soft small" style="margin-top:3px">Tippe auf einen Schritt, wenn er erledigt ist.</p></div>
+    ${n !== r.portions && /\d/.test(r.steps.join('')) ? `<p class="notice small">Mengen in den Schritten gelten für ${plural(r.portions, 'Portion', 'Portionen')}. Umgerechnet sind nur die Zutaten.</p>` : ''}
+    <ol class="steps">${r.steps.map((t, i) => (isPart(t) ? `<li class="part"><h3>${esc(t.slice(0, -1))}</h3></li>`
+      : `<li><button class="step${done.includes(i) ? ' isdone' : i === now ? ' now' : ''}" role="checkbox" aria-checked="${done.includes(i)}" data-do="step" data-arg="${i}"><span class="num">${done.includes(i) ? ui('check') : ids.indexOf(i) + 1}</span><span>${esc(t)}</span></button></li>`)).join('')}</ol>
+    ${ready ? '<div class="cheer" style="padding:6px 0"><h2>Guten Appetit!</h2><button class="btn" data-do="cook-close">Zur Rezeptauswahl</button></div>' : ''}`
+    : `<div class="empty"><h2>Hier fehlt noch die Zubereitung</h2><p>Füge den Text aus deinem Rezept ein, ein Absatz je Schritt.</p><button class="btn" data-do="recipe-edit" data-arg="${esc(r.id)}">${ui('edit')}Zubereitung ergänzen</button></div>`}
     ${r.url ? `<p class="soft">Quelle: <a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">${esc(siteOf(r.url))}</a></p>` : ''}
   </main>`;
 }
@@ -610,9 +624,12 @@ function newCat(text) {
 }
 const recipeBy = id => S.recipes.find(r => r.id === id);
 
+// Beim Kochen soll das Display anbleiben
+function stayAwake() { if (view === 'kochen' && cooking()) native?.KeepAwake?.keepAwake?.(); else native?.KeepAwake?.allowSleep?.(); }
+
 // ---------- Aktionen ----------
 const DO = {
-  tab: v => { clearToast(); view = v; if (v === 'kochen') { cooking(); native?.KeepAwake?.keepAwake?.(); } else native?.KeepAwake?.allowSleep?.(); render(); window.scrollTo(0, 0); },
+  tab: v => { clearToast(); if (v === 'kochen' && view === v) S.cook = null; view = v; stayAwake(); render(); window.scrollTo(0, 0); },
   close: closeSheet,
   settings: () => openSheet('settings'),
   looks: () => openSheet('looks'),
@@ -676,7 +693,8 @@ const DO = {
   'recipe-put': () => { const r = recipeBy(sheetData.id); L.setRecipe(S, r, sheetData.n, sheetData.skip); closeSheet(); save(); render(); toast(`${r.name} steht auf der Liste`); },
   'recipe-link': () => { draft = null; openSheet('recipeLink'); },
   'sample-page': () => useRecipe(readRecipe(SAMPLE_PAGE), 'https://beispiel.example.org/ofengemuese'),
-  cook: id => { if (S.cook?.id !== id) S.cook = { id, n: null, done: [] }; closeSheet(); save(); DO.tab('kochen'); },
+  cook: id => { if (S.cook?.id !== id) { S.cook = { id, n: null, done: [] }; showNeeds = false; } closeSheet(); save(); view = 'rezepte'; DO.tab('kochen'); },
+  'cook-close': () => { S.cook = null; save(); DO.tab('kochen'); },
   'cook-portion': d => { const c = cooking(); S.cook.n = Math.min(99, Math.max(1, c.n + Number(d))); save(); const y = window.scrollY; render(); window.scrollTo(0, y); },
   step: i => { const k = Number(i); const { done } = S.cook; S.cook.done = done.includes(k) ? done.filter(x => x !== k) : [...done, k]; save(); const y = window.scrollY; render(); window.scrollTo(0, y); },
   'recipe-clear': () => { const r = recipeBy(sheetData.id); closeSheet(); DO['recipe-off'](r.id); },
@@ -817,6 +835,7 @@ document.addEventListener('submit', e => {
 native?.App?.addListener?.('backButton', () => {
   if (sheet.open) closeSheet();
   else if (editor || shopping) DO.leave();
+  else if (view === 'kochen' && cooking()) DO['cook-close']();
   else if (view !== 'liste') DO.tab('liste');
   else native.App.minimizeApp?.();
 });
@@ -824,5 +843,6 @@ native?.App?.addListener?.('backButton', () => {
 const saved = await load();
 // In der Vorschau bekommen schon gespeicherte Beispielrezepte ihre Zubereitung nachgereicht
 if (saved && document.documentElement.dataset.demo != null) for (const x of saved.recipes) if (!x.steps.length && DEMO_STEPS[x.name]) x.steps = L.parseSteps(DEMO_STEPS[x.name]);
+if (saved?.cook && !saved.cook.done.length) saved.cook = null;
 S = saved || (document.documentElement.dataset.demo != null ? demo() : L.fresh());
 render();
