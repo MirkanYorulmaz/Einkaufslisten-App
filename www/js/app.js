@@ -73,7 +73,7 @@ const tabs = () => `<nav class="tabs">${[['liste', 'list', 'Liste'], ['rezepte',
 
 const viewList = () => `
   <header class="head">
-    <div class="row"><div class="grow"><h1>Einkaufsliste</h1><p id="count"></p></div><button class="icon" data-do="settings" aria-label="Einstellungen">${ui('gear')}</button></div>
+    <div class="row"><div class="grow"><h1>Einkaufsliste</h1><p id="count"></p></div><button class="icon" data-do="looks" aria-label="Aussehen wählen">${ui('palette')}</button><button class="icon" data-do="settings" aria-label="Einstellungen">${ui('gear')}</button></div>
     <form class="add" data-form="add">
       <div class="field"><input id="entry" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" placeholder="2 Milch, Brot" aria-label="Artikel hinzufügen"><button class="icon" aria-label="Hinzufügen">${ui('plus')}</button></div>
       <button type="button" class="paste" data-do="paste">${ui('paste')}<span>Einfügen</span></button>
@@ -312,7 +312,10 @@ function drawSheet() {
 const catOptions = (isOn, act, note = () => '') => `<div class="options">${[...CATS, ...S.custom].map(c => `<button class="option" data-do="${act}" data-arg="${esc(c.id)}" aria-pressed="${isOn(c.id)}"><span class="tile">${catIcon(c.id)}</span><span>${esc(c.name)}${note(c.id)}</span>${isOn(c.id) ? `<span class="state">${ui('check')}</span>` : ''}</button>`).join('')}</div>
   <form data-form="custom" class="row"><input id="custom-name" maxlength="40" placeholder="Eigene Abteilung, z. B. Asia" aria-label="Eigene Abteilung"><button class="btn small">Anlegen</button></form>`;
 
+const lookGrid = () => `<div class="grid2">${LOOKS.map(([id, name]) => `<button class="look" data-look="${id}" data-do="look" data-arg="${id}" aria-pressed="${S.opts.theme === id}"><i></i><u></u><span>${name}</span></button>`).join('')}</div>`;
+
 const SHEETS = {
+  looks: () => ['Aussehen wählen', lookGrid(), '<button class="btn" data-do="close">Fertig</button>'],
   paste: () => ['Liste einfügen',
     `<div><label for="paste-text">Kopierte Lebensmittel</label><textarea id="paste-text" placeholder="Milch\n2 Paprika\n500 g Hackfleisch\nBrot, Butter, Käse">${esc(sheetData || '')}</textarea><p class="soft small" style="margin-top:6px">Zeile für Zeile oder mit Komma getrennt, zum Beispiel aus einer Notiz oder Nachricht.</p></div><div id="paste-out" aria-live="polite"></div>`,
     '<button class="btn" data-do="paste-add" id="paste-add" disabled>Hinzufügen</button>'],
@@ -371,7 +374,7 @@ const SHEETS = {
   cats: () => { const s = sel(); const other = new Set(editor.store.shelves.filter(x => x !== s).flatMap(x => x.cats)); return ['Was steht hier?', catOptions(id => s.cats.includes(id), 'shelf-toggle-cat', id => (other.has(id) ? '<br><span class="soft small">steht auch woanders</span>' : '')), '<button class="btn" data-do="close">Fertig</button>']; },
 
   settings: () => ['Einstellungen', `
-    <div><h3 style="margin-bottom:10px">Aussehen</h3><div class="grid2">${LOOKS.map(([id, name]) => `<button class="look" data-look="${id}" data-do="look" data-arg="${id}" aria-pressed="${S.opts.theme === id}"><i></i><u></u><span>${name}</span></button>`).join('')}</div></div>
+    <div><h3 style="margin-bottom:10px">Aussehen</h3>${lookGrid()}</div>
     <button class="switch" role="switch" aria-checked="${S.opts.frozenLast}" data-do="frozen"><span><b style="font-weight:600">Tiefkühl zuletzt</b><br><span class="soft small">Gefrorenes kommt kurz vor der Kasse dran, auch wenn der Weg dadurch länger wird.</span></span><i></i></button>
     <div><h3>Sicherung</h3><p class="soft small" style="margin:2px 0 10px">Alles liegt nur auf diesem Gerät. Mit einer Sicherung nimmst du Märkte, Rezepte und Liste auf ein anderes mit.</p><div class="row wrap"><button class="btn line small" data-do="export">Sicherung kopieren</button><button class="btn line small" data-do="import">Sicherung einspielen</button></div></div>
     <button class="btn danger" data-do="wipe">Alles löschen</button>`],
@@ -420,6 +423,7 @@ const DO = {
   tab: v => { view = v; render(); window.scrollTo(0, 0); },
   close: closeSheet,
   settings: () => openSheet('settings'),
+  looks: () => openSheet('looks'),
   look: id => { S.opts.theme = id; save(); render(); drawSheet(); },
   frozen: () => { S.opts.frozenLast = !S.opts.frozenLast; for (const k in order) delete order[k]; save(); render(); drawSheet(); },
   demo: () => { const theme = S.opts.theme; S = demo(); S.opts.theme = theme; save(); render(); },

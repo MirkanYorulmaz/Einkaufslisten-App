@@ -72,6 +72,7 @@ label{display:block;font-weight:600;margin-bottom:6px}
   mask:radial-gradient(circle at 50% 7px,#000 calc(var(--s)/2 - .5px),#0000 calc(var(--s)/2)) 0 0/var(--s) 100% repeat-x;
   filter:drop-shadow(0 2px 1px color-mix(in srgb,var(--ink) 18%,transparent))}
 .head p{margin-top:3px}
+.head .row{align-items:flex-start;gap:2px}.head .row .icon:last-child{margin-right:-10px}
 .main{flex:1;padding:4px 20px 24px;display:grid;gap:20px;align-content:start}
 
 .tabs{position:sticky;bottom:0;z-index:3;display:grid;grid-template-columns:repeat(3,1fr);background:var(--bg);border-top:2px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
@@ -203,4 +204,4 @@ dialog::backdrop{background:rgb(35 10 45/.5)}
 #toast div{background:var(--ink);color:var(--bg);border-radius:14px;padding:6px 8px 6px 18px;min-height:48px;display:flex;align-items:center;gap:12px;box-shadow:0 4px 16px rgb(30 5 40/.3)}
 #toast button{min-height:40px;padding:0 12px;font-weight:700;color:var(--bg);text-decoration:underline;text-underline-offset:3px}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-@media(max-width:350px){.add .paste span{display:none}}
+@media(max-width:350px){.head h1{font-size:27px}.add .paste span{display:none}}
