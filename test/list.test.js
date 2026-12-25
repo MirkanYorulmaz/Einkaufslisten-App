@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as L from '../www/js/list.js';
 import { parseList, formatAmounts } from '../www/js/parse.js';
+import { stepAmount, parseAmounts } from '../www/js/parse.js';
 import { demo } from '../www/js/demo.js';
 
 const names = s => s.items.map(i => i.name).sort();
@@ -69,4 +70,22 @@ test('Größe ändern: Wände wandern mit, nichts überlappt', () => {
   let last = m; while (m) { last = m; assert.ok(m.shelves.every(s => L.fits(m, s))); m = L.resized(m, 'w', -1); }
   assert.ok(last.w >= 8);
   m = start; for (let i = 0; i < 80 && m; i++) { last = m; m = L.resized(m, 'w', 1); } assert.equal(last.w, 60);
+});
+
+test('Menge hoch und runter', () => {
+  const s = L.fresh(); const [m] = L.addItems(s, parseList('2 Milch')); const [k] = L.addItems(s, parseList('Kaffee')); const [d] = L.addItems(s, parseList('1 Dose Mais')); const [l] = L.addItems(s, parseList('250 g Linsen'));
+  assert.ok(L.stepItem(s, m, -1)); assert.equal(amount(s, 'Milch'), '1'); assert.equal(L.stepItem(s, m, -1), false); assert.equal(amount(s, 'Milch'), '1');
+  L.stepItem(s, k, 1); assert.equal(amount(s, 'Kaffee'), '2'); L.stepItem(s, d, 1); assert.equal(amount(s, 'Mais'), '2 Dosen');
+  assert.equal(L.stepItem(s, l, -1), false); L.stepItem(s, l, 1); assert.equal(amount(s, 'Linsen'), '300 g');
+  assert.deepEqual([stepAmount({ n: 250, u: 'g' }, -1), stepAmount({ n: 500, u: 'g' }, 1), stepAmount({ n: 500, u: 'g' }, -1), stepAmount({ n: 10, u: 'g' }, -1), stepAmount({ n: 100, u: 'ml' }, -1), stepAmount({ n: 1.5, u: '' }, -1)], [200, 600, 450, 0, 90, 0.5]);
+  assert.deepEqual(parseAmounts('1 + 2 Dosen'), [{ n: 1, u: '' }, { n: 2, u: 'Dose' }]); assert.deepEqual(parseAmounts('1,5 kg'), [{ n: 1500, u: 'g' }]); assert.equal(parseAmounts('viel'), null); assert.deepEqual(parseAmounts(' '), []);
+});
+
+test('Geänderte Mengen bleiben dem Rezept zugeordnet', () => {
+  const s = L.fresh(); L.addItems(s, parseList('1 Zwiebel'));
+  const r = L.saveRecipe(s, null, { name: 'Suppe', portions: 1, text: '2 Zwiebeln\n1 kg Linsen' }); L.setRecipe(s, r, 1);
+  const z = s.items[0]; const li = s.items[1]; assert.equal(amount(s, 'Zwiebel'), '3');
+  L.stepItem(s, z, -1); assert.equal(amount(s, 'Zwiebel'), '2'); assert.deepEqual(z.parts.map(p => p.src), [`r:${r.id}`]);
+  L.stepItem(s, z, 1); L.setAmounts(s, li, [{ n: 700, u: 'g' }]); assert.equal(amount(s, 'Linsen'), '700 g');
+  L.setRecipe(s, r, 0); assert.deepEqual(names(s), ['Zwiebel']); assert.equal(amount(s, 'Zwiebel'), '1');
 });

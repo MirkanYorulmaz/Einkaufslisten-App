@@ -1,5 +1,5 @@
 import { CATS, keyOf, suggest } from './catalog.js';
-import { parseItem, parseList, recognise, formatAmounts, formatAmount } from './parse.js';
+import { parseList, parseAmounts, recognise, formatAmounts, formatAmount, stepAmount, sumAmounts } from './parse.js';
 import { plan, unreachable } from './route.js';
 import * as L from './list.js';
 import { TEMPLATES, mirror } from './templates.js';
@@ -37,6 +37,7 @@ let view = 'liste';
 let shopping = false;
 let editor = null;       // { store, sel, undo, redo, zoom }
 let flash = new Set();
+let removedAt = 0;
 let assigning = false;   // Abteilung wird direkt aus der Liste gewählt
 let sheetName = '';
 let sheetData = null;
@@ -113,7 +114,10 @@ function refreshList() {
     <button class="btn" data-do="shop"${open.length ? '' : ' disabled'}>Einkauf starten</button>`;
 }
 
-const itemRow = i => `<li class="${flash.has(i.id) ? 'flash' : ''}"><button class="name" data-do="item" data-arg="${esc(i.id)}"><b>${esc(i.name)}</b><span class="amount">${esc(amountOf(i))}</span></button>${i.cat ? '' : `<button class="chip" data-do="assign" data-arg="${esc(i.id)}">Zuordnen</button>`}<button class="icon" data-do="remove" data-arg="${esc(i.id)}" aria-label="${esc(i.name)} entfernen">${ui('x')}</button></li>`;
+const itemRow = i => {
+  const fewer = L.countable(i) && stepAmount(sumAmounts(i.parts)[0] || { n: 1, u: '' }, -1) > 0;
+  return `<li class="${flash.has(i.id) ? 'flash' : ''}"><button class="name" data-do="item" data-arg="${esc(i.id)}"><b>${esc(i.name)}</b></button><div class="qty"><button class="icon" data-do="less" data-hold data-arg="${esc(i.id)}" aria-label="${esc(i.name)} ${fewer ? 'eins weniger' : 'entfernen'}">${ui(fewer ? 'minus' : 'x')}</button><span>${esc(amountOf(i) || '1')}</span><button class="icon" data-do="more-of" data-hold data-arg="${esc(i.id)}" aria-label="${esc(i.name)} mehr">${ui('plus')}</button></div>${i.cat ? '' : `<button class="chip" data-do="assign" data-arg="${esc(i.id)}">Abteilung zuordnen</button>`}</li>`;
+};
 
 function refreshChips() {
   const box = $('#chips'); if (!box) return;
@@ -324,8 +328,10 @@ function openSheet(name, data = null) {
   drawSheet();
   if (!sheet.open) sheet.showModal();
 }
-function closeSheet() { if (sheet.open) sheet.close(); }
-sheet.addEventListener('close', () => { creating = null; sheetName = ''; sheet.innerHTML = ''; });
+function closeSheet() { if (sheetName === 'pasteCat') return backToPaste(); if (sheet.open) sheet.close(); }
+function backToPaste() { const { text, top } = sheetData; openSheet('paste', text); sheet.querySelector('.sheet-body').scrollTop = top; }
+sheet.addEventListener('cancel', e => { if (sheetName === 'pasteCat') { e.preventDefault(); backToPaste(); } });
+sheet.addEventListener('close', () => { sheetName = ''; sheet.innerHTML = ''; });
 sheet.addEventListener('click', e => { if (e.target === sheet) closeSheet(); });
 
 function drawSheet() {
@@ -337,8 +343,24 @@ function drawSheet() {
 }
 
 const hintsFor = i => { const { hints } = i.cat ? { hints: [] } : check(i.name, S); return hints.length ? `<div><h3 style="margin-bottom:8px">Meintest du?</h3><div class="catlist">${hints.map(h => `<button class="chip" data-do="rename-to" data-arg="${esc(h)}">${esc(h)}</button>`).join('')}</div></div>` : ''; };
-const customForm = `<form data-form="custom" class="row"><input id="custom-name" maxlength="40" placeholder="Neue Abteilung, z. B. Asia" aria-label="Neue Abteilung"><button class="btn small">Anlegen</button></form>`;
-const catOptions = (isOn, act, note = () => '') => `${customForm}<div class="options">${[...CATS, ...S.custom].map(c => `<button class="option" data-do="${act}" data-arg="${esc(c.id)}" aria-pressed="${isOn(c.id)}"><span class="tile">${catIcon(c.id)}</span><span>${esc(c.name)}${note(c.id)}</span>${isOn(c.id) ? `<span class="state">${ui('check')}</span>` : ''}</button>`).join('')}</div>`;
+const AREAS = [
+  ['Frisch und gekühlt', ['obst', 'gemuese', 'brot', 'milch', 'kaese', 'eier', 'fleisch', 'wurst', 'fisch', 'kuehl', 'tk']],
+  ['Vorrat und Süßes', ['pasta', 'konserven', 'saucen', 'gewuerze', 'backen', 'muesli', 'suess', 'snacks']],
+  ['Getränke', ['wasser', 'saft', 'alkohol', 'kaffee']],
+  ['Haushalt und mehr', ['haushalt', 'drogerie', 'baby', 'tier', 'aktion']],
+];
+/** Auswahl der Abteilung: gleiche Symbole und Farben wie auf dem Plan. Das Feld oben filtert und legt Neues an. */
+const catOptions = (isOn, act, note = () => '') => {
+  const tile = c => `<button class="cat g-${c.group}" data-do="${act}" data-arg="${esc(c.id)}" data-name="${esc(keyOf(c.name))}" aria-pressed="${isOn(c.id)}"><span class="pic">${catIcon(c.id)}${isOn(c.id) ? `<i>${ui('check')}</i>` : ''}</span>${esc(c.name)}${note(c.id)}</button>`;
+  return `<form data-form="custom" class="row"><input id="custom-name" maxlength="40" placeholder="Suchen oder neu anlegen" aria-label="Abteilung suchen oder neu anlegen" autocomplete="off"><button class="btn small" id="custom-add" disabled>Anlegen</button></form>
+  ${[...AREAS.map(([t, ids]) => [t, ids.map(id => L.catInfo(S, id))]), ['Eigene', S.custom]].filter(([, l]) => l.length).map(([t, l]) => `<section class="area"><h3>${t}</h3><div class="cats">${l.map(tile).join('')}</div></section>`).join('')}`;
+};
+function filterCats() {
+  const q = keyOf($('#custom-name').value); let same = false;
+  for (const b of sheet.querySelectorAll('.cat')) { b.hidden = !!q && !b.dataset.name.includes(q); if (b.dataset.name === q) same = true; }
+  for (const a of sheet.querySelectorAll('.area')) a.hidden = ![...a.querySelectorAll('.cat')].some(b => !b.hidden);
+  $('#custom-add').disabled = !q; $('#custom-add').textContent = same ? 'Auswählen' : 'Anlegen';
+}
 
 const lookGrid = () => `<div class="grid2">${LOOKS.map(([id, name]) => `<button class="look" data-look="${id}" data-do="look" data-arg="${id}" aria-pressed="${S.opts.theme === id}"><i></i><u></u><span>${name}</span></button>`).join('')}</div>`;
 
@@ -349,15 +371,16 @@ const SHEETS = {
     '<button class="btn" data-do="paste-add" id="paste-add" disabled>Hinzufügen</button>'],
 
   item: () => {
-    const i = byId(sheetData); const m = market(); const c = L.catInfo(S, i.cat);
+    const i = byId(sheetData); const m = market(); const c = L.catInfo(S, i.cat); const sums = sumAmounts(i.parts);
     const p = m && plan(m, [{ key: i.key, cat: i.cat }]).stops[0];
     return [i.name, `
-      <form data-form="rename-item"><label for="item-name">Name</label><div class="row"><input id="item-name" required maxlength="80" value="${esc(i.name)}" autocomplete="off" enterkeyhint="done"><button class="btn small">Ändern</button></div></form>
-      <div><label for="amount">Menge</label><form data-form="amount" class="row"><input id="amount" value="${esc(amountOf(i))}" placeholder="z. B. 2 oder 500 g" autocomplete="off" enterkeyhint="done"><button class="btn small">Ändern</button></form></div>
+      <form data-form="item" id="item-form" class="stack"><div><label for="item-name">Name</label><input id="item-name" required maxlength="80" value="${esc(i.name)}" autocomplete="off" enterkeyhint="done"></div>
+      <div><label for="amount0">Menge</label>${(sums.length ? sums : [null]).map((a, k) => `<div class="amounts"><button type="button" class="icon" data-do="amount-step" data-hold data-arg="${k}-" aria-label="Weniger">${ui('minus')}</button><input id="amount${k}" class="amt" value="${esc(a ? formatAmount(a) : '')}" placeholder="1" autocomplete="off" enterkeyhint="done"><button type="button" class="icon" data-do="amount-step" data-hold data-arg="${k}+" aria-label="Mehr">${ui('plus')}</button></div>`).join('')}</div></form>
       <div><h3 style="margin-bottom:6px">Abteilung</h3><button class="option" data-do="item-cat"><span class="tile">${catIcon(i.cat)}</span><span>${esc(c.name)}</span><span class="state">${ui('edit')}</span></button></div>
       ${m ? `<div><h3 style="margin-bottom:6px">Platz in ${esc(m.name)}</h3><button class="option" data-do="item-place"><span class="tile">${ui('pin')}</span><span>${m.places[i.key] ? 'Von dir festgelegt: ' : ''}${p ? `Regal ${esc(L.catInfo(S, p.seg.cat).name)}` : 'Noch unbekannt, jetzt zeigen'}</span><span class="state">${ui('edit')}</span></button></div>` : ''}`,
-      `<button class="btn danger" data-do="remove" data-arg="${esc(i.id)}">${ui('trash')}Entfernen</button><button class="btn" data-do="close">Fertig</button>`];
+      `<button class="btn danger" data-do="remove" data-arg="${esc(i.id)}">${ui('trash')}Entfernen</button><button class="btn" form="item-form">Fertig</button>`];
   },
+  pasteCat: () => [`Wo gehört ${sheetData.name} hin?`, catOptions(id => id === sheetData.cat, 'paste-cat')],
   itemCat: () => { const i = byId(sheetData); return [`Wo gehört ${i.name} hin?`, `${hintsFor(i)}<p class="soft">Die App merkt sich deine Wahl für das nächste Mal.</p>${catOptions(id => id === i.cat, 'set-cat')}`]; },
   place: () => {
     const i = byId(sheetData); const m = market();
@@ -403,13 +426,13 @@ const SHEETS = {
     return [one ? `${stores[0].name} teilen` : 'Alle Märkte teilen', `<p>Schicke diesen Text zum Beispiel per WhatsApp oder bewahre ihn in einer Notiz auf. Enthalten sind ${one ? 'der Plan' : `${stores.length} Pläne`} und die festgelegten Artikelplätze, nicht deine Liste und Rezepte.</p><textarea id="backup" readonly aria-label="Marktplan als Text" style="min-height:120px;font-size:14px">${esc(exportMarkets(S, stores))}</textarea>`,
       `<button class="btn${native?.Share ? ' line' : ''}" data-do="copy-backup" data-arg="Marktplan kopiert">Text kopieren</button>${native?.Share ? '<button class="btn" data-do="send-market">Senden</button>' : ''}`];
   },
-  loadMarket: () => ['Markt importieren', '<div><label for="load-text">Kopierter Marktplan</label><textarea id="load-text" style="min-height:120px" placeholder="Text hier einfügen"></textarea><p class="soft small" style="margin-top:6px">Der Markt kommt dazu. Deine vorhandenen Märkte bleiben, wie sie sind.</p></div><div id="load-out" aria-live="polite"></div>', '<button class="btn" data-do="load-run" id="load-run" disabled>Hinzufügen</button>'],
+  loadMarket: () => ['Markt importieren', `<p>Hier lädst du einen fertigen Plan, den dir jemand geschickt hat. In dessen App steht er unter Märkte bei „Teilen“.</p><div><label for="load-text">Geschickter Text</label><textarea id="load-text" style="min-height:120px" placeholder="Text gedrückt halten, kopieren und hier einfügen"></textarea></div><div id="load-out" aria-live="polite"></div>`, '<button class="btn" data-do="load-run" id="load-run" disabled>Hinzufügen</button>'],
   marketOptions: () => {
     const m = editor.store;
     return ['Markt anpassen', `<form data-form="rename" class="stack"><div><label for="m-rename">Name und Ort</label><div class="row"><input id="m-rename" required maxlength="80" value="${esc(m.name)}"><button class="btn small">Ändern</button></div></div></form>
       <button class="btn line" data-do="mirror">${ui('flip')}Plan spiegeln</button><button class="btn danger" data-do="market-delete">${ui('trash')}Markt löschen</button>`];
   },
-  cats: () => { const s = sel(); const other = new Set(editor.store.shelves.filter(x => x !== s).flatMap(x => x.cats)); return ['Was steht hier?', catOptions(id => s.cats.includes(id), 'shelf-toggle-cat', id => (other.has(id) ? '<br><span class="soft small">steht auch woanders</span>' : '')), '<button class="btn" data-do="close">Fertig</button>']; },
+  cats: () => { const s = sel(); const other = new Set(editor.store.shelves.filter(x => x !== s).flatMap(x => x.cats)); return ['Was steht hier?', catOptions(id => s.cats.includes(id), 'shelf-toggle-cat', id => (other.has(id) ? '<small>schon im Plan</small>' : '')), '<button class="btn" data-do="close">Fertig</button>']; },
 
   settings: () => ['Einstellungen', `
     <div><h3 style="margin-bottom:10px">Aussehen</h3>${lookGrid()}</div>
@@ -422,22 +445,25 @@ const SHEETS = {
 };
 
 let loaded = [];
+// Wer einen Namen eintippt, sucht vermutlich den Markt. Fertige Pläne zum Nachschlagen gibt es aber nicht.
+const noPlan = text => (text.length <= 60 && !/\n/.test(text)
+  ? `<div class="notice stack" style="gap:12px"><p>Hier passt nur ein geschickter Plan, suchen kann die App nach Märkten nicht. Du kannst „${esc(text)}“ aber mit einer Vorlage selbst anlegen.</p><button class="btn small" data-do="new-market" data-arg="${esc(text)}">${ui('plus')}Markt anlegen</button></div>`
+  : '<p class="notice">In diesem Text steckt kein Marktplan. Kopiere die ganze Nachricht, die beim Teilen entstanden ist.</p>');
 function refreshLoad() {
   const text = $('#load-text').value; const { found, broken } = readMarkets(S, text);
   loaded = found;
   $('#load-out').innerHTML = (found.length ? `<div class="options">${found.map(f => `<div class="row"><span style="width:84px;flex:none">${mapSvg({ ...S, custom: [...S.custom, ...found.flatMap(x => x.custom)] }, f.store)}</span><span><b style="font-weight:650">${esc(f.store.name)}</b><br><span class="soft">${plural(f.store.shelves.length, 'Regal', 'Regale')}</span></span></div>`).join('')}</div>` : '')
-    + (broken ? `<p class="notice">${plural(broken, 'Marktplan ist', 'Marktpläne sind')} unvollständig. Kopiere den ganzen Text bis zum Punkt am Ende.</p>` : text.trim() && !found.length ? '<p class="notice">Darin steckt kein Marktplan. Der Text muss eine Zeile enthalten, die mit LL1: beginnt.</p>' : '');
+    + (broken ? `<p class="notice">${plural(broken, 'Marktplan ist', 'Marktpläne sind')} unvollständig. Kopiere den ganzen Text bis zum Punkt am Ende.</p>` : text.trim() && !found.length ? noPlan(text.trim()) : '');
   const b = $('#load-run'); b.disabled = !found.length; b.textContent = found.length > 1 ? `${found.length} Märkte hinzufügen` : 'Hinzufügen';
 }
 
-let pasted = []; let choices = {}; let creating = null;
+let pasted = []; let choices = {};
 function reviewRow(p) {
-  const arg = n => esc(JSON.stringify([p.typed, n])); const c = choices[p.typed] || {};
-  if (creating === p.typed) return `<li><b>${esc(p.name)}</b><form data-form="new-cat" class="row"><input id="new-cat" maxlength="40" required placeholder="Name der Abteilung" aria-label="Name der neuen Abteilung" autocomplete="off"><button class="btn small">Anlegen</button></form></li>`;
+  const arg = n => esc(JSON.stringify([p.typed, n])); 
   if (p.was) return `<li><span><s class="soft">${esc(p.was)}</s> <b>${esc(p.name)}</b></span><button class="chip" data-do="fix-keep" data-arg="${esc(p.typed)}">So lassen</button></li>`;
   return `<li><span><b>${esc(p.name)}</b>${p.cat ? '' : ' <span class="soft">kennt die App noch nicht</span>'}</span>
     ${p.hints.length ? `<span class="catlist"><span class="soft" style="align-self:center">Meintest du</span>${p.hints.map(h => `<button class="chip" data-do="fix-name" data-arg="${arg(h)}">${esc(h)}</button>`).join('')}</span>` : ''}
-    <select data-typed="${esc(p.typed)}" aria-label="Abteilung für ${esc(p.name)}"><option value="">Abteilung wählen</option>${[...CATS, ...S.custom].map(x => `<option value="${esc(x.id)}"${(c.cat || p.cat) === x.id ? ' selected' : ''}>${esc(x.name)}</option>`).join('')}<option value="+">Neue Abteilung anlegen …</option></select></li>`;
+    <button class="option" data-do="paste-pick" data-arg="${esc(p.typed)}"><span class="tile">${catIcon(p.cat)}</span><span>${esc(p.cat ? L.catInfo(S, p.cat).name : 'Abteilung wählen')}</span><span class="state">${ui('edit')}</span></button></li>`;
 }
 function refreshPaste() {
   pasted = recognise($('#paste-text').value, S, choices);
@@ -446,7 +472,6 @@ function refreshPaste() {
   for (const i of pasted) groups.set(i.cat || '', [...(groups.get(i.cat || '') || []), i]);
   const rank = [...CATS.map(c => c.id), ...S.custom.map(c => c.id), ''];
   $('#paste-out').innerHTML = (open.length ? `<h3 style="margin-bottom:4px">Kurz prüfen</h3><ul class="review">${open.map(reviewRow).join('')}</ul>` : '') + (pasted.length ? `<h3 style="margin-bottom:8px">So wird sortiert</h3><ul class="sorted">${[...groups].sort((a, b) => rank.indexOf(a[0]) - rank.indexOf(b[0])).map(([cat, items]) => `<li><span class="tile">${catIcon(cat)}</span><span>${cat ? '' : '<b style="font-weight:600">Noch ohne Abteilung: </b>'}${items.map(i => `${esc(i.name)}${i.n ? ` <span class="soft">${esc(formatAmount(i))}</span>` : ''}`).join(', ')}</span></li>`).join('')}</ul>` : '');
-  if (creating) $('#new-cat')?.focus();
   const b = $('#paste-add'); b.disabled = !pasted.length; b.textContent = pasted.length ? `${pasted.length} Artikel hinzufügen` : 'Hinzufügen';
 }
 
@@ -484,6 +509,16 @@ function addText(text) {
 }
 // Bewusst so gelassene Namen gelten ab jetzt als bekannt
 function keepNames(items) { for (const i of items) if (S.freq[i.key]) S.freq[i.key].c = Math.max(2, S.freq[i.key].c); }
+// Übernimmt Name und Menge aus dem Artikel-Fenster, sobald man es verlässt oder weitergeht
+function applyItem() {
+  const i = byId(sheetData); const text = [...sheet.querySelectorAll('.amt')].map(x => x.value).filter(v => v.trim()).join(' + ');
+  const amounts = parseAmounts(text);
+  if (!amounts) { toast('Schreibe die Menge als Zahl, zum Beispiel 2 oder 500 g.'); return false; }
+  if (formatAmounts(amounts) !== amountOf(i)) L.setAmounts(S, i, amounts);
+  const name = $('#item-name').value.trim();
+  if (name && name !== i.name) sheetData = L.renameItem(S, i.id, name).id;
+  return true;
+}
 // Gibt es die Abteilung schon, wird sie genommen statt doppelt angelegt
 function newCat(text) {
   const name = text.trim(); if (!keyOf(name)) return null;
@@ -507,16 +542,32 @@ const DO = {
   'paste-add': () => {
     for (const p of pasted) if (choices[p.typed]?.cat) S.learned[keyOf(p.name)] = p.cat;
     const items = L.addItems(S, pasted); keepNames(items.filter(i => pasted.some(p => p.name === i.name && choices[p.typed]?.keep))); closeSheet(); added(items, `${plural(items.length, 'Artikel', 'Artikel')} einsortiert`); },
+  'paste-pick': typed => { const p = pasted.find(x => x.typed === typed); openSheet('pasteCat', { typed, name: p.name, cat: p.cat, text: $('#paste-text').value, top: sheet.querySelector('.sheet-body').scrollTop }); sheet.querySelector('.sheet-body').scrollTop = 0; },
+  'paste-cat': cat => { choices[sheetData.typed] = { ...choices[sheetData.typed], keep: true, cat }; save(); backToPaste(); },
   'fix-keep': typed => { choices[typed] = { keep: true }; refreshPaste(); },
   'fix-name': arg => { const [typed, name] = JSON.parse(arg); choices[typed] = { name }; refreshPaste(); },
   quick: text => { const items = addText(text); $('#entry').value = ''; addedKeep(items); },
   item: id => openSheet('item', id),
   remove: id => { const i = byId(id); closeSheet(); undoable(`${i.name} entfernt`, () => L.removeItem(S, id)); },
-  'item-cat': () => { assigning = false; openSheet('itemCat', sheetData); },
+  'amount-step': arg => {
+    const input = $(`#amount${arg.slice(0, -1)}`); const now = parseAmounts(input.value);
+    if (!now) return toast('Schreibe die Menge als Zahl, zum Beispiel 2 oder 500 g.');
+    const a = now[0] || { n: 1, u: '' }; const n = stepAmount(a, arg.endsWith('+') ? 1 : -1);
+    if (n) input.value = formatAmount({ n, u: a.u }); else stopHold();
+  },
+  'more-of': id => { L.stepItem(S, byId(id), 1); save(); refreshList(); },
+  less: id => {
+    // Nach dem Entfernen rückt die nächste Zeile unter den Finger. Der nächste schnelle Tipp soll sie nicht treffen.
+    if (Date.now() - removedAt < 600) return;
+    const i = byId(id); if (!i) return stopHold();
+    if (L.stepItem(S, i, -1)) { save(); return refreshList(); }
+    stopHold(); removedAt = Date.now(); DO.remove(id);
+  },
+  'item-cat': () => { if (!applyItem()) return; save(); render(); assigning = false; openSheet('itemCat', sheetData); },
   assign: id => { assigning = true; openSheet('itemCat', id); },
   'rename-to': name => { const i = byId(sheetData); const old = i.name; closeSheet(); undoable(`${old} heißt jetzt ${name}`, () => L.renameItem(S, i.id, name)); },
   'set-cat': cat => { const i = byId(sheetData); L.teach(S, i, cat); save(); render(); if (!assigning) return openSheet('item', i.id); closeSheet(); toast(`${i.name} gehört jetzt zu ${L.catInfo(S, cat).name}`); },
-  'item-place': () => openSheet('place', sheetData),
+  'item-place': () => { if (!applyItem()) return; save(); render(); openSheet('place', sheetData); },
   'place-reset': () => { const i = byId(sheetData); delete market().places[i.key]; delete order[S.storeId]; save(); render(); openSheet('item', i.id); },
 
   recipe: id => openSheet('recipe', { id, n: S.onList[id] || recipeBy(id).portions }),
@@ -531,7 +582,7 @@ const DO = {
 
   'choose-market': () => (S.stores.length ? openSheet('chooseMarket') : DO['new-market']()),
   'use-market': id => { S.storeId = id; closeSheet(); save(); render(); },
-  'new-market': () => { openSheet('newMarket', { pick: 'discounter', name: '' }); $('#m-name').focus(); },
+  'new-market': (name = '') => { openSheet('newMarket', { pick: 'discounter', name }); $('#m-name').focus(); },
   'copy-market': id => { openSheet('newMarket', { copy: true, pick: `copy:${id}`, name: '' }); $('#m-name').focus(); },
   'share-market': id => openSheet('shareMarket', { stores: id ? [S.stores.find(m => m.id === id)] : S.stores }),
   'send-market': async () => { try { await native.Share.share({ title: 'Marktplan', text: $('#backup').value }); } catch { /* Teilen abgebrochen */ } },
@@ -618,13 +669,9 @@ document.addEventListener('pointerdown', e => {
 });
 for (const type of ['pointerup', 'pointercancel']) document.addEventListener(type, stopHold);
 document.addEventListener('contextmenu', e => { if (e.target.closest?.('[data-hold]')) e.preventDefault(); });
-document.addEventListener('change', e => {
-  const { typed } = e.target.dataset; if (typed == null) return;
-  if (e.target.value === '+') creating = typed; else if (e.target.value) choices[typed] = { ...choices[typed], keep: true, cat: e.target.value }; else delete choices[typed];
-  refreshPaste();
-});
 document.addEventListener('input', e => {
   if (e.target.id === 'entry') refreshChips();
+  if (e.target.id === 'custom-name') filterCats();
   if (e.target.id === 'paste-text') refreshPaste();
   if (e.target.id === 'load-text') refreshLoad();
 });
@@ -638,14 +685,7 @@ document.addEventListener('submit', e => {
   const kind = e.target.dataset.form;
   if (kind === 'add') { const input = $('#entry'); const items = addText(input.value); if (items.length) { input.value = ''; addedKeep(items); input.focus(); } }
   if (kind === 'more') { const items = addText($('#more-text').value); if (items.length) { closeSheet(); save(); render(); toast(`${items.map(i => i.name).join(', ')} eingeplant`); } }
-  if (kind === 'amount') {
-    const i = byId(sheetData); const text = $('#amount').value.trim();
-    if (text === amountOf(i)) return closeSheet();
-    const entry = text ? parseItem(`${text} ${i.name}`) : { n: null, u: '' };
-    if (text && !entry?.n) return toast('Schreibe die Menge als Zahl, zum Beispiel 2 oder 500 g.');
-    i.parts = [{ src: i.parts.every(x => x.src === i.parts[0].src) ? i.parts[0].src : 'hand', n: entry.n, u: entry.u }]; save(); render(); closeSheet();
-  }
-  if (kind === 'rename-item') { const i = L.renameItem(S, sheetData, $('#item-name').value); save(); render(); openSheet('item', i.id); toast('Name geändert'); }
+  if (kind === 'item') { if (applyItem()) { save(); render(); closeSheet(); } }
   if (kind === 'recipe') {
     const text = $('#r-text').value;
     if (!parseList(text).length) return toast('Trage mindestens eine Zutat ein.');
@@ -664,8 +704,7 @@ document.addEventListener('submit', e => {
     S.stores.push(m); S.storeId = m.id; save(); closeSheet(); DO['edit-market'](m.id);
   }
   if (kind === 'rename') { remember(); editor.store.name = $('#m-rename').value.trim() || editor.store.name; editor.store.sample = false; save(); closeSheet(); renderEditor(); }
-  if (kind === 'custom') { const id = newCat($('#custom-name').value); if (id) DO[sheetName === 'cats' ? 'shelf-toggle-cat' : 'set-cat'](id); }
-  if (kind === 'new-cat') { const id = newCat($('#new-cat').value); if (id) { choices[creating] = { ...choices[creating], keep: true, cat: id }; creating = null; save(); refreshPaste(); } }
+  if (kind === 'custom') { const id = newCat($('#custom-name').value); if (id) DO[{ cats: 'shelf-toggle-cat', pasteCat: 'paste-cat' }[sheetName] || 'set-cat'](id); }
 });
 
 native?.App?.addListener?.('backButton', () => {

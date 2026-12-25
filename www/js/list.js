@@ -1,7 +1,7 @@
 // Zustand der App und alles, was ihn verändert. Kein Zugriff auf die Oberfläche.
 import { CAT, classify, keyOf } from './catalog.js';
 import { check } from './spell.js';
-import { parseIngredients } from './parse.js';
+import { parseIngredients, stepAmount, sumAmounts } from './parse.js';
 import { segments } from './route.js';
 
 let counter = 0;
@@ -56,6 +56,43 @@ export function renameItem(state, id, name) {
   if (key !== item.key) item.cat = guess(state, name) || item.cat;
   Object.assign(item, { name: name.trim().slice(0, 80), key });
   return item;
+}
+
+/** Setzt die Gesamtmenge. Was aus einem Rezept stammt, bleibt ihm zugeordnet, geändert wird zuerst der eigene Anteil. */
+export function setAmounts(state, item, targets) {
+  let parts = item.parts.map(p => (p.u === 'kg' ? { ...p, n: p.n && p.n * 1000, u: 'g' } : p.u === 'l' ? { ...p, n: p.n && p.n * 1000, u: 'ml' } : { ...p }));
+  if (!targets.length) parts = [...new Set(parts.map(p => p.src))].map(src => ({ src, n: null, u: '' }));
+  else parts = parts.filter(p => !p.n || targets.some(t => t.u === p.u));
+  for (const { n, u } of targets) {
+    const own = parts.filter(p => p.n && p.u === u).sort((a, b) => (b.src === 'hand') - (a.src === 'hand'));
+    let diff = n - own.reduce((sum, p) => sum + p.n, 0);
+    if (diff > 0) {
+      const open = !own.length && parts.find(p => !p.n);
+      if (open) Object.assign(open, { n, u });
+      else if (own[0]?.src === 'hand') own[0].n += diff;
+      else parts.push({ src: 'hand', n: diff, u });
+    } else for (const p of own) { const take = Math.min(p.n, -diff); p.n -= take; diff += take; }
+    parts = parts.filter(p => p.n === null || p.n > 1e-6);
+  }
+  item.parts = parts.map(p => ({ ...p, n: p.n && Math.round(p.n * 1000) / 1000 }));
+  tidyRecipes(state);
+}
+
+/** Zählbares (Stück, Dosen, Packungen) geht einzeln hoch und runter, 250 g sind dagegen eine Portion */
+export function countable(item) {
+  const sums = sumAmounts(item.parts);
+  return sums.length < 2 && !['g', 'ml', 'EL', 'TL', 'Prise', 'Tasse', 'Handvoll'].includes(sums[0]?.u);
+}
+
+/** Eins mehr (dir 1) oder weniger (dir -1). Liefert false, wenn danach nichts übrig wäre; geändert wird dann nichts. */
+export function stepItem(state, item, dir) {
+  const sums = sumAmounts(item.parts);
+  if (dir < 0 && !countable(item)) return false;
+  const first = sums[0] || { n: 1, u: '' };
+  const n = stepAmount(first, dir);
+  if (!n) return false;
+  setAmounts(state, item, [{ n, u: first.u }, ...sums.slice(1)]);
+  return true;
 }
 
 export function removeItem(state, id) {

@@ -95,6 +95,20 @@ export function formatAmount({ n, u }) {
   if (!u) return num(n);
   return `${num(n)} ${n > 1 && PLURAL[u] ? PLURAL[u] : u}`;
 }
+/** „500 g“ oder „1 + 2 Dosen“; null, wenn etwas davon keine Menge ist */
+export function parseAmounts(text) {
+  if (!text.trim()) return [];
+  const list = text.split('+').map(t => parseItem(`${t.trim()} Artikel`));
+  return list.every(i => i?.n && i.name === 'Artikel') ? sumAmounts(list) : null;
+}
+
+/** Nächste runde Menge nach oben (dir 1) oder unten (dir -1); 0 heißt: nichts mehr übrig */
+export function stepAmount({ n, u }, dir) {
+  if (u !== 'g' && u !== 'ml') return Math.max(0, Math.round((n + dir) * 1000) / 1000);
+  const at = dir > 0 ? n : n - 1;
+  const step = at < 100 ? 10 : at < 500 ? 50 : at < 2000 ? 100 : 500;
+  return Math.max(0, dir > 0 ? (Math.floor(n / step) + 1) * step : (Math.ceil(n / step) - 1) * step);
+}
 export const formatAmounts = parts => sumAmounts(parts).map(formatAmount).join(' + ');
 
 /**
