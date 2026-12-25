@@ -162,12 +162,18 @@ const viewStock = () => `
       <button type="button" class="paste" data-do="paste" data-arg="inventar" aria-label="Ganze Liste einfügen">${ui('paste')}</button>
     </form>
   </header>
-  <main class="main"><div class="chips" id="stock-chips"></div><div id="stock"></div><button class="btn line wide" data-do="stock-pick">${ui('list')}Typisches auswählen</button></main>`;
+  <main class="main"><div id="stock-new"></div><div class="chips" id="stock-chips"></div><div id="stock"></div><button class="btn line wide" data-do="stock-pick">${ui('list')}Typisches auswählen</button></main>`;
 
 function stockRow(v) {
   const i = S.items.find(x => x.key === v.key); const on = i && !i.done; const size = formatAmount(v);
   const note = on ? `Fehlt, steht auf der Liste${amountOf(i) ? `: ${amountOf(i)}` : ''}` : i ? 'Liegt schon im Wagen' : size && `Du kaufst ${size}`;
   return `<li class="${on ? 'miss' : ''}${flash.has(v.id) ? ' flash' : ''}"><button class="tick" aria-pressed="${!!on}" data-do="stock-need" data-arg="${esc(v.id)}"><span class="put">${ui(on ? 'check' : 'plus')}</span><span><b>${esc(v.name)}</b>${note ? `<span class="note">${esc(note)}</span>` : ''}</span></button><button class="icon" data-do="stock-item" data-arg="${esc(v.id)}" aria-label="${esc(v.name)} bearbeiten">${ui('dots')}</button></li>`;
+}
+// Der Artikel, der gerade getippt wird und noch nicht im Inventar steht
+function stockDraft() {
+  const { word } = lastWord(stockText); if (keyOf(word).length < 2) return null;
+  const e = recognise(word, S)[0];
+  return e && !L.stockBy(S, keyOf(e.name)) ? e : null;
 }
 function refreshStock() {
   if (view !== 'inventar' || !$('#stock')) return;
@@ -178,21 +184,26 @@ function refreshStock() {
   const names = q ? suggest(word, ownNames(), 12).filter(n => !L.stockBy(S, keyOf(n))).slice(0, 6) : [];
   const box = $('#stock-chips'); box.hidden = !names.length;
   box.innerHTML = names.map(n => `<button class="chip" data-do="stock-quick" data-arg="${esc(n)}">${ui('plus')}${esc(n)}</button>`).join('');
+  const d = stockDraft(); $('#stock-new').hidden = !d;
+  $('#stock-new').innerHTML = d ? `<button class="option" data-do="stock-new-cat"><span class="tile">${catIcon(d.cat)}</span><span><b style="font-weight:650">${esc(d.name)}</b><br><span class="soft small">${d.cat ? `Kommt zu ${esc(L.catInfo(S, d.cat).name)}` : 'Abteilung wählen'}</span></span><span class="state">${ui('edit')}</span></button>` : '';
   const groups = [...CATS.map(c => c.id), ...S.custom.map(c => c.id), ''].map(cat => ({ cat, list: hits.filter(v => (v.cat || '') === cat) })).filter(g => g.list.length);
   $('#stock').innerHTML = groups.map(g => `<section class="dept"><h3><span class="tile">${catIcon(g.cat)}</span>${esc(L.catInfo(S, g.cat).name)}</h3><ul class="stock">${g.list.map(stockRow).join('')}</ul></section>`).join('')
-    || (S.stock.length ? `<p class="soft">„${esc(word.trim())}“ ist noch nicht im Inventar. Mit dem Plus im Feld nimmst du es auf.</p>`
+    || (q ? '<p class="soft">Noch nicht im Inventar. Mit dem Plus im Feld nimmst du es auf.</p>'
       : '<div class="empty"><h2>Was soll nie ausgehen?</h2><p>Trage Klopapier, Kaffee oder Spülmittel einmal ein. Geht etwas zur Neige, tippst du es hier nur noch an und es steht auf der Einkaufsliste.</p></div>');
   flash = new Set();
 }
-function addStock(text) {
+// cat: selbst gewählte Abteilung für den zuletzt getippten Artikel
+function addStock(text, cat = null) {
   const entries = recognise(text, S); if (!entries.length) return false;
-  const before = JSON.stringify(S); const { added: fresh, had } = L.addStock(S, entries);
+  const before = JSON.stringify(S); const put = list => { const r = L.addStock(S, list); const v = cat && L.stockBy(S, keyOf(list.at(-1).name)); if (v) L.teach(S, v, cat); return r; };
+  const { added: fresh, had } = put(entries);
   const fixed = entries.filter(e => e.was && fresh.some(v => v.name === e.name)); const unknown = fresh.filter(v => !v.cat);
   stockText = ''; flash = new Set([...fresh, ...had].map(v => v.id)); save(); render();
   $('#stock .flash')?.scrollIntoView({ block: 'center' });
-  if (fixed.length) toast(fixed.length === 1 ? `„${fixed[0].was}“ als ${fixed[0].name} aufgenommen` : `${fixed.length} Schreibweisen berichtigt`, () => { S = L.clean(JSON.parse(before)); L.addStock(S, parseList(text)); save(); render(); }, 'So lassen');
-  else if (unknown.length) toast(unknown.length === 1 ? `${unknown[0].name} kennt die App noch nicht` : `${unknown.length} Sachen kennt die App noch nicht`, () => openSheet('stockCat', { id: unknown[0].id, direct: true }), 'Zuordnen');
-  else if (fresh.length) toast(fresh.length === 1 ? `${fresh[0].name} aufgenommen` : `${fresh.length} Sachen aufgenommen`, () => { for (const v of fresh) L.putNeeded(S, v); save(); render(); }, 'Fehlt gerade');
+  if (fixed.length) toast(fixed.length === 1 ? `„${fixed[0].was}“ als ${fixed[0].name} aufgenommen` : `${fixed.length} Schreibweisen berichtigt`, () => { S = L.clean(JSON.parse(before)); put(parseList(text)); save(); render(); }, 'So lassen');
+  else if (unknown.length === 1) openSheet('stockCat', { id: unknown[0].id, direct: true });
+  else if (unknown.length) toast(`${unknown.length} Sachen kennt die App noch nicht`, () => openSheet('stockCat', { id: unknown[0].id, direct: true }), 'Zuordnen');
+  else if (fresh.length) toast(fresh.length === 1 ? `${fresh[0].name} aufgenommen${cat ? ` unter ${L.catInfo(S, cat).name}` : ''}` : `${fresh.length} Sachen aufgenommen`, () => { for (const v of fresh) L.putNeeded(S, v); save(); render(); }, 'Fehlt gerade');
   else toast(had.length === 1 ? `${had[0].name} ist schon im Inventar` : 'Alles davon ist schon im Inventar');
   return true;
 }
@@ -559,6 +570,7 @@ const SHEETS = {
       `<button class="btn danger" data-do="stock-remove">${ui('trash')}Entfernen</button><button class="btn" form="stock-form">Fertig</button>`];
   },
   stockCat: () => { const v = stockById(sheetData.id); return [`Wo gehört ${v.name} hin?`, `<p class="soft">Die App merkt sich deine Wahl für das nächste Mal.</p>${catOptions(id => id === v.cat, 'stock-set-cat')}`]; },
+  stockNew: () => [`Wo gehört ${sheetData.name} hin?`, catOptions(id => id === sheetData.cat, 'stock-new-set')],
   stockPick: () => {
     const typical = new Set(HOUSEHOLD.flatMap(([, names]) => names.map(keyOf)));
     const mine = Object.entries(S.freq).filter(([key]) => !typical.has(key)).sort((a, b) => b[1].c - a[1].c).slice(0, 24).map(([, f]) => f.name);
@@ -798,6 +810,8 @@ const DO = {
   'stock-item': id => openSheet('stockItem', id),
   'stock-cat': () => { if (!applyStock()) return; save(); render(); openSheet('stockCat', { id: sheetData }); },
   'stock-set-cat': cat => { const { id, direct } = sheetData; const v = stockById(id); L.teach(S, v, cat); save(); render(); if (!direct) return openSheet('stockItem', id); closeSheet(); toast(`${v.name} gehört jetzt zu ${L.catInfo(S, cat).name}`); },
+  'stock-new-cat': () => { const { name, cat } = stockDraft(); openSheet('stockNew', { name, cat }); },
+  'stock-new-set': cat => { closeSheet(); addStock(stockText, cat); },
   'stock-remove': () => { const v = stockById(sheetData); closeSheet(); undoable(`${v.name} aus dem Inventar genommen`, () => { S.stock = S.stock.filter(x => x !== v); }); },
   'stock-pick': () => openSheet('stockPick'),
   'stock-toggle': name => { const v = L.stockBy(S, keyOf(name)); if (v) S.stock = S.stock.filter(x => x !== v); else L.addStock(S, [{ name }]); save(); render(); drawSheet(); },
@@ -934,7 +948,7 @@ document.addEventListener('submit', e => {
   e.preventDefault();
   const kind = e.target.dataset.form;
   if (kind === 'add') { const input = $('#entry'); const items = addText(input.value); if (items.length) { input.value = ''; addedKeep(items); input.focus(); } }
-  if (kind === 'stock-add' && addStock($('#stock-entry').value)) $('#stock-entry').focus({ preventScroll: true });
+  if (kind === 'stock-add' && addStock($('#stock-entry').value) && !sheet.open) $('#stock-entry').focus({ preventScroll: true });
   if (kind === 'stock') { if (applyStock()) { save(); render(); closeSheet(); } }
   if (kind === 'more') { const items = addText($('#more-text').value); if (items.length) { closeSheet(); save(); render(); toast(`${items.map(i => i.name).join(', ')} eingeplant`); } }
   if (kind === 'item') { if (applyItem()) { save(); render(); closeSheet(); } }
@@ -957,7 +971,7 @@ document.addEventListener('submit', e => {
     S.stores.push(m); S.storeId = m.id; save(); closeSheet(); DO['edit-market'](m.id);
   }
   if (kind === 'rename') { remember(); editor.store.name = $('#m-rename').value.trim() || editor.store.name; editor.store.sample = false; save(); closeSheet(); renderEditor(); }
-  if (kind === 'custom') { const id = newCat($('#custom-name').value); if (id) DO[{ cats: 'shelf-toggle-cat', pasteCat: 'paste-cat', stockCat: 'stock-set-cat' }[sheetName] || 'set-cat'](id); }
+  if (kind === 'custom') { const id = newCat($('#custom-name').value); if (id) DO[{ cats: 'shelf-toggle-cat', pasteCat: 'paste-cat', stockCat: 'stock-set-cat', stockNew: 'stock-new-set' }[sheetName] || 'set-cat'](id); }
 });
 
 native?.App?.addListener?.('backButton', () => {
