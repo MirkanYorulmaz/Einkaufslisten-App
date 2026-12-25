@@ -252,7 +252,18 @@ function editorMove(e) {
   const to = drag.kind === 'size'
     ? { ...s, w: Math.max(1, Math.min(m.w - f.x, f.w + dx)), h: Math.max(1, Math.min(m.h - f.y, f.h + dy)) }
     : { ...s, x: Math.max(0, Math.min(m.w - f.w, f.x + dx)), y: Math.max(0, Math.min(m.h - f.h, f.y + dy)) };
-  if ((to.x !== s.x || to.y !== s.y || to.w !== s.w || to.h !== s.h) && L.fits(m, to)) { Object.assign(s, to); drag.moved = true; drawEditor(); }
+  // Passt das Ziel nicht, rückt das Regal Feld für Feld so weit heran, wie es geht
+  const next = L.fits(m, to) ? to : { ...s };
+  if (next !== to) {
+    for (let again = true; again;) {
+      again = false;
+      for (const k of ['x', 'y', 'w', 'h']) {
+        const t = { ...next, [k]: next[k] + Math.sign(to[k] - next[k]) };
+        if (t[k] !== next[k] && L.fits(m, t)) { next[k] = t[k]; again = true; }
+      }
+    }
+  }
+  if (['x', 'y', 'w', 'h'].some(k => next[k] !== s[k])) { Object.assign(s, next); drag.moved = true; drawEditor(); }
 }
 function editorUp(e) {
   if (!drag || e.pointerId !== drag.id) return;
