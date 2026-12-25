@@ -20,9 +20,13 @@ Der Markt ist ein Raster, Regale sind Hindernisse. Die App misst alle Laufwege z
 
 ```
 npm install
-npm start     # App im Browser auf http://localhost:8080
-npm test
+npm start         # App im Browser auf http://localhost:8080
+npm test          # Logik
+npm run test:ui   # Oberfläche in Chrome
+npm run cov       # beides mit Testabdeckung, Bericht in coverage/index.html
 ```
+
+Für die Oberflächentests muss Chrome installiert sein. GitHub führt alle Tests bei jeder Änderung aus und bricht unter 95 % Abdeckung (Verzweigungen 90 %) ab.
 
 | Datei | Inhalt |
 | --- | --- |

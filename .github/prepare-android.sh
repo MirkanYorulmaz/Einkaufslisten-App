@@ -3,8 +3,16 @@
 set -euo pipefail
 manifest=android/app/src/main/AndroidManifest.xml
 gradle=android/app/build.gradle
-sed -i 's/android:allowBackup="true"/android:allowBackup="false"/' "$manifest"
-grep -q 'android:allowBackup="false"' "$manifest"
+paths=android/app/src/main/res/xml/file_paths.xml
+# Kein Cloud-Backup, keine unverschlüsselten Verbindungen
+sed -i 's/android:allowBackup="true"/android:allowBackup="false" android:usesCleartextTraffic="false"/' "$manifest"
+grep -q 'android:allowBackup="false" android:usesCleartextTraffic="false"' "$manifest"
+# Teilen darf nur aus dem Zwischenspeicher der App lesen, nicht aus dem ganzen Gerätespeicher
+sed -i '/<external-path /d' "$paths"
+grep -q '<cache-path ' "$paths"
+if grep -q 'external-path' "$paths"; then exit 1; fi
+# Die einzige Berechtigung ist der Internetzugriff für Rezept-Links
+test "$(grep -c '<uses-permission' "$manifest")" = 1
 sed -i -E "s/versionCode( =)? 1$/versionCode\1 $1/; s/versionName( =)? \"1.0\"/versionName\1 \"1.0.$1\"/" "$gradle"
 grep -Eq "versionCode( =)? $1$" "$gradle"
 grep -Eq "versionName( =)? \"1.0.$1\"" "$gradle"
