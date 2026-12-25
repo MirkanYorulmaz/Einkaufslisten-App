@@ -150,38 +150,49 @@ const viewMarkets = () => `
 
 // ---------- Einkauf ----------
 function renderShopping() {
-  const m = market(); const p = currentPlan(m);
-  const done = S.items.filter(i => i.done).sort((a, b) => b.done - a.done);
-  const total = S.items.length;
-  const now = p.stops[0]?.seg.id;
-  // Abgehaktes bleibt an seinem Platz stehen, bis der ganze Halt erledigt ist. So springt unter dem Finger nichts.
-  const stay = done.filter(i => i.at?.seg === now && i.at.store === m.id);
-  const put = done.filter(i => !stay.includes(i));
-  const tick = (i, isDone) => `<div class="line${isDone ? ' isdone' : ''}"><button class="tick" role="checkbox" aria-checked="${isDone}" data-do="tick" data-arg="${esc(i.id)}"><span class="box">${ui('check')}</span><span><b>${esc(i.name)}</b><span class="amount">${esc(amountOf(i))}</span></span></button><button class="icon" data-do="item" data-arg="${esc(i.id)}" aria-label="${esc(i.name)} bearbeiten">${ui('dots')}</button></div>`;
-  const missing = p.missing.map(x => byId(x.id));
-  let crop = null;
-  if (!S.opts.bigMap && p.stops.length) {
-    const h = Math.min(m.h, Math.round(m.w * 0.62));
-    const ys = [p.path[0], p.stops[0].cell].map(c => Math.floor(c / m.w));
-    crop = [Math.max(0, Math.min(m.h - h, Math.round((ys[0] + ys[1]) / 2 - h / 2))), h];
+  const m = market(); const p = currentPlan(m); const at = i => S.items.indexOf(i);
+  const done = S.items.filter(i => i.done).sort((a, b) => a.done - b.done);
+  const total = S.items.length; const now = p.stops[0]?.seg.id;
+  // Abgehaktes bleibt an seinem Platz: im laufenden Halt neben dem Offenen, danach als erledigter Halt darüber.
+  // So lässt es sich jederzeit zurückholen, und unter dem Finger springt nichts.
+  const here = done.filter(i => now && i.at?.seg === now && i.at.store === m.id);
+  const past = [];
+  for (const i of done.filter(x => !here.includes(x))) {
+    const seg = i.at?.store === m.id ? i.at.seg : ''; const last = past[past.length - 1];
+    if (last && last.seg === seg) last.items.push(i); else past.push({ seg, items: [i] });
   }
-  const scroll = window.scrollY;
-  app.className = '';
+  const rows = items => [...items].sort((a, b) => at(a) - at(b)).map(i => `<div class="line${i.done ? ' isdone' : ''}"><button class="tick" role="checkbox" aria-checked="${!!i.done}" data-do="tick" data-arg="${esc(i.id)}"><span class="box">${ui('check')}</span><span><b>${esc(i.name)}</b><span class="amount">${esc(amountOf(i))}</span></span></button><button class="icon" data-do="item" data-arg="${esc(i.id)}" aria-label="${esc(i.name)} bearbeiten">${ui('dots')}</button></div>`).join('');
+  const title = cat => `<h3>${catIcon(cat)}${esc(L.catInfo(S, cat).name)}</h3>`;
+  const missing = p.missing.map(x => byId(x.id)); const first = past.length + 1; const finished = !p.stops.length && !missing.length;
+  const next = p.stops[0]; const scroll = window.scrollY;
+  shown.first = first;
+  app.className = 'shopping';
   app.innerHTML = `
-    <header class="bar"><button class="icon" data-do="leave" aria-label="Zurück zur Liste">${ui('back')}</button><div class="grow"><h1>${esc(m.name)}</h1><p>${done.length} von ${total} im Wagen</p></div><button class="icon" data-do="more" aria-label="Etwas vergessen? Hinzufügen">${ui('plus')}</button></header>
+    <div class="dock"><header class="bar"><button class="icon" data-do="leave" aria-label="Zurück zur Liste">${ui('back')}</button><div class="grow"><h1>${esc(m.name)}</h1><p>${done.length} von ${total} im Wagen</p></div><button class="icon" data-do="more" aria-label="Etwas vergessen? Hinzufügen">${ui('plus')}</button></header>
     <div class="progress"><i style="width:${total ? 100 * done.length / total : 0}%"></i></div>
-    ${p.stops.length ? `<div class="mapbox">${mapSvg(S, m, { plan: p, here: p.here, crop, active: new Set(p.stops.map(s => s.seg.id)), label: `Plan mit ${plural(p.stops.length, 'Halt', 'Halten')}` })}<button class="icon" data-do="map-size" aria-label="${S.opts.bigMap ? 'Nur den nächsten Abschnitt zeigen' : 'Ganzen Plan zeigen'}">${ui(S.opts.bigMap ? 'minus' : 'size')}</button></div>` : ''}
-    <div class="grow">
-    ${p.stops.length || missing.length ? `<ol class="walk">
-      ${p.stops.map((s, n) => `<li class="${n ? '' : 'next'}"><span class="num">${n + 1}</span><h3>${catIcon(s.seg.cat)}${esc(L.catInfo(S, s.seg.cat).name)}</h3>${s.items.map(i => tick(byId(i.id), false)).join('')}${n ? '' : stay.map(i => tick(i, true)).join('')}</li>`).join('')}
-      ${missing.length ? `<li><span class="num">?</span><h3>Platz unbekannt</h3><p class="soft small">Tippe auf die drei Punkte und zeige einmal, wo es steht.</p>${missing.map(i => tick(i, false)).join('')}</li>` : ''}
-      <li><span class="num end">${ui('go')}</span><h3>Kasse</h3></li></ol>`
-      : `<div class="cheer"><h2>Alles im Wagen</h2><p class="soft">Der Weg zur Kasse ist frei.</p></div>`}
-    ${put.length ? `<details style="padding:0 20px 20px" ${p.stops.length ? '' : 'open'}><summary>Im Wagen (${put.length})</summary>${put.map(i => tick(i, true)).join('')}</details>` : ''}
-    </div>
-    ${done.length ? `<div class="finish"><button class="btn wide ${p.stops.length || missing.length ? 'line' : ''}" data-do="finish">Einkauf beenden</button></div>` : ''}`;
+    <button class="guide" data-do="route" aria-label="Plan groß anzeigen"><span class="mini">${mapSvg(S, m, { plan: p, here: p.here, mini: true, first, active: new Set(p.stops.map(s => s.seg.id)) })}</span>
+      <span class="hint"><span class="soft small top">${next || missing.length ? 'Als Nächstes' : 'Alles im Wagen'}${ui('size')}</span>${next ? `<strong>${catIcon(next.seg.cat)}${esc(L.catInfo(S, next.seg.cat).name)}</strong><span class="what">${next.items.map(i => esc(byId(i.id).name)).join(', ')}</span>` : `<strong>${missing.length ? 'Platz unbekannt' : 'Zur Kasse'}</strong>`}${p.stops[1] ? `<span class="soft small">Danach ${esc(L.catInfo(S, p.stops[1].seg.cat).name)}</span>` : next ? '<span class="soft small">Danach zur Kasse</span>' : ''}</span></button></div>
+    <ol class="walk grow">
+      ${past.map(g => `<li class="past"><span class="num">${ui('check')}</span>${g.seg ? title(g.seg.slice(g.seg.indexOf('/') + 1)) : '<h3>Ohne festen Platz</h3>'}${rows(g.items)}</li>`).join('')}
+      ${p.stops.map((s, n) => `<li class="${n ? '' : 'next'}"><span class="num">${first + n}</span>${title(s.seg.cat)}${rows([...s.items.map(i => byId(i.id)), ...(n ? [] : here)])}</li>`).join('')}
+      ${missing.length ? `<li class="${next ? '' : 'next'}"><span class="num">?</span><h3>Platz unbekannt</h3><p class="soft small">Tippe auf die drei Punkte und zeige einmal, wo es steht.</p>${rows(missing)}</li>` : ''}
+      <li class="${finished ? 'next' : ''}"><span class="num end">${ui('go')}</span><h3>Kasse</h3></li></ol>
+    ${done.length ? `<div class="finish${finished ? ' stay' : ''}"><button class="btn wide ${finished ? '' : 'line'}" data-do="finish">Einkauf beenden</button></div>` : ''}`;
   window.scrollTo(0, scroll);
 }
+// Rückt den nächsten Halt ins Bild, der zuletzt erledigte bleibt darüber sichtbar
+let follow;
+function followNext(wait) {
+  clearTimeout(follow);
+  follow = setTimeout(() => {
+    const li = shopping && app.querySelector('.walk .next'); if (!li) return;
+    const before = li.previousElementSibling; const peek = before ? Math.min(before.offsetHeight, 130) : 0;
+    const top = li.getBoundingClientRect().top + window.scrollY - $('.dock').offsetHeight - peek - 14;
+    const calm = !wait || matchMedia('(prefers-reduced-motion:reduce)').matches;
+    if (!wait || top > window.scrollY) window.scrollTo({ top, behavior: calm ? 'auto' : 'smooth' });
+  }, wait);
+}
+for (const type of ['pointerdown', 'wheel']) document.addEventListener(type, () => clearTimeout(follow), { passive: true });
 
 // ---------- Markt einrichten ----------
 const sel = () => editor.store.shelves.find(s => s.id === editor.sel);
@@ -392,6 +403,7 @@ const SHEETS = {
     return [`Wo steht ${i.name}?`, `<p class="soft">Tippe auf das richtige Regal. Das gilt nur für ${esc(m.name)}.</p><div class="pick">${mapSvg(S, m, { active: m.places[i.key] ? new Set([m.places[i.key]]) : null })}</div>`,
       m.places[i.key] ? '<button class="btn line" data-do="place-reset">Wieder nach Abteilung</button>' : ''];
   },
+  route: () => [`Weg durch ${market().name}`, `${mapSvg(S, market(), { plan: shown, here: shown.here, first: shown.first, active: new Set(shown.stops.map(s => s.seg.id)), label: 'Plan mit deinem Weg' })}<p class="soft small">Kräftige Linie: Weg zum nächsten Halt. Blasse Linie: der Rest bis zur Kasse.${shown.here != null ? ' Der Punkt zeigt, wo du bist.' : ''}</p>`],
   more: () => ['Etwas vergessen?', `<form data-form="more"><label for="more-text">Artikel</label><div class="row"><input id="more-text" autocomplete="off" enterkeyhint="done" placeholder="Butter, 2 Zitronen"><button class="btn">Dazu</button></div></form><p class="soft">Der Weg wird ab deinem Standort neu berechnet.</p>`],
 
   recipe: () => {
@@ -645,11 +657,11 @@ const DO = {
 
   shop: () => {
     if (!market()) return DO['new-market']();
-    clearToast(); shopping = true; native?.KeepAwake?.keepAwake?.(); render(); window.scrollTo(0, 0);
+    clearToast(); shopping = true; native?.KeepAwake?.keepAwake?.(); render(); window.scrollTo(0, 0); followNext(0);
   },
   leave: () => { clearToast(); if (shopping) native?.KeepAwake?.allowSleep?.(); shopping = false; editor = null; render(); window.scrollTo(0, 0); },
   more: () => { openSheet('more'); $('#more-text').focus(); },
-  'map-size': () => { S.opts.bigMap = !S.opts.bigMap; save(); render(); },
+  route: () => openSheet('route'),
   tick: id => {
     const i = byId(id);
     if (i.done) { i.done = 0; i.at = null; } else {
@@ -657,7 +669,7 @@ const DO = {
       i.done = Math.max(Date.now(), ...S.items.map(x => x.done + 1));
       i.at = stop ? { cell: stop.cell, seg: stop.seg.id, store: S.storeId } : null;
     }
-    save(); render();
+    save(); render(); followNext(900);
   },
   finish: () => { const left = S.items.filter(i => !i.done).length; shopping = false; native?.KeepAwake?.allowSleep?.(); undoable(left ? `Beendet, ${left} Artikel bleiben auf der Liste` : 'Einkauf beendet, die Liste ist leer', () => L.finish(S)); window.scrollTo(0, 0); },
 
