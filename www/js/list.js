@@ -1,0 +1,149 @@
+// Zustand der App und alles, was ihn verändert. Kein Zugriff auf die Oberfläche.
+import { CAT, classify, keyOf } from './catalog.js';
+import { parseIngredients } from './parse.js';
+import { segments } from './route.js';
+
+let counter = 0;
+export const uid = p => `${p}${Date.now().toString(36)}${(counter++).toString(36)}`;
+
+export const fresh = () => ({
+  v: 1, items: [], recipes: [], onList: {}, stores: [], storeId: null,
+  learned: {}, freq: {}, custom: [], opts: { theme: 'markthalle', frozenLast: false, bigMap: false },
+});
+
+export const catInfo = (state, id) => CAT[id] || state.custom.find(c => c.id === id) || { id: '', name: 'Noch ohne Abteilung', short: '?', group: 'eigen' };
+
+/** Fügt Artikel hinzu; gleiche Artikel werden zusammengelegt. Liefert die betroffenen Einträge. */
+export function addItems(state, entries, src = 'hand') {
+  const touched = [];
+  for (const { name, n = null, u = '' } of entries) {
+    const key = keyOf(name);
+    if (!key) continue;
+    let item = state.items.find(i => i.key === key);
+    if (item?.done) { item.done = 0; item.at = null; item.parts = []; }
+    if (!item) {
+      item = { id: uid('i'), key, name, cat: classify(name, state.learned, u), parts: [], done: 0, at: null };
+      state.items.push(item);
+    }
+    item.parts.push({ src, n, u });
+    if (src === 'hand') {
+      const f = state.freq[key] || { name, c: 0 };
+      state.freq[key] = { name: f.name, c: f.c + 1 };
+    }
+    if (!touched.includes(item)) touched.push(item);
+  }
+  return touched;
+}
+
+export function removeItem(state, id) {
+  state.items = state.items.filter(i => i.id !== id);
+  tidyRecipes(state);
+}
+
+/** Setzt ein Rezept mit dieser Portionszahl auf die Liste; 0 nimmt es samt seinen Mengen wieder herunter. */
+export function setRecipe(state, recipe, portions) {
+  const src = `r:${recipe.id}`;
+  state.items = state.items.filter(i => {
+    const had = i.parts.some(p => p.src === src);
+    if (had && !i.done) i.parts = i.parts.filter(p => p.src !== src);
+    return !had || i.parts.length;
+  });
+  delete state.onList[recipe.id];
+  if (!portions) return [];
+  const f = portions / recipe.portions;
+  const added = addItems(state, recipe.ings.filter(i => !i.skip).map(i => ({ ...i, n: i.n && i.n * f })), src);
+  if (added.length) state.onList[recipe.id] = portions;
+  return added;
+}
+
+export function saveRecipe(state, id, { name, portions, text }) {
+  const old = state.recipes.find(r => r.id === id);
+  const skip = new Set((old?.ings || []).filter(i => i.skip).map(i => keyOf(i.name)));
+  const ings = parseIngredients(text).map(i => ({ ...i, skip: skip.has(keyOf(i.name)) }));
+  const recipe = { id: id || uid('r'), name: name.trim().slice(0, 80), portions: Math.max(1, Math.round(portions) || 1), ings };
+  if (old) Object.assign(old, recipe); else state.recipes.push(recipe);
+  if (old && state.onList[id]) setRecipe(state, old, state.onList[id]);
+  return old || recipe;
+}
+
+export function deleteRecipe(state, id) {
+  const r = state.recipes.find(x => x.id === id);
+  if (r) setRecipe(state, r, 0);
+  state.recipes = state.recipes.filter(x => x.id !== id);
+}
+
+/** Ordnet einen Artikel einer Abteilung zu und merkt sich das für die Zukunft. */
+export function teach(state, item, cat) {
+  item.cat = cat;
+  state.learned[item.key] = cat;
+}
+
+export function finish(state) {
+  state.items = state.items.filter(i => !i.done);
+  tidyRecipes(state);
+}
+function tidyRecipes(state) {
+  for (const id of Object.keys(state.onList)) if (!state.items.some(i => i.parts.some(p => p.src === `r:${id}`))) delete state.onList[id];
+}
+
+export const favourites = (state, limit = 8) => Object.entries(state.freq)
+  .filter(([key]) => !state.items.some(i => i.key === key && !i.done))
+  .sort((a, b) => b[1].c - a[1].c).slice(0, limit).map(([, f]) => f.name);
+
+/** Passt das Regal so in den Markt, ohne etwas zu überdecken? */
+export function fits(store, shelf) {
+  const { x, y, w, h } = shelf;
+  if (x < 0 || y < 0 || w < 1 || h < 1 || x + w > store.w || y + h > store.h) return false;
+  if ([store.entry, store.exit].some(p => p.x >= x && p.x < x + w && p.y >= y && p.y < y + h)) return false;
+  return !store.shelves.some(s => s.id !== shelf.id && x < s.x + s.w && s.x < x + w && y < s.y + s.h && s.y < y + h);
+}
+export const freeCell = (store, p) => p.x >= 0 && p.y >= 0 && p.x < store.w && p.y < store.h
+  && !store.shelves.some(s => p.x >= s.x && p.x < s.x + s.w && p.y >= s.y && p.y < s.y + s.h);
+
+/** Feste Plätze entfernen, deren Regalfach es nicht mehr gibt */
+export function dropStalePlaces(store) {
+  const ids = new Set(store.shelves.flatMap(segments).map(s => s.id));
+  for (const [k, v] of Object.entries(store.places)) if (!ids.has(v)) delete store.places[k];
+}
+
+// ---------- Sicherung: fremder Text wird nur Feld für Feld übernommen ----------
+const obj = v => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+const arr = v => (Array.isArray(v) ? v.slice(0, 2000) : []);
+const str = (v, max = 80) => (typeof v === 'string' ? v.slice(0, max) : '');
+const int = (v, lo, hi, d) => (Number.isFinite(v) ? Math.min(hi, Math.max(lo, Math.round(v))) : d);
+const dict = (v, f) => Object.fromEntries(Object.entries(obj(v)).filter(([k]) => k !== '__proto__').map(([k, x]) => [k.slice(0, 80), f(x)]).filter(([, x]) => x));
+const amount = p => ({ n: Number.isFinite(p.n) && p.n > 0 ? p.n : null, u: str(p.u, 12) });
+
+export function clean(raw) {
+  raw = obj(raw);
+  if (raw.v !== 1) throw new Error('Das ist keine Laufliste-Sicherung.');
+  const s = fresh();
+  s.custom = arr(raw.custom).map(c => ({ id: str(c?.id), name: str(c?.name, 40), short: str(c?.name, 12), group: 'eigen' })).filter(c => c.id && c.name && !CAT[c.id]);
+  s.items = arr(raw.items).map(i => ({
+    id: str(i?.id) || uid('i'), name: str(i?.name), key: keyOf(str(i?.name)), cat: str(i?.cat) || null,
+    parts: arr(i?.parts).map(p => ({ src: str(p?.src) || 'hand', ...amount(obj(p)) })), done: Number(i?.done) || 0,
+    at: Number.isInteger(i?.at?.cell) ? { cell: i.at.cell, seg: str(i.at.seg, 200), store: str(i.at.store) } : null,
+  })).filter(i => i.key);
+  s.recipes = arr(raw.recipes).map(r => ({
+    id: str(r?.id) || uid('r'), name: str(r?.name), portions: int(r?.portions, 1, 99, 1),
+    ings: arr(r?.ings).map(i => ({ name: str(i?.name), ...amount(obj(i)), skip: !!i?.skip })).filter(i => i.name),
+  })).filter(r => r.name);
+  s.onList = dict(raw.onList, v => int(v, 1, 99, 0));
+  for (const id of Object.keys(s.onList)) if (!s.recipes.some(r => r.id === id)) delete s.onList[id];
+  s.stores = arr(raw.stores).map(t => {
+    const w = int(t?.w, 8, 60, 24); const h = int(t?.h, 8, 60, 30);
+    const at = p => ({ x: int(p?.x, 0, w - 1, 0), y: int(p?.y, 0, h - 1, h - 1) });
+    const store = { id: str(t?.id) || uid('m'), name: str(t?.name) || 'Markt', sample: !!t?.sample, w, h, entry: at(t?.entry), exit: at(t?.exit), shelves: [], places: dict(t?.places, v => str(v, 200)) };
+    for (const r of arr(t?.shelves)) {
+      const shelf = { id: str(r?.id) || uid('s'), x: int(r?.x, 0, w, 0), y: int(r?.y, 0, h, 0), w: int(r?.w, 1, w, 1), h: int(r?.h, 1, h, 1), cats: [...new Set(arr(r?.cats).map(c => str(c)).filter(Boolean))].slice(0, 8) };
+      if (fits(store, shelf)) store.shelves.push(shelf);
+    }
+    return store;
+  });
+  s.storeId = s.stores.find(t => t.id === raw.storeId)?.id || s.stores[0]?.id || null;
+  s.learned = dict(raw.learned, v => str(v));
+  s.freq = dict(raw.freq, v => (str(v?.name) ? { name: str(v.name), c: int(v.c, 1, 1e6, 1) } : null));
+  const o = obj(raw.opts);
+  s.opts = { theme: str(o.theme) || 'markthalle', frozenLast: !!o.frozenLast, bigMap: !!o.bigMap };
+  return s;
+}

@@ -1,0 +1,21 @@
+{
+  "name": "laufliste",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "start": "npx http-server www -p 8080 -c-1",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "@capacitor-community/keep-awake": "^8.0.0",
+    "@capacitor/android": "^8.7.2",
+    "@capacitor/app": "^8.0.0",
+    "@capacitor/cli": "^8.7.2",
+    "@capacitor/core": "^8.7.2",
+    "@capacitor/preferences": "^8.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/assets": "4.0.0"
+  }
+}

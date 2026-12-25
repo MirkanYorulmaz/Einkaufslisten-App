@@ -1,2 +1,39 @@
-# Einkaufsliste
-Android-Einkaufsliste, die Artikel nach dem kürzesten Weg durch den eigenen Supermarkt sortiert. Mit Marktplan-Editor, Inventar, Rezepten, Wochenplan und Kochansicht. Alle Daten bleiben auf dem Gerät.
+# Laufliste
+
+Einkaufsliste für Android, die deinen Supermarkt kennt: Sie sortiert die Artikel so, dass du auf dem kürzesten Weg vom Eingang zur Kasse kommst.
+
+## Was die App kann
+
+- **Liste:** Artikel eintippen („2 Milch, 500 g Mehl“) oder eine ganze Liste einfügen. Jeder Artikel wird automatisch einer Abteilung zugeordnet.
+- **Rezepte:** Zutaten einmal hinterlegen, mit einem Tipp auf die Liste setzen und genauso wieder herunternehmen. Gleiche Zutaten werden zusammengezählt.
+- **Märkte:** Für jeden Supermarkt Regale, Eingang und Kasse einzeichnen, auf Wunsch ausgehend von einer Vorlage.
+- **Einkauf:** Liste in Laufreihenfolge abhaken, mit Weg auf dem Plan. Ab deinem Standort wird laufend neu geplant.
+
+Alles bleibt auf dem Gerät. Die App braucht kein Internet und kein Konto.
+
+## Wie der Weg berechnet wird
+
+Der Markt ist ein Raster, Regale sind Hindernisse. Die App misst alle Laufwege zwischen den benötigten Regalfächern (Dijkstra) und sucht dann die kürzeste Reihenfolge: exakt per Held-Karp, bei sehr vielen Abteilungen mit einer Näherung. Steht eine Abteilung an mehreren Stellen, wird die günstigere gewählt. Der Code dazu steht in `www/js/route.js`.
+
+## Entwickeln
+
+```
+npm install
+npm start     # App im Browser auf http://localhost:8080
+npm test
+```
+
+| Datei | Inhalt |
+| --- | --- |
+| `www/js/app.js` | Oberfläche |
+| `www/js/list.js` | Zustand, Rezepte, Sicherung |
+| `www/js/route.js` | Wegberechnung |
+| `www/js/parse.js` | Mengen und eingefügter Text |
+| `www/js/catalog.js` | Abteilungen und bekannte Lebensmittel |
+| `www/js/templates.js` | Startpläne für neue Märkte |
+
+## APK
+
+GitHub baut bei jeder Änderung an `main` eine APK. Mit den Secrets `KEYSTORE_BASE64` und `KEYSTORE_PASSWORD` (Alias `laufliste`) wird sie signiert und unter „Releases“ veröffentlicht. Ohne die Secrets entsteht eine Test-APK mit wechselndem Schlüssel; vor jeder neuen Version muss die alte dann deinstalliert werden.
+
+Schriften: Gabarito und Young Serif, beide unter der SIL Open Font License (`www/fonts`).

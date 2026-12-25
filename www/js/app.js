@@ -1,0 +1,559 @@
+import { CATS, suggest } from './catalog.js';
+import { parseItem, parseList, recognise, formatAmounts, formatAmount } from './parse.js';
+import { plan, unreachable } from './route.js';
+import * as L from './list.js';
+import { TEMPLATES, mirror } from './templates.js';
+import { demo, newStore } from './demo.js';
+import { catIcon, ui } from './icons.js';
+import { mapSvg, mapInner } from './map.js';
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const app = $('#app'); const sheet = $('#sheet'); const toastBox = $('#toast');
+const LOOKS = [['markthalle', 'Markthalle'], ['garten', 'Gemüsegarten'], ['konditorei', 'Konditorei'], ['abendmarkt', 'Abendmarkt']];
+
+// ---------- Speichern: auf Android in den App-Einstellungen, im Browser lokal ----------
+const KEY = 'laufliste.v1';
+const native = window.Capacitor?.isNativePlatform?.() ? window.Capacitor.Plugins : null;
+async function load() {
+  try {
+    const raw = native?.Preferences ? (await native.Preferences.get({ key: KEY })).value : localStorage.getItem(KEY);
+    return raw ? L.clean(JSON.parse(raw)) : null;
+  } catch { return null; }
+}
+let failed = false;
+async function save() {
+  const value = JSON.stringify(S);
+  try {
+    if (native?.Preferences) await native.Preferences.set({ key: KEY, value }); else localStorage.setItem(KEY, value);
+    failed = false;
+  } catch { if (!failed) { failed = true; toast('Speichern hat nicht geklappt. Lege unter Einstellungen eine Sicherung an.'); } }
+}
+
+let S = L.fresh();
+let view = 'liste';
+let shopping = false;
+let editor = null;       // { store, sel, undo }
+let flash = new Set();
+let sheetName = '';
+let sheetData = null;
+const order = {};        // letzte Fachfolge je Markt
+let shown = null;        // zuletzt gezeigter Weg
+
+const market = () => S.stores.find(m => m.id === S.storeId) || null;
+const amountOf = i => formatAmounts(i.parts);
+const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+
+function currentPlan(store = market()) {
+  if (!store) return null;
+  const open = S.items.filter(i => !i.done);
+  const last = S.items.filter(i => i.done && i.at?.store === store.id).sort((a, b) => b.done - a.done)[0];
+  const p = plan(store, open.map(i => ({ id: i.id, key: i.key, cat: i.cat, last: S.opts.frozenLast && i.cat === 'tk' })), {
+    from: shopping && last && last.at.cell < store.w * store.h ? last.at.cell : undefined, prev: order[store.id],
+  });
+  order[store.id] = p.stops.map(s => s.seg.id);
+  p.here = shopping && last ? last.at.cell : null;
+  shown = p;
+  return p;
+}
+const byId = id => S.items.find(i => i.id === id);
+
+// ---------- Ansichten ----------
+function render() {
+  document.documentElement.dataset.look = LOOKS.some(l => l[0] === S.opts.theme) ? S.opts.theme : 'markthalle';
+  if (editor) return renderEditor();
+  if (shopping) return renderShopping();
+  app.className = '';
+  app.innerHTML = { liste: viewList, rezepte: viewRecipes, maerkte: viewMarkets }[view]() + tabs();
+  if (view === 'liste') refreshList();
+}
+
+const tabs = () => `<nav class="tabs">${[['liste', 'list', 'Liste'], ['rezepte', 'book', 'Rezepte'], ['maerkte', 'shop', 'Märkte']]
+  .map(([v, i, t]) => `<button data-do="tab" data-arg="${v}"${view === v ? ' aria-current="page"' : ''}>${ui(i)}${t}</button>`).join('')}</nav>`;
+
+const viewList = () => `
+  <header class="head">
+    <div class="row"><div class="grow"><h1>Einkaufsliste</h1><p id="count"></p></div><button class="icon" data-do="settings" aria-label="Einstellungen">${ui('gear')}</button></div>
+    <form class="add" data-form="add">
+      <div class="field"><input id="entry" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" placeholder="2 Milch, Brot" aria-label="Artikel hinzufügen"><button class="icon" aria-label="Hinzufügen">${ui('plus')}</button></div>
+      <button type="button" class="paste" data-do="paste">${ui('paste')}<span>Einfügen</span></button>
+    </form>
+  </header>
+  <main class="main"><div class="chips" id="chips"></div><div id="items"></div></main>
+  <div class="start" id="start"></div>`;
+
+function refreshList() {
+  if (view !== 'liste' || shopping || editor) return;
+  const open = S.items.filter(i => !i.done); const done = S.items.filter(i => i.done);
+  $('#count').textContent = open.length ? `${plural(open.length, 'Artikel', 'Artikel')}, sortiert ${market() ? `für ${market().name}` : 'nach Abteilung'}` : 'Noch nichts eingetragen';
+  refreshChips();
+
+  let groups;
+  const p = currentPlan();
+  if (p) {
+    groups = p.stops.map(s => ({ cat: s.seg.cat, items: s.items.map(i => byId(i.id)) }));
+    const rest = new Map();
+    for (const m of p.missing) { const i = byId(m.id); rest.set(i.cat || '', [...(rest.get(i.cat || '') || []), i]); }
+    for (const [cat, items] of rest) groups.push({ cat, items, note: cat ? 'nicht im Plan' : '' });
+  } else {
+    const ids = [...CATS.map(c => c.id), ...S.custom.map(c => c.id), ''];
+    groups = ids.map(cat => ({ cat, items: open.filter(i => (i.cat || '') === cat) })).filter(g => g.items.length);
+  }
+  const on = S.recipes.filter(r => S.onList[r.id]);
+  $('#items').innerHTML = (on.length ? `<div class="chips" style="margin-bottom:18px">${on.map(r => `<button class="chip" data-do="recipe-off" data-arg="${esc(r.id)}" aria-label="${esc(r.name)} von der Liste nehmen">${ui('book')}${esc(r.name)}${ui('x')}</button>`).join('')}</div>` : '')
+    + groups.map(g => `<section class="dept"><h3><span class="tile">${catIcon(g.cat)}</span>${esc(L.catInfo(S, g.cat).name)}${g.note ? ` <span class="soft small">${g.note}</span>` : ''}</h3><ul class="items">${g.items.map(itemRow).join('')}</ul></section>`).join('')
+    + (done.length ? `<details style="margin-top:18px"><summary>Schon im Wagen (${done.length})</summary><ul class="items">${done.map(itemRow).join('')}</ul></details>` : '')
+    + (S.items.length ? '' : `<div class="empty"><h2>Was brauchst du?</h2><p>Tippe oben etwas ein oder füge eine ganze Liste auf einmal ein. Jeder Artikel landet von selbst in seiner Abteilung.</p>${S.stores.length || S.recipes.length ? '' : '<button class="btn line" data-do="demo">Beispiel ansehen</button>'}</div>`);
+  flash = new Set();
+  const m = market();
+  $('#start').innerHTML = `<button class="market" data-do="choose-market">${ui('shop')}<span>${m ? `<b>${esc(m.name)}</b><span class="soft small">Markt wechseln</span>` : '<b>Kein Markt</b><span class="soft small">Markt anlegen</span>'}</span></button>
+    <button class="btn" data-do="shop"${open.length ? '' : ' disabled'}>Einkauf starten</button>`;
+}
+
+const itemRow = i => `<li class="${flash.has(i.id) ? 'flash' : ''}"><button class="name" data-do="item" data-arg="${esc(i.id)}"><b>${esc(i.name)}</b><span class="amount">${esc(amountOf(i))}</span></button><button class="icon" data-do="remove" data-arg="${esc(i.id)}" aria-label="${esc(i.name)} entfernen">${ui('x')}</button></li>`;
+
+function refreshChips() {
+  const box = $('#chips'); if (!box) return;
+  const text = $('#entry').value;
+  // Beim Tippen zählt nur der letzte Artikel, eine Menge davor bleibt erhalten
+  const [, before, word] = text.match(/^(.*(?:,\s*|;\s*))?(.*)$/);
+  const lead = word.match(/^\s*(?:\d+(?:[.,]\d+)?\s*(?:kg|g|ml|l|x)?\s+)?/i)[0];
+  const names = text.trim() ? suggest(word.slice(lead.length), Object.values(S.freq).map(f => f.name)) : L.favourites(S);
+  box.hidden = !names.length;
+  box.innerHTML = names.map(n => `<button class="chip" data-do="quick" data-arg="${esc((before || '') + lead + n)}">${ui('plus')}${esc(n)}</button>`).join('');
+}
+
+const viewRecipes = () => `
+  <header class="head"><h1>Rezepte</h1><p>Ein Tipp auf Plus setzt alle Zutaten auf die Liste.</p></header>
+  <main class="main">
+    ${S.recipes.map(r => { const n = S.onList[r.id]; return `<article class="card"><button class="open" data-do="recipe" data-arg="${esc(r.id)}"><b>${esc(r.name)}</b><span class="soft">${n ? `${plural(n, 'Portion', 'Portionen')} auf der Liste` : plural(r.ings.length, 'Zutat', 'Zutaten')}</span></button><button class="icon ${n ? 'on' : ''}" style="${n ? '' : 'background:var(--act);color:var(--on-act)'}" data-do="recipe-toggle" data-arg="${esc(r.id)}" aria-pressed="${!!n}" aria-label="${esc(r.name)} ${n ? 'von der Liste nehmen' : 'auf die Liste setzen'}">${ui(n ? 'check' : 'plus')}</button></article>`; }).join('')
+      || '<div class="empty"><h2>Lege dein erstes Rezept an</h2><p>Kopiere die Zutatenliste aus deinem Rezept hinein, eine Zutat je Zeile. Die Mengen werden erkannt.</p></div>'}
+    <button class="btn line wide" data-do="recipe-edit">${ui('plus')}Neues Rezept</button>
+  </main>`;
+
+const viewMarkets = () => `
+  <header class="head"><h1>Märkte</h1><p>Der ausgewählte Markt bestimmt die Reihenfolge deiner Liste.</p></header>
+  <main class="main">
+    ${S.stores.map(m => `<article class="card shop${m.id === S.storeId ? ' active' : ''}"><div class="thumb">${mapSvg(S, m, {})}</div><div class="side"><div><h3 style="font-size:20px">${esc(m.name)}</h3><p class="soft">${m.sample ? 'Beispielplan, nicht der echte Aufbau' : plural(m.shelves.length, 'Regal', 'Regale')}</p></div><div class="row wrap">${m.id === S.storeId ? '<span class="chip">Ausgewählt</span>' : `<button class="btn small" data-do="use-market" data-arg="${esc(m.id)}">Auswählen</button>`}<button class="btn line small" data-do="edit-market" data-arg="${esc(m.id)}">Einrichten</button></div></div></article>`).join('')
+      || '<div class="empty"><h2>Lege deinen Markt an</h2><p>Starte mit einer typischen Aufteilung und schiebe die Regale so hin, wie sie bei dir stehen.</p></div>'}
+    <button class="btn ${S.stores.length ? 'line' : ''} wide" data-do="new-market">${ui('plus')}Neuer Markt</button>
+  </main>`;
+
+// ---------- Einkauf ----------
+function renderShopping() {
+  const m = market(); const p = currentPlan(m);
+  const done = S.items.filter(i => i.done).sort((a, b) => b.done - a.done);
+  const total = S.items.length;
+  const now = p.stops[0]?.seg.id;
+  // Abgehaktes bleibt an seinem Platz stehen, bis der ganze Halt erledigt ist. So springt unter dem Finger nichts.
+  const stay = done.filter(i => i.at?.seg === now && i.at.store === m.id);
+  const put = done.filter(i => !stay.includes(i));
+  const tick = (i, isDone) => `<div class="line${isDone ? ' isdone' : ''}"><button class="tick" role="checkbox" aria-checked="${isDone}" data-do="tick" data-arg="${esc(i.id)}"><span class="box">${ui('check')}</span><span><b>${esc(i.name)}</b><span class="amount">${esc(amountOf(i))}</span></span></button><button class="icon" data-do="item" data-arg="${esc(i.id)}" aria-label="${esc(i.name)} bearbeiten">${ui('dots')}</button></div>`;
+  const missing = p.missing.map(x => byId(x.id));
+  let crop = null;
+  if (!S.opts.bigMap && p.stops.length) {
+    const h = Math.min(m.h, Math.round(m.w * 0.62));
+    const ys = [p.path[0], p.stops[0].cell].map(c => Math.floor(c / m.w));
+    crop = [Math.max(0, Math.min(m.h - h, Math.round((ys[0] + ys[1]) / 2 - h / 2))), h];
+  }
+  const scroll = window.scrollY;
+  app.className = '';
+  app.innerHTML = `
+    <header class="bar"><button class="icon" data-do="leave" aria-label="Zurück zur Liste">${ui('back')}</button><div class="grow"><h1>${esc(m.name)}</h1><p>${done.length} von ${total} im Wagen</p></div><button class="icon" data-do="more" aria-label="Etwas vergessen? Hinzufügen">${ui('plus')}</button></header>
+    <div class="progress"><i style="width:${total ? 100 * done.length / total : 0}%"></i></div>
+    ${p.stops.length ? `<div class="mapbox">${mapSvg(S, m, { plan: p, here: p.here, crop, active: new Set(p.stops.map(s => s.seg.id)), label: `Plan mit ${plural(p.stops.length, 'Halt', 'Halten')}` })}<button class="icon" data-do="map-size" aria-label="${S.opts.bigMap ? 'Nur den nächsten Abschnitt zeigen' : 'Ganzen Plan zeigen'}">${ui(S.opts.bigMap ? 'minus' : 'size')}</button></div>` : ''}
+    <div class="grow">
+    ${p.stops.length || missing.length ? `<ol class="walk">
+      ${p.stops.map((s, n) => `<li class="${n ? '' : 'next'}"><span class="num">${n + 1}</span><h3>${catIcon(s.seg.cat)}${esc(L.catInfo(S, s.seg.cat).name)}</h3>${s.items.map(i => tick(byId(i.id), false)).join('')}${n ? '' : stay.map(i => tick(i, true)).join('')}</li>`).join('')}
+      ${missing.length ? `<li><span class="num">?</span><h3>Platz unbekannt</h3><p class="soft small">Tippe auf die drei Punkte und zeige einmal, wo es steht.</p>${missing.map(i => tick(i, false)).join('')}</li>` : ''}
+      <li><span class="num end">${ui('go')}</span><h3>Kasse</h3></li></ol>`
+      : `<div class="cheer"><h2>Alles im Wagen</h2><p class="soft">Der Weg zur Kasse ist frei.</p></div>`}
+    ${put.length ? `<details style="padding:0 20px 20px" ${p.stops.length ? '' : 'open'}><summary>Im Wagen (${put.length})</summary>${put.map(i => tick(i, true)).join('')}</details>` : ''}
+    </div>
+    ${done.length ? `<div class="finish"><button class="btn wide ${p.stops.length || missing.length ? 'line' : ''}" data-do="finish">Einkauf beenden</button></div>` : ''}`;
+  window.scrollTo(0, scroll);
+}
+
+// ---------- Markt einrichten ----------
+const sel = () => editor.store.shelves.find(s => s.id === editor.sel);
+function renderEditor() {
+  const m = editor.store;
+  app.className = 'edit';
+  app.innerHTML = `
+    <header class="bar"><button class="icon" data-do="leave" aria-label="Fertig">${ui('back')}</button><div class="grow"><h1>${esc(m.name)}</h1><p>Wird automatisch gespeichert</p></div><button class="icon" data-do="undo" id="undo" aria-label="Rückgängig">${ui('undo')}</button><button class="icon" data-do="market-options" aria-label="Name, Größe und mehr">${ui('gear')}</button></header>
+    <div class="editbox"><svg class="map" id="plan" viewBox="0 0 ${m.w * 10} ${m.h * 10}" role="img" aria-label="Marktplan zum Bearbeiten"></svg></div>
+    <div class="panel" id="panel"></div>`;
+  drawEditor();
+  const svg = $('#plan');
+  svg.addEventListener('pointerdown', editorDown);
+  svg.addEventListener('pointermove', editorMove);
+  svg.addEventListener('pointerup', editorUp);
+  svg.addEventListener('pointercancel', () => { if (drag) { Object.assign(editor.store, JSON.parse(drag.before)); drag = null; drawEditor(); } });
+}
+function drawEditor(draft) {
+  const m = editor.store;
+  const bad = new Set(unreachable(m).map(s => s.id));
+  $('#plan').innerHTML = mapInner(S, m, { grid: true, selected: editor.sel, draft, bad });
+  $('#undo').disabled = !editor.undo.length; $('#undo').style.opacity = editor.undo.length ? 1 : 0.35;
+  if (drag) return;
+  const s = sel();
+  const have = new Set(m.shelves.flatMap(r => r.cats));
+  const open = [...CATS, ...S.custom].filter(c => !have.has(c.id));
+  const chip = (c, act, icon) => `<button class="chip" data-do="${act}" data-arg="${esc(c.id)}">${catIcon(c.id)}${esc(c.name)}${ui(icon)}</button>`;
+  const warn = bad.size ? '<p class="notice">Gestrichelt umrandete Fächer sind zugebaut. Lass davor mindestens ein Feld frei.</p>' : '';
+  $('#panel').innerHTML = s ? `
+    <h2>Was steht in diesem Regal?</h2>
+    ${warn}<div class="catlist">${s.cats.map(id => chip(L.catInfo(S, id), 'shelf-remove-cat', 'x')).join('')}<button class="btn small" data-do="shelf-cats">${ui('plus')}Abteilung</button></div>
+    ${s.cats.length > 1 ? `<p class="soft small">Die Abteilungen teilen sich das Regal von ${s.w >= s.h ? 'links nach rechts' : 'oben nach unten'}. <button data-do="shelf-reverse" style="text-decoration:underline;min-height:32px;font-weight:600">Reihenfolge umdrehen</button></p>` : ''}
+    <div class="tools"><button data-do="shelf-turn">${ui('turn')}Drehen</button><button data-do="shelf-copy">${ui('copy')}Kopieren</button><button data-do="shelf-delete">${ui('trash')}Löschen</button><button data-do="shelf-done">${ui('check')}Fertig</button></div>`
+    : `<h2>Passt der Aufbau?</h2>
+    <p>Ziehe auf einer freien Fläche ein neues Regal auf. Tippe ein Regal an, um es zu verschieben oder zu füllen. Eingang und Kasse kannst du auch ziehen.</p>${warn}
+    ${open.length ? `<div><h3>Noch nicht eingezeichnet</h3><p class="soft small" style="margin:2px 0 10px">Tippe auf eine Abteilung, dann bekommt sie ein neues Regal.</p><div class="catlist">${open.map(c => chip(c, 'place-cat', 'plus')).join('')}</div></div>` : '<p class="soft">Alle Abteilungen haben einen Platz.</p>'}
+    <button class="btn wide" data-do="leave">Fertig</button>`;
+}
+function remember(before = JSON.stringify(editor.store)) { editor.undo.push(before); if (editor.undo.length > 60) editor.undo.shift(); }
+function commit() { L.dropStalePlaces(editor.store); editor.store.sample = false; delete order[editor.store.id]; save(); }
+
+let drag = null;
+function cellAt(e) {
+  const r = $('#plan').getBoundingClientRect(); const m = editor.store;
+  return { x: (e.clientX - r.left) / r.width * m.w, y: (e.clientY - r.top) / r.height * m.h };
+}
+function editorDown(e) {
+  if (drag || (e.button ?? 0) !== 0) return;
+  const p = cellAt(e); const m = editor.store;
+  const door = e.target.closest('[data-door]'); const grip = e.target.closest('[data-grip]'); const shelf = e.target.closest('[data-shelf]');
+  const base = { p, before: JSON.stringify(m), moved: false, id: e.pointerId };
+  if (grip) drag = { ...base, kind: 'size', from: { ...sel() } };
+  else if (door) drag = { ...base, kind: door.dataset.door, from: { ...m[door.dataset.door] } };
+  else if (shelf) { editor.sel = shelf.dataset.shelf; drag = { ...base, kind: 'move', from: { ...sel() } }; }
+  else drag = { ...base, kind: 'draw' };
+  $('#plan').setPointerCapture(e.pointerId);
+  if (shelf) drawEditor();
+}
+function editorMove(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const p = cellAt(e); const m = editor.store;
+  const dx = Math.round(p.x - drag.p.x); const dy = Math.round(p.y - drag.p.y);
+  if (drag.kind === 'draw') {
+    if (!drag.moved && Math.hypot(p.x - drag.p.x, p.y - drag.p.y) < 0.6) return;
+    drag.moved = true;
+    const in_ = (v, max) => Math.min(max - 1, Math.max(0, Math.floor(v)));
+    const [x0, x1] = [in_(drag.p.x, m.w), in_(p.x, m.w)].sort((a, b) => a - b); const [y0, y1] = [in_(drag.p.y, m.h), in_(p.y, m.h)].sort((a, b) => a - b);
+    drag.draft = { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 }; drag.draft.ok = L.fits(m, drag.draft);
+    return drawEditor(drag.draft);
+  }
+  if (drag.kind === 'entry' || drag.kind === 'exit') {
+    const to = { x: Math.min(m.w - 1, Math.max(0, drag.from.x + dx)), y: Math.min(m.h - 1, Math.max(0, drag.from.y + dy)) };
+    if (L.freeCell(m, to)) { m[drag.kind] = to; drag.moved = true; drawEditor(); }
+    return;
+  }
+  const s = sel(); const f = drag.from;
+  const to = drag.kind === 'size'
+    ? { ...s, w: Math.max(1, Math.min(m.w - f.x, f.w + dx)), h: Math.max(1, Math.min(m.h - f.y, f.h + dy)) }
+    : { ...s, x: Math.max(0, Math.min(m.w - f.w, f.x + dx)), y: Math.max(0, Math.min(m.h - f.h, f.y + dy)) };
+  if ((to.x !== s.x || to.y !== s.y || to.w !== s.w || to.h !== s.h) && L.fits(m, to)) { Object.assign(s, to); drag.moved = true; drawEditor(); }
+}
+function editorUp(e) {
+  if (!drag || e.pointerId !== drag.id) return;
+  const d = drag; drag = null;
+  if (d.kind === 'draw') {
+    if (d.draft?.ok) { remember(d.before); addShelf(d.draft); return; }
+    if (d.draft) toast('Dort ist kein Platz für ein Regal.');
+    else editor.sel = null;
+  } else if (d.moved && JSON.stringify(editor.store) !== d.before) { remember(d.before); commit(); }
+  drawEditor();
+}
+function addShelf({ x, y, w, h }, cats = []) {
+  const s = { id: L.uid('s'), x, y, w, h, cats };
+  editor.store.shelves.push(s); editor.sel = s.id; commit(); drawEditor();
+  if (!cats.length) openSheet('cats');
+}
+function spot(m, w, h, near) {
+  let best = null;
+  for (let y = 0; y <= m.h - h; y++) for (let x = 0; x <= m.w - w; x++) {
+    if (!L.fits(m, { id: '', x, y, w, h })) continue;
+    // Ein Feld Abstand zu anderen Regalen, damit das neue Regal erreichbar ist
+    const d = Math.abs(x - near.x) + Math.abs(y - near.y) + (L.fits({ ...m, w: m.w + 2, h: m.h + 2, shelves: m.shelves.map(s => ({ ...s, x: s.x + 1, y: s.y + 1 })), entry: { x: -9, y: 0 }, exit: { x: -9, y: 0 } }, { id: '', x, y, w: w + 2, h: h + 2 }) ? 0 : 100);
+    if (!best || d < best.d) best = { x, y, w, h, d };
+  }
+  return best;
+}
+
+// ---------- Fenster ----------
+function openSheet(name, data = null) {
+  sheetName = name; sheetData = data;
+  drawSheet();
+  if (!sheet.open) sheet.showModal();
+}
+function closeSheet() { if (sheet.open) sheet.close(); }
+sheet.addEventListener('close', () => { sheetName = ''; sheet.innerHTML = ''; });
+sheet.addEventListener('click', e => { if (e.target === sheet) closeSheet(); });
+
+function drawSheet() {
+  const [title, body, foot = ''] = SHEETS[sheetName]();
+  const top = sheet.querySelector('.sheet-body')?.scrollTop || 0;
+  sheet.innerHTML = `<div class="sheet-head"><h2 id="sheet-title">${esc(title)}</h2><button class="icon" data-do="close" aria-label="Schließen">${ui('x')}</button></div><div class="sheet-body">${body}</div>${foot ? `<div class="sheet-foot">${foot}</div>` : ''}`;
+  sheet.querySelector('.sheet-body').scrollTop = top;
+  if (sheetName === 'paste') refreshPaste();
+}
+
+const catOptions = (isOn, act, note = () => '') => `<div class="options">${[...CATS, ...S.custom].map(c => `<button class="option" data-do="${act}" data-arg="${esc(c.id)}" aria-pressed="${isOn(c.id)}"><span class="tile">${catIcon(c.id)}</span><span>${esc(c.name)}${note(c.id)}</span>${isOn(c.id) ? `<span class="state">${ui('check')}</span>` : ''}</button>`).join('')}</div>
+  <form data-form="custom" class="row"><input id="custom-name" maxlength="40" placeholder="Eigene Abteilung, z. B. Asia" aria-label="Eigene Abteilung"><button class="btn small">Anlegen</button></form>`;
+
+const SHEETS = {
+  paste: () => ['Liste einfügen',
+    `<div><label for="paste-text">Kopierte Lebensmittel</label><textarea id="paste-text" placeholder="Milch\n2 Paprika\n500 g Hackfleisch\nBrot, Butter, Käse">${esc(sheetData || '')}</textarea><p class="soft small" style="margin-top:6px">Zeile für Zeile oder mit Komma getrennt, zum Beispiel aus einer Notiz oder Nachricht.</p></div><div id="paste-out" aria-live="polite"></div>`,
+    '<button class="btn" data-do="paste-add" id="paste-add" disabled>Hinzufügen</button>'],
+
+  item: () => {
+    const i = byId(sheetData); const m = market(); const c = L.catInfo(S, i.cat);
+    const p = m && plan(m, [{ key: i.key, cat: i.cat }]).stops[0];
+    return [i.name, `
+      <div><label for="amount">Menge</label><form data-form="amount" class="row"><input id="amount" value="${esc(amountOf(i))}" placeholder="z. B. 2 oder 500 g" autocomplete="off" enterkeyhint="done"><button class="btn small">Ändern</button></form></div>
+      <div><h3 style="margin-bottom:6px">Abteilung</h3><button class="option" data-do="item-cat"><span class="tile">${catIcon(i.cat)}</span><span>${esc(c.name)}</span><span class="state">${ui('edit')}</span></button></div>
+      ${m ? `<div><h3 style="margin-bottom:6px">Platz in ${esc(m.name)}</h3><button class="option" data-do="item-place"><span class="tile">${ui('pin')}</span><span>${m.places[i.key] ? 'Von dir festgelegt: ' : ''}${p ? `Regal ${esc(L.catInfo(S, p.seg.cat).name)}` : 'Noch unbekannt, jetzt zeigen'}</span><span class="state">${ui('edit')}</span></button></div>` : ''}`,
+      `<button class="btn danger" data-do="remove" data-arg="${esc(i.id)}">${ui('trash')}Entfernen</button><button class="btn" data-do="close">Fertig</button>`];
+  },
+  itemCat: () => { const i = byId(sheetData); return [`Wo gehört ${i.name} hin?`, `<p class="soft">Die App merkt sich deine Wahl für das nächste Mal.</p>${catOptions(id => id === i.cat, 'set-cat')}`]; },
+  place: () => {
+    const i = byId(sheetData); const m = market();
+    return [`Wo steht ${i.name}?`, `<p class="soft">Tippe auf das richtige Regal. Das gilt nur für ${esc(m.name)}.</p><div class="pick">${mapSvg(S, m, { active: m.places[i.key] ? new Set([m.places[i.key]]) : null })}</div>`,
+      m.places[i.key] ? '<button class="btn line" data-do="place-reset">Wieder nach Abteilung</button>' : ''];
+  },
+  more: () => ['Etwas vergessen?', `<form data-form="more"><label for="more-text">Artikel</label><div class="row"><input id="more-text" autocomplete="off" enterkeyhint="done" placeholder="Butter, 2 Zitronen"><button class="btn">Dazu</button></div></form><p class="soft">Der Weg wird ab deinem Standort neu berechnet.</p>`],
+
+  recipe: () => {
+    const r = S.recipes.find(x => x.id === sheetData.id); const n = sheetData.n; const f = n / r.portions; const on = S.onList[r.id];
+    return [r.name, `
+      <div class="row"><div class="stepper"><button class="icon" data-do="portion" data-arg="-1" aria-label="Weniger Portionen">${ui('minus')}</button><b>${n}</b><button class="icon" data-do="portion" data-arg="1" aria-label="Mehr Portionen">${ui('plus')}</button></div><span>${n === 1 ? 'Portion' : 'Portionen'}</span></div>
+      <div><p class="soft small" style="margin-bottom:4px">Nimm den Haken weg bei allem, was du immer zu Hause hast.</p>
+      ${r.ings.map((g, k) => `<div class="line${g.skip ? '' : ' isdone'}"><button class="tick" role="checkbox" aria-checked="${!g.skip}" data-do="ing-skip" data-arg="${k}"><span class="box">${ui('check')}</span><span><b style="text-decoration:none;color:${g.skip ? 'var(--soft)' : 'inherit'}">${esc(g.name)}</b><span class="amount">${esc(formatAmount({ n: g.n && g.n * f, u: g.u }))}</span></span></button></div>`).join('')}</div>
+      <button class="btn line" data-do="recipe-edit" data-arg="${esc(r.id)}">${ui('edit')}Rezept bearbeiten</button>`,
+      `${on ? '<button class="btn danger" data-do="recipe-clear">Von der Liste</button>' : ''}<button class="btn" data-do="recipe-put">${on ? 'Übernehmen' : 'Auf die Liste'}</button>`];
+  },
+  recipeEdit: () => {
+    const r = S.recipes.find(x => x.id === sheetData);
+    return [r ? 'Rezept bearbeiten' : 'Neues Rezept', `<form data-form="recipe" id="recipe-form" class="stack">
+      <div><label for="r-name">Name</label><input id="r-name" required maxlength="80" value="${esc(r?.name)}" placeholder="Linsensuppe"></div>
+      <div><label for="r-portions">Portionen</label><input id="r-portions" type="number" inputmode="numeric" min="1" max="99" value="${r?.portions || 2}"></div>
+      <div><label for="r-text">Zutaten, eine je Zeile</label><textarea id="r-text" required placeholder="250 g rote Linsen\n1 Zwiebel\n1 l Gemüsebrühe">${esc(r?.ings.map(g => `${formatAmount(g)} ${g.name}`.trim()).join('\n'))}</textarea></div></form>
+      ${r ? `<button class="btn danger" data-do="recipe-delete" data-arg="${esc(r.id)}">${ui('trash')}Rezept löschen</button>` : ''}`,
+      '<button class="btn" form="recipe-form">Rezept speichern</button>'];
+  },
+
+  chooseMarket: () => ['Wo kaufst du ein?', `<div class="options">${S.stores.map(m => `<button class="option" data-do="use-market" data-arg="${esc(m.id)}" aria-pressed="${m.id === S.storeId}"><span class="tile" style="width:44px;height:52px;padding:3px">${mapSvg(S, m)}</span><span>${esc(m.name)}</span>${m.id === S.storeId ? `<span class="state">${ui('check')}</span>` : ''}</button>`).join('')}</div>`, `<button class="btn line" data-do="new-market">${ui('plus')}Neuer Markt</button>`],
+  newMarket: () => {
+    const pick = sheetData.pick;
+    const from = [...TEMPLATES.map(t => [t.id, t.name, t.hint, { ...t, shelves: t.shelves.map((s, i) => ({ ...s, id: `t${i}` })) }]), ...S.stores.map(m => [`copy:${m.id}`, `Wie ${m.name}`, 'Kopie zum Anpassen', m])];
+    return ['Neuer Markt', `<form data-form="market" id="market-form" class="stack"><div><label for="m-name">Name und Ort</label><input id="m-name" required maxlength="80" value="${esc(sheetData.name)}" placeholder="Lidl Berlin Neukölln"></div></form>
+      <div><h3>Womit anfangen?</h3><p class="soft small" style="margin:2px 0 8px">Typische Aufteilungen, keine echten Grundrisse. Du passt sie gleich an.</p><div class="options">${from.map(([id, name, hint, m]) => `<button class="option" data-do="pick-template" data-arg="${esc(id)}" aria-pressed="${id === pick}"><span style="width:64px;flex:none">${mapSvg(S, m)}</span><span>${esc(name)}<br><span class="soft small">${esc(hint)}</span></span>${id === pick ? `<span class="state">${ui('check')}</span>` : ''}</button>`).join('')}</div></div>`,
+      '<button class="btn" form="market-form">Markt anlegen</button>'];
+  },
+  marketOptions: () => {
+    const m = editor.store;
+    const size = (k, t) => `<div class="row"><span class="grow">${t}</span><div class="stepper"><button class="icon" data-do="resize" data-arg="${k}-" aria-label="${t} verkleinern">${ui('minus')}</button><b>${m[k]}</b><button class="icon" data-do="resize" data-arg="${k}+" aria-label="${t} vergrößern">${ui('plus')}</button></div></div>`;
+    return ['Markt anpassen', `<form data-form="rename" class="stack"><div><label for="m-rename">Name und Ort</label><div class="row"><input id="m-rename" required maxlength="80" value="${esc(m.name)}"><button class="btn small">Ändern</button></div></div></form>
+      <div class="stack"><h3>Größe in Feldern</h3>${size('w', 'Breite')}${size('h', 'Länge')}</div>
+      <button class="btn line" data-do="mirror">${ui('flip')}Plan spiegeln</button><button class="btn danger" data-do="market-delete">${ui('trash')}Markt löschen</button>`];
+  },
+  cats: () => { const s = sel(); const other = new Set(editor.store.shelves.filter(x => x !== s).flatMap(x => x.cats)); return ['Was steht hier?', catOptions(id => s.cats.includes(id), 'shelf-toggle-cat', id => (other.has(id) ? '<br><span class="soft small">steht auch woanders</span>' : '')), '<button class="btn" data-do="close">Fertig</button>']; },
+
+  settings: () => ['Einstellungen', `
+    <div><h3 style="margin-bottom:10px">Aussehen</h3><div class="grid2">${LOOKS.map(([id, name]) => `<button class="look" data-look="${id}" data-do="look" data-arg="${id}" aria-pressed="${S.opts.theme === id}"><i></i><u></u><span>${name}</span></button>`).join('')}</div></div>
+    <button class="switch" role="switch" aria-checked="${S.opts.frozenLast}" data-do="frozen"><span><b style="font-weight:600">Tiefkühl zuletzt</b><br><span class="soft small">Gefrorenes kommt kurz vor der Kasse dran, auch wenn der Weg dadurch länger wird.</span></span><i></i></button>
+    <div><h3>Sicherung</h3><p class="soft small" style="margin:2px 0 10px">Alles liegt nur auf diesem Gerät. Mit einer Sicherung nimmst du Märkte, Rezepte und Liste auf ein anderes mit.</p><div class="row wrap"><button class="btn line small" data-do="export">Sicherung kopieren</button><button class="btn line small" data-do="import">Sicherung einspielen</button></div></div>
+    <button class="btn danger" data-do="wipe">Alles löschen</button>`],
+  export: () => ['Sicherung', `<p>Kopiere den Text und bewahre ihn auf, zum Beispiel in einer Notiz.</p><textarea id="backup" readonly aria-label="Sicherung">${esc(JSON.stringify(S))}</textarea>`, '<button class="btn" data-do="copy-backup">Text kopieren</button>'],
+  import: () => ['Sicherung einspielen', '<p>Füge den kopierten Text ein. Deine jetzigen Daten werden dabei ersetzt.</p><textarea id="backup" aria-label="Sicherung"></textarea>', '<button class="btn" data-do="import-run">Daten ersetzen</button>'],
+  confirm: () => [sheetData.title, `<p>${esc(sheetData.text)}</p>`, `<button class="btn line" data-do="close">Abbrechen</button><button class="btn danger" data-do="confirm-yes">${esc(sheetData.yes)}</button>`],
+};
+
+let pasted = [];
+function refreshPaste() {
+  pasted = recognise($('#paste-text').value, S.learned);
+  const groups = new Map();
+  for (const i of pasted) groups.set(i.cat || '', [...(groups.get(i.cat || '') || []), i]);
+  const rank = [...CATS.map(c => c.id), ...S.custom.map(c => c.id), ''];
+  $('#paste-out').innerHTML = pasted.length ? `<h3 style="margin-bottom:8px">So wird sortiert</h3><ul class="sorted">${[...groups].sort((a, b) => rank.indexOf(a[0]) - rank.indexOf(b[0])).map(([cat, items]) => `<li><span class="tile">${catIcon(cat)}</span><span>${cat ? '' : '<b style="font-weight:600">Nicht erkannt: </b>'}${items.map(i => `${esc(i.name)}${i.n ? ` <span class="soft">${esc(formatAmount(i))}</span>` : ''}`).join(', ')}</span></li>`).join('')}</ul>` : '';
+  const b = $('#paste-add'); b.disabled = !pasted.length; b.textContent = pasted.length ? `${pasted.length} Artikel hinzufügen` : 'Hinzufügen';
+}
+
+// ---------- Meldungen ----------
+let toastTimer; let undoFn = null;
+function toast(text, undo = null) {
+  undoFn = undo; clearTimeout(toastTimer);
+  toastBox.innerHTML = `<div><span>${esc(text)}</span>${undo ? '<button data-do="toast-undo">Rückgängig</button>' : ''}</div>`;
+  toastTimer = setTimeout(() => { toastBox.innerHTML = ''; undoFn = null; }, undo ? 6000 : 3500);
+}
+function undoable(text, change) {
+  const before = JSON.stringify(S);
+  change(); save(); render();
+  toast(text, () => { S = L.clean(JSON.parse(before)); save(); render(); });
+}
+function added(items, text) {
+  flash = new Set(items.map(i => i.id)); save(); render();
+  if (text) toast(text);
+  const first = app.querySelector('.flash');
+  first?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
+}
+function addText(text) {
+  const entries = parseList(text);
+  if (!entries.length) return [];
+  return L.addItems(S, entries);
+}
+const recipeBy = id => S.recipes.find(r => r.id === id);
+
+// ---------- Aktionen ----------
+const DO = {
+  tab: v => { view = v; render(); window.scrollTo(0, 0); },
+  close: closeSheet,
+  settings: () => openSheet('settings'),
+  look: id => { S.opts.theme = id; save(); render(); drawSheet(); },
+  frozen: () => { S.opts.frozenLast = !S.opts.frozenLast; for (const k in order) delete order[k]; save(); render(); drawSheet(); },
+  demo: () => { const theme = S.opts.theme; S = demo(); S.opts.theme = theme; save(); render(); },
+
+  paste: () => { openSheet('paste'); $('#paste-text').focus(); },
+  'paste-add': () => { const items = L.addItems(S, pasted); closeSheet(); added(items, `${plural(items.length, 'Artikel', 'Artikel')} einsortiert`); },
+  quick: text => { const items = addText(text); $('#entry').value = ''; addedKeep(items); },
+  item: id => openSheet('item', id),
+  remove: id => { const i = byId(id); closeSheet(); undoable(`${i.name} entfernt`, () => L.removeItem(S, id)); },
+  'item-cat': () => openSheet('itemCat', sheetData),
+  'set-cat': cat => { const i = byId(sheetData); L.teach(S, i, cat); save(); render(); openSheet('item', i.id); },
+  'item-place': () => openSheet('place', sheetData),
+  'place-reset': () => { const i = byId(sheetData); delete market().places[i.key]; delete order[S.storeId]; save(); render(); openSheet('item', i.id); },
+
+  recipe: id => openSheet('recipe', { id, n: S.onList[id] || recipeBy(id).portions }),
+  portion: d => { sheetData.n = Math.min(99, Math.max(1, sheetData.n + Number(d))); drawSheet(); },
+  'ing-skip': k => { const g = recipeBy(sheetData.id).ings[k]; g.skip = !g.skip; save(); drawSheet(); },
+  'recipe-put': () => { const r = recipeBy(sheetData.id); const items = L.setRecipe(S, r, sheetData.n); closeSheet(); save(); render(); toast(items.length ? `${r.name} steht auf der Liste` : 'Alle Zutaten sind abgewählt'); },
+  'recipe-clear': () => { const r = recipeBy(sheetData.id); closeSheet(); DO['recipe-off'](r.id); },
+  'recipe-off': id => { const r = recipeBy(id); undoable(`${r.name} von der Liste genommen`, () => L.setRecipe(S, r, 0)); },
+  'recipe-toggle': id => { const r = recipeBy(id); if (S.onList[id]) return DO['recipe-off'](id); undoable(`${r.name} steht auf der Liste`, () => L.setRecipe(S, r, r.portions)); },
+  'recipe-edit': id => openSheet('recipeEdit', id || null),
+  'recipe-delete': id => { const r = recipeBy(id); closeSheet(); undoable(`${r.name} gelöscht`, () => L.deleteRecipe(S, id)); },
+
+  'choose-market': () => (S.stores.length ? openSheet('chooseMarket') : DO['new-market']()),
+  'use-market': id => { S.storeId = id; closeSheet(); save(); render(); },
+  'new-market': () => { openSheet('newMarket', { pick: 'discounter', name: '' }); $('#m-name').focus(); },
+  'pick-template': id => { sheetData = { pick: id, name: $('#m-name').value }; drawSheet(); },
+  'edit-market': id => { editor = { store: S.stores.find(m => m.id === id), sel: null, undo: [] }; render(); window.scrollTo(0, 0); },
+  'market-options': () => openSheet('marketOptions'),
+  mirror: () => { remember(); Object.assign(editor.store, mirror(editor.store)); commit(); closeSheet(); drawEditor(); },
+  resize: arg => {
+    const m = editor.store; const k = arg[0]; const axis = k === 'w' ? 'x' : 'y'; const v = m[k] + (arg[1] === '+' ? 1 : -1);
+    const used = Math.max(...m.shelves.map(s => s[axis] + s[k]), m.entry[axis] + 1, m.exit[axis] + 1);
+    if (v < 8 || v > 60) return;
+    if (v < used) return toast('Am Rand steht noch etwas. Schiebe es zuerst nach innen.');
+    remember(); m[k] = v; commit(); drawSheet(); renderEditor();
+  },
+  'market-delete': () => openSheet('confirm', { title: 'Markt löschen?', text: `${editor.store.name} und der eingezeichnete Plan werden gelöscht.`, yes: 'Markt löschen', run: () => { const id = editor.store.id; editor = null; S.stores = S.stores.filter(m => m.id !== id); if (S.storeId === id) S.storeId = S.stores[0]?.id || null; save(); render(); } }),
+  wipe: () => openSheet('confirm', { title: 'Alles löschen?', text: 'Liste, Rezepte und Märkte werden von diesem Gerät gelöscht.', yes: 'Alles löschen', run: () => { const theme = S.opts.theme; S = L.fresh(); S.opts.theme = theme; view = 'liste'; save(); render(); } }),
+  'confirm-yes': () => { const { run } = sheetData; closeSheet(); run(); },
+
+  undo: () => { const last = editor.undo.pop(); if (!last) return; const m = editor.store; for (const k of Object.keys(m)) delete m[k]; Object.assign(m, JSON.parse(last)); if (!sel()) editor.sel = null; save(); renderEditor(); },
+  'shelf-cats': () => openSheet('cats'),
+  'shelf-toggle-cat': id => { const s = sel(); remember(); if (s.cats.includes(id)) s.cats = s.cats.filter(c => c !== id); else if (s.cats.length < 8) s.cats.push(id); commit(); drawSheet(); drawEditor(); },
+  'shelf-remove-cat': id => { const s = sel(); remember(); s.cats = s.cats.filter(c => c !== id); commit(); drawEditor(); },
+  'shelf-reverse': () => { remember(); sel().cats.reverse(); commit(); drawEditor(); },
+  'shelf-turn': () => {
+    const m = editor.store; const s = sel(); const t = { ...s, w: s.h, h: s.w };
+    const near = spot({ ...m, shelves: m.shelves.filter(x => x !== s) }, t.w, t.h, s);
+    if (!near) return toast('Zum Drehen ist nicht genug Platz.');
+    remember(); Object.assign(s, { x: near.x, y: near.y, w: t.w, h: t.h }); commit(); drawEditor();
+  },
+  'shelf-copy': () => { const s = sel(); const p = spot(editor.store, s.w, s.h, s); if (!p) return toast('Für eine Kopie ist kein Platz mehr.'); remember(); addShelf(p, [...s.cats]); if (!s.cats.length) closeSheet(); },
+  'shelf-delete': () => { remember(); editor.store.shelves = editor.store.shelves.filter(s => s.id !== editor.sel); editor.sel = null; commit(); drawEditor(); },
+  'shelf-done': () => { editor.sel = null; drawEditor(); },
+  'place-cat': id => { const m = editor.store; const c = { x: m.w / 2, y: m.h / 2 }; const p = spot(m, 2, 4, c) || spot(m, 4, 2, c) || spot(m, 1, 1, c); if (!p) return toast('Kein Platz mehr. Vergrößere den Markt oben rechts.'); remember(); addShelf(p, [id]); },
+
+  shop: () => {
+    if (!market()) return DO['new-market']();
+    shopping = true; native?.KeepAwake?.keepAwake?.(); render(); window.scrollTo(0, 0);
+  },
+  leave: () => { if (shopping) native?.KeepAwake?.allowSleep?.(); shopping = false; editor = null; render(); window.scrollTo(0, 0); },
+  more: () => { openSheet('more'); $('#more-text').focus(); },
+  'map-size': () => { S.opts.bigMap = !S.opts.bigMap; save(); render(); },
+  tick: id => {
+    const i = byId(id);
+    if (i.done) { i.done = 0; i.at = null; } else {
+      const stop = shown.stops.find(s => s.items.some(x => x.id === id));
+      i.done = Math.max(Date.now(), ...S.items.map(x => x.done + 1));
+      i.at = stop ? { cell: stop.cell, seg: stop.seg.id, store: S.storeId } : null;
+    }
+    save(); render();
+  },
+  finish: () => { const left = S.items.filter(i => !i.done).length; shopping = false; native?.KeepAwake?.allowSleep?.(); undoable(left ? `Beendet, ${left} Artikel bleiben auf der Liste` : 'Einkauf beendet, die Liste ist leer', () => L.finish(S)); window.scrollTo(0, 0); },
+
+  export: () => openSheet('export'),
+  import: () => openSheet('import'),
+  'copy-backup': async () => { const t = $('#backup'); t.select(); try { await navigator.clipboard.writeText(t.value); toast('Sicherung kopiert'); } catch { toast('Halte den Text gedrückt und wähle Kopieren.'); } },
+  'import-run': () => { try { S = L.clean(JSON.parse($('#backup').value)); } catch { return toast('Das ist keine vollständige Sicherung. Kopiere den ganzen Text.'); } closeSheet(); save(); render(); toast('Sicherung eingespielt'); },
+  'toast-undo': () => { const f = undoFn; toastBox.innerHTML = ''; undoFn = null; f?.(); },
+};
+function addedKeep(items) {
+  flash = new Set(items.map(i => i.id)); save(); refreshList();
+  app.querySelector('.flash')?.scrollIntoView({ block: 'nearest' });
+  if (items.length && matchMedia('(pointer:fine)').matches) $('#entry').focus();
+}
+
+document.addEventListener('click', e => {
+  const seg = sheetName === 'place' && e.target.closest('[data-seg]');
+  if (seg) { const i = byId(sheetData); market().places[i.key] = seg.dataset.seg; delete order[S.storeId]; save(); render(); closeSheet(); return toast(`Gemerkt: ${i.name} steht dort`); }
+  const b = e.target.closest('[data-do]');
+  if (b && !b.disabled) DO[b.dataset.do](b.dataset.arg);
+});
+document.addEventListener('input', e => {
+  if (e.target.id === 'entry') refreshChips();
+  if (e.target.id === 'paste-text') refreshPaste();
+});
+// Mehrere Zeilen im Eingabefeld gehen sonst verloren, deshalb öffnen sie das Einfügen-Fenster
+document.addEventListener('paste', e => {
+  const text = e.clipboardData?.getData('text') || '';
+  if (e.target.id === 'entry' && /\n/.test(text.trim())) { e.preventDefault(); openSheet('paste', text); }
+});
+document.addEventListener('submit', e => {
+  e.preventDefault();
+  const kind = e.target.dataset.form;
+  if (kind === 'add') { const input = $('#entry'); const items = addText(input.value); if (items.length) { input.value = ''; addedKeep(items); input.focus(); } }
+  if (kind === 'more') { const items = addText($('#more-text').value); if (items.length) { closeSheet(); save(); render(); toast(`${items.map(i => i.name).join(', ')} eingeplant`); } }
+  if (kind === 'amount') {
+    const i = byId(sheetData); const text = $('#amount').value.trim();
+    if (text === amountOf(i)) return closeSheet();
+    const entry = text ? parseItem(`${text} ${i.name}`) : { n: null, u: '' };
+    if (text && !entry?.n) return toast('Schreibe die Menge als Zahl, zum Beispiel 2 oder 500 g.');
+    i.parts = [{ src: i.parts.every(x => x.src === i.parts[0].src) ? i.parts[0].src : 'hand', n: entry.n, u: entry.u }]; save(); render(); closeSheet();
+  }
+  if (kind === 'recipe') {
+    const text = $('#r-text').value;
+    if (!parseList(text).length) return toast('Trage mindestens eine Zutat ein.');
+    const isNew = !sheetData;
+    const r = L.saveRecipe(S, sheetData, { name: $('#r-name').value, portions: Number($('#r-portions').value), text });
+    save(); render(); if (isNew) closeSheet(); else openSheet('recipe', { id: r.id, n: S.onList[r.id] || r.portions });
+    toast('Rezept gespeichert');
+  }
+  if (kind === 'market') {
+    const id = sheetData.pick; const base = id.startsWith('copy:') ? S.stores.find(m => m.id === id.slice(5)) : TEMPLATES.find(t => t.id === id);
+    const m = newStore($('#m-name').value.trim(), base);
+    // Festgelegte Plätze zeigen auf die alten Regale und müssen auf die kopierten umziehen
+    const ids = new Map(base.shelves.map((s, i) => [s.id, m.shelves[i].id]));
+    m.places = Object.fromEntries(Object.entries(m.places).map(([k, v]) => { const [a, b] = v.split('/'); return [k, `${ids.get(a)}/${b}`]; }));
+    S.stores.push(m); S.storeId = m.id; save(); closeSheet(); DO['edit-market'](m.id);
+  }
+  if (kind === 'rename') { editor.store.name = $('#m-rename').value.trim() || editor.store.name; editor.store.sample = false; save(); closeSheet(); renderEditor(); }
+  if (kind === 'custom') {
+    const name = $('#custom-name').value.trim(); if (!name) return;
+    const c = { id: L.uid('x'), name, short: name.slice(0, 10), group: 'eigen' }; S.custom.push(c);
+    DO[sheetName === 'cats' ? 'shelf-toggle-cat' : 'set-cat'](c.id);
+  }
+});
+
+native?.App?.addListener?.('backButton', () => {
+  if (sheet.open) closeSheet();
+  else if (editor || shopping) DO.leave();
+  else if (view !== 'liste') DO.tab('liste');
+  else native.App.minimizeApp?.();
+});
+
+S = await load() || (document.documentElement.dataset.demo != null ? demo() : L.fresh());
+render();

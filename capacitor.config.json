@@ -1,0 +1,11 @@
+{
+  "appId": "io.github.mirkanyorulmaz.laufliste",
+  "appName": "Laufliste",
+  "webDir": "www",
+  "backgroundColor": "#ffffff",
+  "plugins": {
+    "SystemBars": {
+      "initialViewportFitValueHint": "cover"
+    }
+  }
+}
