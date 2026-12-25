@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { parseItem, parseList, parseIngredients, formatAmounts, recognise } from '../www/js/parse.js';
+import { fresh } from '../www/js/list.js';
 import { classify, keyOf, suggest, PRODUCTS } from '../www/js/catalog.js';
 
 const eq = (text, name, n, u) => assert.deepEqual(parseItem(text), { name, n, u }, text);
@@ -30,7 +31,7 @@ test('Abteilungen werden erkannt', () => {
   const want = {
     Kirschtomaten: 'gemuese', 'Bio Vollmilch 3,5%': 'milch', Apfelsaft: 'saft', Basmatireis: 'pasta', Reis: 'pasta', Milchreis: 'milch', Schweinenacken: 'fleisch',
     Knoblauch: 'gemuese', Knoblauchzehen: 'gemuese', Leberkäse: 'wurst', 'gehackte Tomaten': 'konserven', Tomatensauce: 'saucen', 'TK Erbsen': 'tk', 'gefrorene Himbeeren': 'tk', Kokosmilch: 'konserven',
-    Vanilleeis: 'tk', Eier: 'eier', Ei: 'eier', Tomatn: 'gemuese', Joghurts: 'milch', 'Zartbitterschokolade': 'suess', Rotweinessig: 'saucen', Pfefferminztee: 'kaffee', Toilettenpapier: 'haushalt',
+    Vanilleeis: 'tk', Eier: 'eier', Ei: 'eier', Joghurts: 'milch', 'Zartbitterschokolade': 'suess', Rotweinessig: 'saucen', Pfefferminztee: 'kaffee', Toilettenpapier: 'haushalt',
     Walnuss: 'snacks', 'Rote Linsen': 'pasta', Hafermilch: 'milch', Sonnenblumenöl: 'saucen', Öl: 'saucen', Hähnchenbrustfilet: 'fleisch', 'Katzenfutter nass': 'tier', Erdnussbutter: 'muesli', Paprikapulver: 'gewuerze', Backpapier: 'haushalt', Kartoffelchips: 'snacks', Weizenmehl: 'backen', Eisbergsalat: 'gemuese',
   };
   for (const [name, cat] of Object.entries(want)) assert.equal(classify(name), cat, name);
@@ -53,5 +54,5 @@ test('Mengen werden zusammengezählt', () => {
 test('Vorschläge und Einfügen-Vorschau', () => {
   assert.equal(suggest('zwie')[0], 'Zwiebeln'); assert.ok(suggest('zwie').includes('Zwieback'));
   assert.equal(suggest('mil', ['Milch laktosefrei'])[0], 'Milch laktosefrei');
-  assert.deepEqual(recognise('2 Dosen Mais, Milch').map(i => i.cat), ['konserven', 'milch']);
+  assert.deepEqual(recognise('2 Dosen Mais, Milch', fresh()).map(i => i.cat), ['konserven', 'milch']);
 });

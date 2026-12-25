@@ -1,5 +1,6 @@
 // Macht aus eingetipptem oder eingefügtem Text einzelne Artikel mit Menge.
 import { classify, isKnown } from './catalog.js';
+import { check } from './spell.js';
 
 const UNITS = {
   g: 'g', gr: 'g', gramm: 'g', kg: 'kg', kilo: 'kg', kilogramm: 'kg', ml: 'ml', l: 'l', liter: 'l', cl: 'cl', dl: 'dl',
@@ -96,5 +97,17 @@ export function formatAmount({ n, u }) {
 }
 export const formatAmounts = parts => sumAmounts(parts).map(formatAmount).join(' + ');
 
-/** Für die Vorschau im Einfügen-Fenster: erkannte Artikel samt Abteilung */
-export const recognise = (text, learned) => parseList(text).map(i => ({ ...i, cat: classify(i.name, learned, i.u) }));
+/**
+ * Zerlegt Text in Artikel samt Abteilung und berichtigt Tippfehler.
+ * was = ursprünglicher Name, wenn berichtigt wurde; hints = Vorschläge bei Unbekanntem.
+ * choices: Entscheidungen aus dem Einfügen-Fenster je Name: { keep } | { name } | { cat }
+ */
+export function recognise(text, state, choices = {}) {
+  return parseList(text).map(i => {
+    const choice = choices[i.name] || {};
+    const { fix, hints } = choice.keep ? { fix: null, hints: [] } : check(i.name, state);
+    const name = choice.name || fix || i.name;
+    const cat = choice.cat || classify(name, state.learned, i.u);
+    return { ...i, name, cat, was: name === i.name ? null : i.name, typed: i.name, hints: cat ? [] : hints };
+  });
+}

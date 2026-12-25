@@ -1,5 +1,6 @@
 // Zustand der App und alles, was ihn verändert. Kein Zugriff auf die Oberfläche.
 import { CAT, classify, keyOf } from './catalog.js';
+import { check } from './spell.js';
 import { parseIngredients } from './parse.js';
 import { segments } from './route.js';
 
@@ -13,6 +14,14 @@ export const fresh = () => ({
 
 export const catInfo = (state, id) => CAT[id] || state.custom.find(c => c.id === id) || { id: '', name: 'Noch ohne Abteilung', short: '?', group: 'eigen' };
 
+/** Abteilung eines Namens; Tippfehler werden dafür berichtigt, der Name bleibt aber stehen */
+export function guess(state, name, unit = '') {
+  const cat = classify(name, state.learned, unit);
+  if (cat) return cat;
+  const { fix } = check(name, state);
+  return fix ? classify(fix, state.learned, unit) : null;
+}
+
 /** Fügt Artikel hinzu; gleiche Artikel werden zusammengelegt. Liefert die betroffenen Einträge. */
 export function addItems(state, entries, src = 'hand') {
   const touched = [];
@@ -22,7 +31,7 @@ export function addItems(state, entries, src = 'hand') {
     let item = state.items.find(i => i.key === key);
     if (item?.done) { item.done = 0; item.at = null; item.parts = []; }
     if (!item) {
-      item = { id: uid('i'), key, name, cat: classify(name, state.learned, u), parts: [], done: 0, at: null };
+      item = { id: uid('i'), key, name, cat: guess(state, name, u), parts: [], done: 0, at: null };
       state.items.push(item);
     }
     item.parts.push({ src, n, u });
@@ -33,6 +42,20 @@ export function addItems(state, entries, src = 'hand') {
     if (!touched.includes(item)) touched.push(item);
   }
   return touched;
+}
+
+/** Benennt einen Artikel um. Gibt es den neuen Namen schon, werden beide zu einem. */
+export function renameItem(state, id, name) {
+  const item = state.items.find(i => i.id === id); const key = keyOf(name);
+  if (!key) return item;
+  const twin = state.items.find(i => i.key === key && i !== item);
+  if (twin && !twin.done) {
+    twin.parts.push(...item.parts); state.items = state.items.filter(i => i !== item);
+    return twin;
+  }
+  if (key !== item.key) item.cat = guess(state, name) || item.cat;
+  Object.assign(item, { name: name.trim().slice(0, 80), key });
+  return item;
 }
 
 export function removeItem(state, id) {

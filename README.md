@@ -30,6 +30,7 @@ npm test
 | `www/js/route.js` | Wegberechnung |
 | `www/js/share.js` | Märkte teilen und importieren |
 | `www/js/parse.js` | Mengen und eingefügter Text |
+| `www/js/spell.js` | Tippfehler und falsche Leerzeichen |
 | `www/js/catalog.js` | Abteilungen und bekannte Lebensmittel |
 | `www/js/templates.js` | Startpläne für neue Märkte |
 
