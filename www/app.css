@@ -107,8 +107,9 @@ label{display:block;font-weight:600;margin-bottom:6px}
 .pic-edit{position:relative;flex:none}.pic-edit .pic-of{width:52px;height:52px;border-radius:14px;background:var(--tile)}.pic-edit .ci{width:36px;height:36px}
 .pic-edit i{position:absolute;right:-5px;bottom:-5px;width:24px;height:24px;border-radius:50%;background:var(--act);color:var(--on-act);display:grid;place-items:center}.pic-edit i .ui{width:14px;height:14px}
 .picks{display:grid;grid-template-columns:repeat(auto-fill,minmax(56px,1fr));gap:8px;margin-top:8px}
-.pick{aspect-ratio:1;border-radius:15px;background:var(--tile);display:grid;place-items:center}.pick .ci{width:62%;height:62%}
-.pick[aria-pressed=true]{box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--route)}
+.face{aspect-ratio:1;border-radius:15px;background:var(--tile);display:grid;place-items:center}.face .ci{width:62%;height:62%}
+.btn .pic-of{background:var(--tile);width:36px;height:36px;margin:-4px 0}.btn .pic-of .ci{width:26px;height:26px}
+.face[aria-pressed=true]{box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--route)}
 .items .name{display:flex;align-items:center;gap:12px;flex:1 1 130px;min-height:48px;text-align:left;padding:8px 0;overflow-wrap:anywhere}
 .items .name b{font-weight:500}
 /* ---------- Inventar ---------- */

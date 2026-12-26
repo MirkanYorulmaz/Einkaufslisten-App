@@ -109,3 +109,11 @@ test('Teilen und Importieren als Text', async t => {
   await tab('Märkte'); await page.click('text=Alle Märkte teilen'); assert.equal((await page.inputValue('#backup')).match(/LL1:/g).length, 2); await page.click('[data-do=close]');
   await page.click('text=Markt importieren'); await page.fill('#load-text', 'Aldi Süd'); await page.click('text=Markt anlegen'); assert.equal(await page.inputValue('#m-name'), 'Aldi Süd');
 });
+test('Zwei Märkte: jeder merkt sich seinen eigenen Platz', async t => {
+  const e = await open(t); const { page } = e; const st = async () => (await e.state()).stores.map(m => Object.keys(m.places).length);
+  await e.tab('Märkte'); await page.click('[data-do=copy-market]'); await page.fill('#m-name', 'Lidl Kreuzberg'); await e.foot(); await page.click('[data-do=leave]');
+  await e.tab('Liste'); await e.row('Bananen').locator('.name').click(); assert.equal(await page.locator('[data-do=item-place]').count(), 2); await page.click('[data-do=item-place] >> nth=1'); const before = await st(); await page.click('.pick [data-seg$="/brot"]');
+  assert.match(await e.toast(), /^Gemerkt für /); const after = await st(); assert.equal(after.reduce((a, b) => a + b), before.reduce((a, b) => a + b) + 1);
+  await e.row('Bananen').locator('.name').click(); const rows = page.locator('[data-do=item-place]'); assert.doesNotMatch(await rows.nth(0).innerText(), /von dir festgelegt/); assert.match(await rows.nth(1).innerText(), /Brot & Backwaren, von dir festgelegt/);
+  await rows.nth(1).click(); await page.click('[data-do=place-reset]'); assert.doesNotMatch(await rows.nth(1).innerText(), /festgelegt/); assert.deepEqual(await st(), before);
+});

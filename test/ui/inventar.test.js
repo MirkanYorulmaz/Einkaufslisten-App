@@ -29,7 +29,7 @@ test('Tippfehler und Unbekanntes', async t => {
   const e = await enter(t, { demo: false }); const { page } = e;
   await e.put('Kafee'); assert.equal(await e.toast(), '„Kafee“ als Kaffee aufgenommen | So lassen'); await page.click('[data-do=toast-undo]'); assert.deepEqual((await e.stock()).map(v => v.name), ['Kafee']);
   await e.put('Waschmitel, Shampo'); assert.match(await e.toast(), /2 Schreibweisen/);
-  await e.put('Zorbfix'); assert.match(await page.innerText('.sheet-head'), /Wo gehört Zorbfix hin/); await page.fill('#custom-name', 'Hobbyraum'); await page.click('#custom-add'); await page.click('.pick[data-arg=werkzeug]'); assert.equal(await e.toast(), 'Zorbfix aufgenommen unter Hobbyraum | Fehlt gerade'); await page.click('[data-do=toast-undo]'); assert.ok((await e.names()).includes('Zorbfix')); assert.match(await page.innerText('#stock'), /Hobbyraum/);
+  await e.put('Zorbfix'); assert.match(await page.innerText('.sheet-head'), /Wo gehört Zorbfix hin/); await page.fill('#custom-name', 'Hobbyraum'); await page.click('#custom-add'); await page.click('.face[data-arg=werkzeug]'); await page.click('#pic-ok'); assert.equal(await e.toast(), 'Zorbfix aufgenommen unter Hobbyraum | Fehlt gerade'); await page.click('[data-do=toast-undo]'); assert.ok((await e.names()).includes('Zorbfix')); assert.match(await page.innerText('#stock'), /Hobbyraum/);
   await e.put('Quaxi, Blorbi'); assert.match(await e.toast(), /2 Sachen kennen|2 Sachen kennt/); await page.click('[data-do=toast-undo]'); assert.ok(await e.isOpen());
 });
 test('Bearbeiten: Kaufmenge, Name, Abteilung, Entfernen', async t => {

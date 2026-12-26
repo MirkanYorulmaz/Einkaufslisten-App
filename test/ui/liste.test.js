@@ -56,10 +56,10 @@ test('Artikel bearbeiten: Name, Menge, Abteilung, Platz', async t => {
   await page.click('[aria-label=Weniger]'); await page.fill('#item-name', 'Espresso mild');
   await page.click('[data-do=item-cat]'); await page.click('.cat[data-arg=aktion]');
   await page.click('[data-do=item-place]'); await page.click('.pick [data-seg$="/brot"]');
-  assert.match(await toast(), /Gemerkt: Espresso mild/);
+  assert.match(await toast(), /Gemerkt für Lidl Neukölln: Espresso mild/);
   const s = await state(); const i = s.items.find(x => x.name === 'Espresso mild');
   assert.deepEqual([i.cat, i.parts[0].n, i.parts[0].u, s.learned[i.key]], ['aktion', 2, 'Pck.', 'aktion']); assert.match(s.stores[0].places[i.key], /\/brot$/);
-  await row('Espresso mild').locator('.name').click(); assert.match(await page.innerText('.sheet-body'), /Von dir festgelegt/);
+  await row('Espresso mild').locator('.name').click(); assert.match(await page.innerText('.sheet-body'), /von dir festgelegt/);
   await page.click('[data-do=item-place]'); await page.click('[data-do=place-reset]'); assert.ok(!(await state()).stores[0].places[i.key]);
   await page.fill('#amount0', ''); await foot(); assert.equal((await state()).items.find(x => x.id === i.id).parts[0].n, null);
 });
@@ -91,7 +91,7 @@ test('Unbekanntes und Tippfehler bei der Schnelleingabe', async t => {
   await add('Sahme'); await page.locator('#toast:empty').waitFor({ state: 'attached', timeout: 8000 });
   await row('Sahme').locator('[data-do=assign]').click(); await page.click('.catlist .chip >> text=Sahne'); assert.ok((await names()).includes('Sahne'));
   await page.locator('#toast:empty').waitFor({ state: 'attached', timeout: 8000 });
-  await row('Zorbfix').locator('[data-do=assign]').click(); await page.click('.cat[data-arg=haushalt]'); assert.match(await page.innerText('.sheet-head'), /Welches Bild\s+passt zu Zorbfix/); await page.click('.pick[data-arg=schwamm]'); assert.match(await toast(), /gehört jetzt zu Haushalt/); assert.equal((await page.evaluate(() => JSON.parse(localStorage.getItem('laufliste.v1')))).icons.zorbfix, 'schwamm');
+  await row('Zorbfix').locator('[data-do=assign]').click(); await page.click('.cat[data-arg=haushalt]'); assert.match(await page.innerText('.sheet-head'), /Welches Bild\s+passt zu Zorbfix/); await page.click('.face[data-arg=schwamm]'); await page.click('#pic-ok'); assert.match(await toast(), /gehört jetzt zu Haushalt/); assert.equal((await page.evaluate(() => JSON.parse(localStorage.getItem('laufliste.v1')))).icons.zorbfix, 'schwamm');
 });
 
 test('Einfügen-Fenster: prüfen, zuordnen, neue Abteilung', async t => {

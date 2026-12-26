@@ -144,7 +144,7 @@ function lastWord(text) {
   const lead = word.match(/^\s*(?:\d+(?:[.,]\d+)?\s*(?:kg|g|ml|l|x)?\s+)?/i)[0];
   return { before: before + lead, word: word.slice(lead.length) };
 }
-const ownNames = () => [...S.stock, ...Object.values(S.freq)].map(x => x.name);
+const ownNames = () => [...S.stock, ...Object.values(S.freq).filter(f => f.c)].map(x => x.name);
 function refreshChips() {
   const box = $('#chips'); if (!box) return;
   const { value } = $('#entry'); const { before, word } = lastWord(value);
@@ -571,6 +571,7 @@ function drawSheet() {
   sheet.innerHTML = `<div class="sheet-head"><h2 id="sheet-title">${esc(title)}</h2><button class="icon" data-do="close" aria-label="Schließen">${ui('x')}</button></div><div class="sheet-body">${body}</div>${foot ? `<div class="sheet-foot">${foot}</div>` : ''}`;
   sheet.querySelector('.sheet-body').scrollTop = top;
   if (sheetName === 'paste') refreshPaste();
+  if (sheetName === 'picture') showChosen();
   if (sheet.open) placeToast();
 }
 
@@ -587,12 +588,26 @@ const catOptions = (isOn, act, note = () => '') => {
   return `<form data-form="custom" class="row"><input id="custom-name" maxlength="40" placeholder="Suchen oder neu anlegen" aria-label="Abteilung suchen oder neu anlegen" autocomplete="off"><button class="btn small" id="custom-add" disabled>Anlegen</button></form>
   ${[...AREAS.map(([t, ids]) => [t, ids.map(id => L.catInfo(S, id))]), ['Eigene', S.custom]].filter(([, l]) => l.length).map(([t, l]) => `<section class="area"><h3>${t}</h3><div class="cats">${l.map(tile).join('')}</div></section>`).join('')}`;
 };
+const storeBy = id => S.stores.find(m => m.id === id);
+// Jeder Markt hat für denselben Artikel sein eigenes Regal, der gewählte steht oben
+function placeRows(i) {
+  const list = [...S.stores].sort((a, b) => (b.id === S.storeId) - (a.id === S.storeId)); if (!list.length) return '';
+  const row = m => {
+    const own = placeOf(m, i.key); const p = plan(m, [{ key: i.key, cat: i.cat }]).stops[0]; const shelf = p && `Regal ${L.catInfo(S, p.seg.cat).name}`;
+    return `<button class="option" data-do="item-place" data-arg="${esc(m.id)}"><span class="tile">${ui('pin')}</span><span><b style="font-weight:600">${esc(m.name)}</b><br><span class="soft small">${esc(!p ? 'Noch unbekannt, jetzt zeigen' : own ? `${shelf}, von dir festgelegt` : shelf)}</span></span><span class="state">${ui('edit')}</span></button>`;
+  };
+  return `<div><h3>Platz im Markt</h3><p class="soft small" style="margin:2px 0 8px">Die App nimmt das Regal der Abteilung. Steht es woanders, änderst du es hier, für jeden Markt einzeln.</p><div class="options">${list.map(row).join('')}</div></div>`;
+}
 const picButton = (act, x) => `<button type="button" class="pic-edit" data-do="${act}" aria-label="Bild ändern">${pic(x)}<i>${ui('edit')}</i></button>`;
 function filterPics() {
   const q = words($('#pic-find').value).join(' '); let any = false;
-  for (const b of sheet.querySelectorAll('.pick')) { b.hidden = !b.dataset.find.includes(q); any ||= !b.hidden; }
-  for (const a of sheet.querySelectorAll('.area')) a.hidden = !a.querySelector('.pick:not([hidden])');
+  for (const b of sheet.querySelectorAll('.face')) { b.hidden = !b.dataset.find.includes(q); any ||= !b.hidden; }
+  for (const a of sheet.querySelectorAll('.area')) a.hidden = !a.querySelector('.face:not([hidden])');
   $('#pic-none').hidden = any;
+}
+function showChosen() {
+  for (const b of sheet.querySelectorAll('[data-do=pic-choose]')) b.setAttribute('aria-pressed', b.dataset.arg === sheetData.chosen);
+  $('#pic-ok').innerHTML = `<span class="pic-of">${picture(sheetData.chosen, sheetData.cat)}</span>${sheetData.chosen ? 'Dieses Bild nehmen' : 'Ohne eigenes Bild weiter'}`;
 }
 // Kennt die App kein Bild, fragt sie nach der Abteilung gleich danach. after: was nach der Auswahl geschieht
 function askPicture(x, after) { if (picId(x)) { closeSheet(); after(); } else openSheet('picture', { key: x.key, name: x.name, cat: x.cat, after }); }
@@ -619,24 +634,23 @@ const SHEETS = {
     '<button class="btn" data-do="paste-add" id="paste-add" disabled>Hinzufügen</button>'],
 
   item: () => {
-    const i = byId(sheetData); const m = market(); const c = L.catInfo(S, i.cat); const sums = sumAmounts(i.parts);
-    const p = m && plan(m, [{ key: i.key, cat: i.cat }]).stops[0];
+    const i = byId(sheetData); const c = L.catInfo(S, i.cat); const sums = sumAmounts(i.parts);
     return [i.name, `
       <form data-form="item" id="item-form" class="stack"><div><label for="item-name">Name</label><div class="named">${picButton('item-pic', i)}<input id="item-name" required maxlength="80" value="${esc(i.name)}" autocomplete="off" enterkeyhint="done"></div></div>
       <div><label for="amount0">Menge</label>${(sums.length ? sums : [null]).map((a, k) => `<div class="amounts"><button type="button" class="icon" data-do="amount-step" data-hold data-arg="${k}-" aria-label="Weniger">${ui('minus')}</button><input id="amount${k}" class="amt" value="${esc(a ? formatAmount(a) : '')}" placeholder="1" autocomplete="off" enterkeyhint="done"><button type="button" class="icon" data-do="amount-step" data-hold data-arg="${k}+" aria-label="Mehr">${ui('plus')}</button></div>`).join('')}</div></form>
       <div><h3 style="margin-bottom:6px">Abteilung</h3><button class="option" data-do="item-cat"><span class="tile">${catIcon(i.cat)}</span><span>${esc(c.name)}</span><span class="state">${ui('edit')}</span></button></div>
-      ${m ? `<div><h3 style="margin-bottom:6px">Platz in ${esc(m.name)}</h3><button class="option" data-do="item-place"><span class="tile">${ui('pin')}</span><span>${placeOf(m, i.key) ? 'Von dir festgelegt: ' : ''}${p ? `Regal ${esc(L.catInfo(S, p.seg.cat).name)}` : 'Noch unbekannt, jetzt zeigen'}</span><span class="state">${ui('edit')}</span></button></div>` : ''}
+      ${placeRows(i)}
       <button class="switch" role="switch" aria-checked="${!!L.stockBy(S, i.key)}" data-do="item-stock"><span><b style="font-weight:600">Im Inventar</b><br><span class="soft small">Dann tippst du es dort an, sobald es wieder fehlt.</span></span><i></i></button>`,
       `<button class="btn danger" data-do="remove" data-arg="${esc(i.id)}">${ui('trash')}Entfernen</button><button class="btn" form="item-form">Fertig</button>`];
   },
   pasteCat: () => [`Wo gehört ${sheetData.name} hin?`, catOptions(id => id === sheetData.cat, 'paste-cat')],
   picture: () => {
-    const { name, cat } = sheetData; const now = picId(sheetData);
-    const tile = p => `<button class="pick" data-do="pic-set" data-arg="${p.id}" data-find="${p.find}" aria-pressed="${p.id === now}" aria-label="${esc(p.name)}">${picture(p.id)}</button>`;
+    const { name, cat } = sheetData; const now = picId(sheetData); sheetData.chosen = now || '';
+    const tile = p => `<button class="face" data-do="pic-choose" data-arg="${p.id}" data-find="${p.find}" aria-pressed="${p.id === now}" aria-label="${esc(p.name)}">${picture(p.id)}</button>`;
     const order = [cat, ...CATS.map(c => c.id).filter(id => id !== cat)].map(id => [id, PIC_LIST.filter(p => p.cat === id)]).filter(([, l]) => l.length);
     return [`Welches Bild passt zu ${name}?`, `<input id="pic-find" maxlength="40" placeholder="Suchen, zum Beispiel Flasche" aria-label="Bild suchen" autocomplete="off">
-      <button class="option" data-do="pic-set" data-arg="" aria-pressed="${!now}"><span class="pic-of">${catIcon(cat)}</span><span>${esc(cat ? `Nur das Zeichen für ${L.catInfo(S, cat).name}` : 'Ohne Bild')}</span></button>
-      ${order.map(([id, list]) => `<section class="area"><h3>${esc(L.catInfo(S, id).name)}</h3><div class="picks">${list.map(tile).join('')}</div></section>`).join('')}<p class="soft" id="pic-none" hidden>Dazu gibt es kein Bild. Versuche es mit einem anderen Wort.</p>`];
+      <button class="option" data-do="pic-choose" data-arg="" aria-pressed="${!now}"><span class="pic-of">${catIcon(cat)}</span><span>${esc(cat ? `Nur das Zeichen für ${L.catInfo(S, cat).name}` : 'Ohne Bild')}</span></button>
+      ${order.map(([id, list]) => `<section class="area"><h3>${esc(L.catInfo(S, id).name)}</h3><div class="picks">${list.map(tile).join('')}</div></section>`).join('')}<p class="soft" id="pic-none" hidden>Dazu gibt es kein Bild. Versuche es mit einem anderen Wort.</p>`, '<button class="btn" id="pic-ok" data-do="pic-set"></button>'];
   },
   itemCat: () => { const i = byId(sheetData); return [`Wo gehört ${i.name} hin?`, `${hintsFor(i)}<p class="soft">Die App merkt sich deine Wahl für das nächste Mal.</p>${catOptions(id => id === i.cat, 'set-cat')}`]; },
   stockItem: () => {
@@ -650,12 +664,12 @@ const SHEETS = {
   stockNew: () => [`Wo gehört ${sheetData.name} hin?`, catOptions(id => id === sheetData.cat, 'stock-new-set')],
   stockPick: () => {
     const typical = new Set(HOUSEHOLD.flatMap(([, names]) => names.map(keyOf)));
-    const mine = Object.entries(S.freq).filter(([key]) => !typical.has(key)).sort((a, b) => b[1].c - a[1].c).slice(0, 24).map(([, f]) => f.name);
+    const mine = Object.entries(S.freq).filter(([key, f]) => f.c && !typical.has(key)).sort((a, b) => b[1].c - a[1].c).slice(0, 24).map(([, f]) => f.name);
     const chip = n => { const on = !!L.stockBy(S, keyOf(n)); return `<button class="chip${on ? ' on' : ''}" aria-pressed="${on}" data-do="stock-toggle" data-arg="${esc(n)}">${ui(on ? 'check' : 'plus')}${pic({ name: n })}${esc(n)}</button>`; };
     return ['Was gehört zu deinem Haushalt?', [['Schon einmal auf deiner Liste', mine], ...HOUSEHOLD].filter(([, l]) => l.length).map(([title, l]) => `<div><h3 style="margin-bottom:8px">${title}</h3><div class="catlist">${l.map(chip).join('')}</div></div>`).join(''), '<button class="btn" data-do="close">Fertig</button>'];
   },
   place: () => {
-    const i = byId(sheetData); const m = market();
+    const i = byId(sheetData.item); const m = storeBy(sheetData.store);
     return [`Wo steht ${i.name}?`, `<p class="soft">Tippe auf das richtige Regal. Das gilt nur für ${esc(m.name)}.</p><div class="pick">${mapSvg(S, m, { active: placeOf(m, i.key) ? new Set([placeOf(m, i.key)]) : null })}</div>`,
       placeOf(m, i.key) ? '<button class="btn line" data-do="place-reset">Wieder nach Abteilung</button>' : ''];
   },
@@ -737,7 +751,7 @@ const SHEETS = {
     const row = (act, id, name, sign, note) => `<li>${sign}<span class="grow"><b>${esc(name)}</b>${note ? `<span class="note">${note}</span>` : ''}</span><button class="icon" data-do="${act}" data-arg="${esc(id)}" aria-label="${esc(name)} löschen">${ui('trash')}</button></li>`;
     const names = L.ownNames(S); const where = key => [S.items.some(i => i.key === key) && 'auf der Liste', L.stockBy(S, key) && 'im Inventar'].filter(Boolean).join(' und ');
     const part = (title, text, rows) => (rows.length ? `<div><h3>${title}</h3><p class="soft small" style="margin:2px 0 6px">${text}</p><ul class="mine">${rows.join('')}</ul></div>` : '');
-    return ['Selbst Angelegtes', (part('Artikel', 'Löschen entfernt sie überall, auch von der Liste und aus dem Inventar.', names.map(n => row('forget', n.key, n.name, pic(n), where(n.key) && `Steht ${where(n.key)}`)))
+    return ['Selbst Angelegtes', (part('Artikel', 'Löschen entfernt sie überall, auch von der Liste und aus dem Inventar.', names.map(n => row('forget', n.key, n.name, pic(n), where(n.key) ? `Steht ${where(n.key)}` : 'Steht nirgends mehr, die App kennt es nur noch')))
       + part('Abteilungen', 'Artikel darin sortiert die App danach wieder selbst ein.', S.custom.map(c => row('drop-cat', c.id, c.name, `<span class="pic-of">${catIcon(c.id)}</span>`, '')))) || '<p>Du hast noch nichts Eigenes angelegt. Artikel, die die App nicht kennt, und eigene Abteilungen erscheinen hier.</p>', '<button class="btn" data-do="close">Fertig</button>'];
   },
   export: () => ['Sicherung', `<p>Kopiere den Text und bewahre ihn auf, zum Beispiel in einer Notiz.</p><textarea id="backup" readonly aria-label="Sicherung">${esc(JSON.stringify(S))}</textarea>`, '<button class="btn" data-do="copy-backup">Text kopieren</button>'],
@@ -846,7 +860,7 @@ const DO = {
   close: closeSheet,
   settings: () => openSheet('settings'),
   looks: () => openSheet('looks'),
-  mine: () => openSheet('mine'),
+  mine: () => { clearToast(); openSheet('mine'); },
   forget: key => { const { name } = L.ownNames(S).find(n => n.key === key); undoable(`${name} gelöscht`, () => L.forget(S, key)); drawSheet(); },
   'drop-cat': id => { undoable(`${L.catInfo(S, id).name} gelöscht`, () => L.dropCat(S, id)); drawSheet(); },
   look: id => { S.opts.theme = id; save(); render(); drawSheet(); },
@@ -910,15 +924,16 @@ const DO = {
   assign: id => { assigning = true; openSheet('itemCat', id); },
   'rename-to': name => { const i = byId(sheetData); const old = i.name; closeSheet(); undoable(`${old} heißt jetzt ${name}`, () => L.renameItem(S, i.id, name)); },
   'set-cat': cat => { const i = byId(sheetData); L.teach(S, i, cat); save(); render(); if (!assigning) return openSheet('item', i.id); askPicture(i, () => toast(`${i.name} gehört jetzt zu ${L.catInfo(S, cat).name}`)); },
-  'item-place': () => { if (!applyItem()) return; save(); render(); openSheet('place', sheetData); },
-  'place-reset': () => { const i = byId(sheetData); delete market().places[i.key]; delete order[S.storeId]; save(); render(); openSheet('item', i.id); },
+  'item-place': store => { if (!applyItem()) return; save(); render(); openSheet('place', { item: sheetData, store }); },
+  'place-reset': () => { const { item, store } = sheetData; delete storeBy(store).places[byId(item).key]; delete order[store]; save(); render(); openSheet('item', item); },
 
   'item-pic': () => { if (!applyItem()) return; save(); render(); const { id, key, name, cat } = byId(sheetData); openSheet('picture', { key, name, cat, after: () => openSheet('item', id) }); },
   'stock-pic': () => { if (!applyStock()) return; save(); render(); const { id, key, name, cat } = stockById(sheetData); openSheet('picture', { key, name, cat, after: () => openSheet('stockItem', id) }); },
-  'pic-set': id => {
-    const { key, name, cat } = sheetData;
+  'pic-choose': id => { sheetData.chosen = id; showChosen(); },
+  'pic-set': () => {
+    const { key, name, cat, chosen: id } = sheetData;
     // Was die App von selbst zeigen würde, muss nicht gespeichert werden
-    if (id === (pictureFor(name, cat) || '')) delete S.icons[key]; else S.icons[key] = id || 'ohne';
+    if (id === (pictureFor(name, cat) || '')) delete S.icons[key]; else { S.icons[key] = id || 'ohne'; L.remember(S, { key, name }); }
     save(); render(); closeSheet();
   },
   'item-stock': () => {
@@ -1051,7 +1066,7 @@ function addedKeep(items) {
 
 document.addEventListener('click', e => {
   const seg = sheetName === 'place' && e.target.closest('[data-seg]');
-  if (seg) { const i = byId(sheetData); market().places[i.key] = seg.dataset.seg; delete order[S.storeId]; save(); render(); closeSheet(); return toast(`Gemerkt: ${i.name} steht dort`); }
+  if (seg) { const i = byId(sheetData.item); const m = storeBy(sheetData.store); m.places[i.key] = seg.dataset.seg; delete order[m.id]; save(); render(); closeSheet(); return toast(`Gemerkt für ${m.name}: ${i.name} steht dort`); }
   const b = e.target.closest('[data-do]');
   if (b?.dataset.hold != null && held) { held = false; return; }
   if (!b || b.disabled) return;

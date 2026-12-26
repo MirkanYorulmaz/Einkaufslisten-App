@@ -108,13 +108,17 @@ export function removeItem(state, id) {
   state.items = state.items.filter(i => i !== gone);
   tidyRecipes(state);
   // Einmal vertippt und gleich wieder entfernt: nicht mehr vorschlagen
-  if (gone && !gone.done && state.freq[gone.key]?.c <= 1 && !isKnown(gone.name) && !stockBy(state, gone.key)) delete state.freq[gone.key];
+  if (gone && !gone.done && state.freq[gone.key]?.c <= 1 && !isKnown(gone.name) && !stockBy(state, gone.key)) {
+    if (state.learned[gone.key] || state.icons[gone.key]) state.freq[gone.key].c = 0; else delete state.freq[gone.key];
+  }
 }
 
 // ---------- Selbst Angelegtes ----------
 /** Namen, die nicht aus dem Katalog stammen, alphabetisch */
 export function ownNames(state) {
-  const all = new Map([...Object.entries(state.freq).map(([key, f]) => [key, f.name]), ...[...state.stock, ...state.items].map(x => [x.key, x.name])]);
+  // Früher Gelöschtes kann eine gemerkte Abteilung ohne Namen hinterlassen haben, dann hilft der Schlüssel
+  const bare = [...Object.keys(state.learned), ...Object.keys(state.icons)].map(key => [key, key[0].toUpperCase() + key.slice(1)]);
+  const all = new Map([...bare, ...Object.entries(state.freq).map(([key, f]) => [key, f.name]), ...[...state.stock, ...state.items].map(x => [x.key, x.name])]);
   return [...all].filter(([, name]) => !isKnown(name)).map(([key, name]) => ({ key, name })).sort((a, b) => a.name.localeCompare(b.name, 'de'));
 }
 /** Vergisst einen Artikel ganz: Liste, Inventar, Vorschläge, Abteilung, Bild und Platz im Markt */
@@ -217,10 +221,13 @@ export function mealState(state, meal) {
   return state.items.some(i => !i.done && i.parts.some(p => p.src === mealSrc(meal))) ? 'liste' : 'da';
 }
 
+/** Merkt sich den Namen, damit sich Abteilung und Bild auch später noch zeigen und löschen lassen. c 0: noch nie eingekauft */
+export function remember(state, { key, name }) { state.freq[key] ||= { name, c: 0 }; }
+
 /** Ordnet einen Artikel einer Abteilung zu und merkt sich das für die Zukunft. */
 export function teach(state, item, cat) {
   item.cat = cat;
-  state.learned[item.key] = cat;
+  state.learned[item.key] = cat; remember(state, item);
   for (const x of [...state.items, ...state.stock]) if (x.key === item.key) x.cat = cat;
 }
 
@@ -281,7 +288,7 @@ function tidyRecipes(state) {
 }
 
 export const favourites = (state, limit = 8) => Object.entries(state.freq)
-  .filter(([key]) => !state.items.some(i => i.key === key))
+  .filter(([key, f]) => f.c && !state.items.some(i => i.key === key))
   .sort((a, b) => b[1].c - a[1].c).slice(0, limit).map(([, f]) => f.name);
 
 /** Passt das Regal so in den Markt, ohne etwas zu überdecken? */
@@ -364,7 +371,7 @@ export function clean(raw) {
   s.storeId = s.stores.find(t => t.id === raw.storeId)?.id || s.stores[0]?.id || null;
   s.trip = !!raw.trip && !!s.storeId;
   s.learned = dict(raw.learned, ident);
-  s.freq = dict(raw.freq, v => (str(v?.name) ? { name: str(v.name), c: int(v.c, 1, 1e6, 1) } : null));
+  s.freq = dict(raw.freq, v => (str(v?.name) ? { name: str(v.name), c: int(v.c, 0, 1e6, 1) } : null));
   const o = obj(raw.opts);
   s.opts = { theme: str(o.theme) || 'markthalle', frozenLast: !!o.frozenLast, bigMap: o.bigMap !== false };
   return s;
