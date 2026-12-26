@@ -269,6 +269,7 @@ dialog::backdrop{background:rgb(35 10 45/.5)}
 .review b{font-weight:600;overflow-wrap:anywhere}.review .option,.review .catlist{flex-basis:100%}
 .items .chip{margin:0 0 10px}
 .amounts{display:flex;gap:8px;align-items:center}.amounts+.amounts{margin-top:8px}.amounts input{text-align:center;font-size:19px;font-weight:600}.amounts .icon{width:52px;height:48px;background:var(--mark)}
+.plain{list-style:disc;padding-left:22px;margin-top:4px;display:grid;gap:2px}
 .sorted{display:grid;gap:8px}
 .sorted li{display:flex;gap:10px;align-items:flex-start}.sorted li>span:last-child{padding-top:7px;overflow-wrap:anywhere}
 .options{display:grid;gap:8px}

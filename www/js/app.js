@@ -765,7 +765,7 @@ const SHEETS = {
     <button class="switch" role="switch" aria-checked="${S.opts.frozenLast}" data-do="frozen"><span><b style="font-weight:600">Tiefkühl zuletzt</b><br><span class="soft small">Gefrorenes kommt kurz vor der Kasse dran, auch wenn der Weg dadurch länger wird.</span></span><i></i></button>
     <div><h3>Sicherung</h3><p class="soft small" style="margin:2px 0 10px">Alles liegt nur auf diesem Gerät. Mit einer Sicherung nimmst du Liste, Inventar, Rezepte, Wochenplan und Märkte auf ein anderes mit.</p><div class="row wrap"><button class="btn line small" data-do="export">Sicherung kopieren</button><button class="btn line small" data-do="import">Sicherung einspielen</button></div></div>
     <div><h3>Selbst Angelegtes</h3><p class="soft small" style="margin:2px 0 10px">Eigene Artikel und Abteilungen ansehen und löschen.</p><button class="btn line small" data-do="mine"${hasOwn() ? '' : ' disabled'}>${hasOwn() ? 'Verwalten' : 'Noch nichts angelegt'}</button></div>
-    <button class="btn danger" data-do="wipe">Alles löschen</button>`],
+    <button class="btn danger" data-do="wipe">App zurücksetzen</button>`],
   mine: () => {
     const row = (act, id, name, sign, note) => `<li>${sign}<span class="grow"><b>${esc(name)}</b>${note ? `<span class="note">${note}</span>` : ''}</span><button class="icon" data-do="${act}" data-arg="${esc(id)}" aria-label="${esc(name)} löschen">${ui('trash')}</button></li>`;
     const names = L.ownNames(S); const where = key => [S.items.some(i => i.key === key) && 'auf der Liste', L.stockBy(S, key) && 'im Inventar'].filter(Boolean).join(' und ');
@@ -776,7 +776,7 @@ const SHEETS = {
   export: () => ['Sicherung', `<p>Kopiere den Text und bewahre ihn auf, zum Beispiel in einer Notiz.</p><textarea id="backup" readonly aria-label="Sicherung">${esc(JSON.stringify(S))}</textarea>`, '<button class="btn" data-do="copy-backup">Text kopieren</button>'],
   import: () => ['Sicherung einspielen', `<p>Füge den kopierten Text ein. Deine jetzigen Daten werden dabei ersetzt.</p>${clipButton('backup')}<textarea id="backup" aria-label="Sicherung"></textarea>`, '<button class="btn" data-do="import-run">Daten ersetzen</button>'],
   damaged: () => ['Daten nicht lesbar', `<p>Deine gespeicherten Daten sind beschädigt, deshalb startet die App leer. Kopiere diesen Text und bewahre ihn auf, damit sich vielleicht noch etwas retten lässt.</p><textarea id="backup" readonly aria-label="Beschädigte Daten">${esc(damaged)}</textarea>`, '<button class="btn line" data-do="close">Leer beginnen</button><button class="btn" data-do="copy-backup" data-arg="Text kopiert">Text kopieren</button>'],
-  confirm: () => [sheetData.title, `<p>${esc(sheetData.text)}</p>`, `<button class="btn line" data-do="close">Abbrechen</button><button class="btn danger" data-do="confirm-yes">${esc(sheetData.yes)}</button>`],
+  confirm: () => [sheetData.title, `<p>${esc(sheetData.text)}</p>${sheetData.more || ''}`, `<button class="btn line" data-do="close">Abbrechen</button><button class="btn danger" data-do="confirm-yes">${esc(sheetData.yes)}</button>`],
 };
 
 let loaded = [];
@@ -1024,7 +1024,12 @@ const DO = {
   },
   zoom: () => { editor.zoom = !editor.zoom; $('.editbox').classList.toggle('zoomed', editor.zoom); drawEditor(); if (editor.zoom && sel()) showSelected(); },
   'market-delete': () => openSheet('confirm', { title: 'Markt löschen?', text: `${editor.store.name} und der eingezeichnete Plan werden gelöscht.`, yes: 'Markt löschen', run: () => { const id = editor.store.id; editor = null; S.stores = S.stores.filter(m => m.id !== id); if (S.storeId === id) S.storeId = S.stores[0]?.id || null; save(); render(); } }),
-  wipe: () => openSheet('confirm', { title: 'Alles löschen?', text: 'Liste, Inventar, Rezepte, Wochenplan und Märkte werden von diesem Gerät gelöscht.', yes: 'Alles löschen', run: () => { const theme = S.opts.theme; S = L.fresh(); S.opts.theme = theme; view = 'liste'; save(); render(); } }),
+  wipe: () => openSheet('confirm', { title: 'App zurücksetzen?', text: 'Danach ist die App leer, wie beim ersten Start.', yes: 'Zurücksetzen',
+    more: `<div><h3>Das wird gelöscht</h3><ul class="plain"><li>Einkaufsliste und Inventar</li><li>Rezepte und Wochenplan</li><li>Märkte mit ihren Plänen</li><li>Eigene Artikel, Abteilungen und Bilder</li></ul></div>
+      <div><h3>Das bleibt</h3><ul class="plain"><li>Dein gewähltes Aussehen</li></ul></div>
+      <p class="notice">Das lässt sich nicht rückgängig machen. Mit einer Sicherung kannst du deine Daten später wieder einspielen.</p>
+      <button class="btn line" data-do="export">Erst Sicherung kopieren</button>`,
+    run: () => { const theme = S.opts.theme; S = L.fresh(); S.opts.theme = theme; view = 'liste'; save(); render(); } }),
   'confirm-yes': () => { const { run } = sheetData; closeSheet(); run(); },
 
   undo: () => travel(editor.undo, editor.redo),
