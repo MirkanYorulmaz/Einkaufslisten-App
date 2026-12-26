@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ANGLES, contains, corners, overlap, stretched, toLocal, within } from '../../www/js/shape.js';
-import { plan, unreachable } from '../../www/js/route.js';
+import { ANGLES, contains, corners, overlap, stretched, toLocal, turned, within } from '../../www/js/shape.js';
+import { plan, segments, unreachable } from '../../www/js/route.js';
 import { clean, fits, fresh, freeCell, resized } from '../../www/js/list.js';
 import { exportMarket, readMarkets } from '../../www/js/share.js';
 import { TEMPLATES, mirror } from '../../www/js/templates.js';
@@ -44,4 +44,16 @@ test('Spiegeln, Größe ändern, Teilen und Sicherung erhalten die Schräge', ()
 test('Zeichnung: gedreht, Schrift nie auf dem Kopf', () => {
   for (const [w, h, a, want] of [[8, 2, 45, 45], [8, 2, -45, -45], [2, 8, 45, -45], [2, 8, -45, 45], [2, 8, 30, -60]]) { const svg = mapInner(fresh(), room([{ x: 9, y: 9, w, h, a }])); assert.ok(svg.includes(`rotate(${a} `)); const inner = Number(svg.match(/<text[^>]*rotate\((-?\d+)/)?.[1] || 0); assert.equal(a + inner, want); assert.ok(Math.abs(a + inner) < 90); }
   assert.ok(!mapInner(fresh(), room([{ x: 9, y: 9, w: 4, h: 2 }])).includes('<g data-shelf="s0" transform'));
+});
+test('Drehen: 15-Grad-Schritte, über 45 Grad tauschen die Seiten, die Abteilungen drehen sich mit', () => {
+  const s = { id: 's', x: 8, y: 9, w: 6, h: 2, cats: ['a', 'b'] }; const get = (deg, from = s) => { const t = turned(from, deg); return [t.w, t.h, t.a || 0, t.cats.join('')]; };
+  assert.deepEqual([0, 7, 8, 40, 45, 60, 90, 180, -45, -60, -90, 360].map(d => get(d)), [[6, 2, 0, 'ab'], [6, 2, 0, 'ab'], [6, 2, 15, 'ab'], [6, 2, 45, 'ab'], [6, 2, 45, 'ab'], [2, 6, -30, 'ab'], [2, 6, 0, 'ab'], [6, 2, 0, 'ba'], [6, 2, -45, 'ab'], [2, 6, 30, 'ba'], [2, 6, 0, 'ba'], [6, 2, 0, 'ab']]);
+  const tall = { ...s, x: 10, y: 7, w: 2, h: 6 }; assert.deepEqual([90, -90, 45, 120].map(d => get(d, tall)), [[6, 2, 0, 'ba'], [6, 2, 0, 'ab'], [2, 6, 45, 'ab'], [6, 2, 30, 'ba']]); assert.deepEqual(get(30, { ...s, a: 30 }), [2, 6, -30, 'ab']);
+  // Erstes Fach liegt nach jeder Drehung dort, wohin es sich wirklich gedreht hat, und die Mitte bleibt stehen
+  const first = r => { const g = segments(r)[0]; const [c, i] = [Math.cos((r.a || 0) * Math.PI / 180), Math.sin((r.a || 0) * Math.PI / 180)]; const dx = g.x + g.w / 2 - r.x - r.w / 2; const dy = g.y + g.h / 2 - r.y - r.h / 2; return [dx * c - dy * i, dx * i + dy * c, g.cat]; };
+  for (let d = -345; d < 360; d += 15) { const t = turned(s, d); const r = d * Math.PI / 180; const f = first(t); const sign = f[2] === 'a' ? 1 : -1; assert.ok(Math.hypot(f[0] * sign + 1.5 * Math.cos(r), f[1] * sign + 1.5 * Math.sin(r)) < 0.01, `${d}°`); assert.ok(Math.hypot(t.x + t.w / 2 - 11, t.y + t.h / 2 - 10) < 0.8); }
+});
+test('Griffe liegen auch am Rand auf dem Plan', () => {
+  const svg = mapInner(fresh(), room([{ x: 0, y: 0, w: 2, h: 20 }]), { selected: 's0' }); const c = [...svg.matchAll(/data-grip="(\w+)"><circle class="hit" cx="([\d.]+)" cy="([\d.]+)"/g)]; assert.deepEqual(c.map(m => m[1]), ['turn', 'size']); assert.ok(c.every(m => m[2] >= 8 && m[2] <= 192 && m[3] >= 8 && m[3] <= 192));
+  assert.ok(!mapInner(fresh(), room([{ x: 5, y: 5, w: 2, h: 2 }])).includes('data-grip')); assert.match(mapInner(fresh(), room([{ x: 5, y: 5, w: 4, h: 2, a: 30 }]), { selected: 's0', tilting: true }), /class="tilt".*30°/);
 });

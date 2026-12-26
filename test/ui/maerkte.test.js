@@ -66,7 +66,7 @@ test('Größe ändern, Grenzen, gedrückt halten', async t => {
 test('Lupe: Ausschnitt schieben, Regal verschieben, Neues sichtbar', async t => {
   const e = await enter(t); const { page } = e; await e.tap(4, 6); await page.click('[data-do=zoom]'); await wait(50);
   await page.evaluate(() => { document.querySelector('.editbox').scrollTo(0, 0); }); const before = JSON.stringify(await e.market());
-  const free = await page.evaluate(() => { const q = document.querySelector('#plan').getBoundingClientRect(); return [q.x + q.width * 2.9 / 24, q.y + q.height * 3 / 30]; });
+  const free = await page.evaluate(() => { const q = document.querySelector('#plan').getBoundingClientRect(); return [q.x + q.width * 2.9 / 24, q.y + q.height * 9 / 30]; });
   await page.mouse.move(...free); await page.mouse.down(); await page.mouse.move(free[0] - 50, free[1] - 20, { steps: 3 }); await page.mouse.up();
   assert.deepEqual(await page.evaluate(() => { const b = document.querySelector('.editbox'); return [b.scrollLeft, b.scrollTop]; }), [50, 20]); assert.equal(JSON.stringify(await e.market()), before);
   await page.mouse.click(free[0] - 50, free[1] - 20); assert.match(await page.innerText('#panel'), /Mit der Lupe/); await page.click('[data-do=zoom]');
@@ -135,4 +135,13 @@ test('Drogeriemarkt: Vorlage mit schrägen Regalen, Weg führt hindurch', async 
 test('Kein Platz für die Schräge: Regal bleibt, wie es ist', async t => {
   const wide = { v: 1, stores: [{ id: 'm1', name: 'Eng', w: 24, h: 8, entry: { x: 0, y: 7 }, exit: { x: 23, y: 7 }, shelves: [{ id: 's1', x: 1, y: 2, w: 20, h: 2, cats: ['obst'] }] }] };
   const e = await open(t, { state: wide }); const { page } = e; await e.tab('Märkte'); await page.click('[data-do=edit-market]'); await page.click('#plan [data-seg]'); await page.click('[data-do=shelf-lean][data-arg="15"]'); await page.click('[data-do=shelf-lean][data-arg="15"]'); assert.match(await e.toast(), /Schräg passt das Regal nirgends/);
+});
+test('Am Regal selbst drehen und vergrößern', async t => {
+  const e = await open(t); const { page } = e; await e.tab('Märkte'); await page.click('text=Neuer Markt'); await page.fill('#m-name', 'dm'); await page.click('text=Leerer Raum'); await e.foot(); await page.waitForSelector('#plan'); await page.click('.catlist [data-do=place-cat] >> nth=0');
+  const shelf = async () => (await e.state()).stores.find(m => m.name === 'dm').shelves[0]; const spot = async kind => { await page.evaluate(() => window.scrollTo(0, 0)); const b = await page.locator(`[data-grip=${kind}] circle >> nth=1`).boundingBox(); return [b.x + b.width / 2, b.y + b.height / 2]; };
+  const cell = await page.evaluate(() => document.querySelector('#plan').getBoundingClientRect().width / 24); const s0 = await shelf(); assert.deepEqual([s0.w, s0.h], [2, 4]);
+  let [x, y] = await spot('size'); await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, y + 2 * cell); await page.mouse.move(x, y + 4 * cell); await page.mouse.up(); assert.deepEqual([(await shelf()).w, (await shelf()).h], [2, 8]);
+  const spin = async deg => { const s = await shelf(); const r = await page.evaluate(() => { const b = document.querySelector('#plan').getBoundingClientRect(); return [b.left, b.top]; }); const c = [r[0] + (s.x + s.w / 2) * cell, r[1] + (s.y + s.h / 2) * cell]; [x, y] = await spot('turn'); const R = Math.hypot(x - c[0], y - c[1]); const a0 = Math.atan2(y - c[1], x - c[0]); await page.mouse.move(x, y); await page.mouse.down(); for (let i = 1; i <= 6; i++) { const a = a0 + deg * i / 6 * Math.PI / 180; await page.mouse.move(c[0] + R * Math.cos(a), c[1] + R * Math.sin(a)); } const label = await page.locator('.tilt text').textContent({ timeout: 500 }).catch(() => ''); await page.mouse.up(); return label; };
+  assert.equal(await spin(30), '30°'); let s = await shelf(); assert.deepEqual([s.w, s.h, s.a], [2, 8, 30]); assert.equal(await page.locator('.tilt').count(), 0, 'Anzeige nur beim Drehen'); assert.match(await page.innerText('.lean'), /30°/);
+  await spin(60); s = await shelf(); assert.deepEqual([s.w, s.h, s.a], [8, 2, undefined]); assert.ok(Number.isInteger(s.x) && Number.isInteger(s.y)); await page.click('#undo'); assert.equal((await shelf()).a, 30); await page.click('#undo'); assert.equal((await shelf()).a, undefined);
 });

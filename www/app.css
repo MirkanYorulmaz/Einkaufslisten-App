@@ -176,7 +176,8 @@ a{color:inherit;font-weight:600;text-underline-offset:3px}
 .g-trocken rect{fill:var(--g-trocken)}.g-suess rect{fill:var(--g-suess)}.g-getraenk rect{fill:var(--g-getraenk)}.g-haushalt rect{fill:var(--g-haushalt)}.g-leer rect{fill:var(--g-leer)}
 .dim{opacity:.42}
 .seg.bad rect{stroke:var(--route);stroke-width:1.6;stroke-dasharray:3 2}
-.sel{fill:none;stroke:var(--ink);stroke-width:2.2}.grip circle:last-child{fill:var(--ink);stroke:var(--bg);stroke-width:2}
+.sel{fill:none;stroke:var(--ink);stroke-width:2.2}.grip{cursor:pointer}.grip circle:not(.hit){fill:var(--ink);stroke:var(--bg);stroke-width:1.6}.grip path{fill:none;stroke:var(--bg);stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
+.tilt{pointer-events:none}.tilt rect{fill:var(--ink)}.tilt text{fill:var(--bg);font-weight:700}
 .hit{fill:transparent}
 .draft{fill:color-mix(in srgb,var(--act) 45%,transparent);stroke:var(--act);stroke-width:1.5}.draft.bad{fill:color-mix(in srgb,var(--route) 35%,transparent);stroke:var(--route)}
 .door rect{fill:var(--ink)}.door text{fill:var(--bg)}

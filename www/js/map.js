@@ -1,7 +1,8 @@
 // Zeichnet den Marktplan als SVG. Ein Rasterfeld ist 10 Einheiten groß.
 import { segments } from './route.js';
 import { catInfo } from './list.js';
-import { iconBody } from './icons.js';
+import { iconBody, uiPath } from './icons.js';
+import { corners } from './shape.js';
 
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const r1 = n => Math.round(n * 10) / 10;
@@ -23,13 +24,26 @@ function shelfSvg(state, shelf, { active, selected, bad, mini, next }) {
     const dim = active && !active.has(s.id) ? ' dim' : '';
     return `<g class="seg g-${c.group}${dim}${bad?.has(s.id) ? ' bad' : ''}" data-seg="${esc(s.id)}"><rect x="${x + 0.4}" y="${y + 0.4}" width="${w - 0.8}" height="${h - 0.8}" rx="2"/>${c.short ? `<text x="${cx}" y="${cy}" font-size="${fs}"${wide ? '' : ` transform="rotate(${stand} ${cx} ${cy})"`}>${esc(c.short)}</text>` : ''}</g>`;
   }).join('');
-  const frame = selected ? `<rect class="sel" x="${shelf.x * 10}" y="${shelf.y * 10}" width="${shelf.w * 10}" height="${shelf.h * 10}" rx="3"/><g class="grip" data-grip="1"><circle class="hit" cx="${(shelf.x + shelf.w) * 10}" cy="${(shelf.y + shelf.h) * 10}" r="15"/><circle cx="${(shelf.x + shelf.w) * 10}" cy="${(shelf.y + shelf.h) * 10}" r="6"/></g>` : '';
+  const frame = selected ? `<rect class="sel" x="${shelf.x * 10}" y="${shelf.y * 10}" width="${shelf.w * 10}" height="${shelf.h * 10}" rx="3"/>` : '';
   const spin = a ? ` transform="rotate(${a} ${r1((shelf.x + shelf.w / 2) * 10)} ${r1((shelf.y + shelf.h / 2) * 10)})"` : '';
   return `<g data-shelf="${esc(shelf.id)}"${spin}>${segs}${frame}</g>`;
 }
 
+// Griffe des gewählten Regals: unten rechts die Größe, gegenüber das Drehen. Etwas außerhalb, aber immer auf dem Plan.
+function grips(shelf, W, H, { tilting, zoom }) {
+  const k = Math.max(1, W / 260); const pts = corners(shelf); const mx = (shelf.x + shelf.w / 2) * 10; const my = (shelf.y + shelf.h / 2) * 10;
+  const grip = (i, kind, spin) => {
+    const [x0, y0] = pts[i].map(v => v * 10); const d = Math.hypot(x0 - mx, y0 - my); const far = (d + 6 * k) / d; const fit = (v, max) => r1(Math.min(max - 9 * k, Math.max(9 * k, v)));
+    const x = fit(mx + (x0 - mx) * far, W); const y = fit(my + (y0 - my) * far, H); const z = r1(0.5 * k);
+    return `<g class="grip" data-grip="${kind}"><circle class="hit" cx="${x}" cy="${y}" r="${r1((zoom ? 9 : 15) * k)}"/><circle cx="${x}" cy="${y}" r="${r1(8.5 * k)}"/><path transform="translate(${x} ${y}) rotate(${spin}) scale(${z}) translate(-12 -12)" d="${uiPath(kind === 'turn' ? 'turn' : 'grow')}"/></g>`;
+  };
+  const label = tilting ? `<g class="tilt"><rect x="${r1(mx - 15 * k)}" y="${r1(my - 8 * k)}" width="${r1(30 * k)}" height="${r1(16 * k)}" rx="${r1(8 * k)}"/><text x="${r1(mx)}" y="${r1(my)}" font-size="${r1(10 * k)}">${shelf.a || 0}°</text></g>` : '';
+  return label + grip(0, 'turn', 0) + grip(2, 'size', shelf.a || 0);
+}
+
 /**
  * opts: plan, active (Set von Fächern), selected (Regal-ID), grid, draft, bad
+ * tilting: zeigt beim Drehen den Winkel an
  * mini: vereinfachte Übersicht, true mit Symbolen (klein) oder 'names' mit Namen der gebrauchten Regale (groß), first: Nummer des nächsten Halts
  */
 export function mapInner(state, store, opts = {}) {
@@ -44,6 +58,8 @@ export function mapInner(state, store, opts = {}) {
   }
   const shelves = [...store.shelves].sort((a, b) => (a.id === opts.selected) - (b.id === opts.selected));
   out += shelves.map(s => shelfSvg(state, s, { active: opts.active, bad: opts.bad, selected: s.id === opts.selected, mini: opts.mini, next: opts.plan?.stops[0]?.seg.id })).join('');
+  const chosen = store.shelves.find(s => s.id === opts.selected);
+  if (chosen) out += grips(chosen, W, H, opts);
   if (opts.draft) { const d = opts.draft; out += `<rect class="draft${d.ok ? '' : ' bad'}" x="${d.x * 10}" y="${d.y * 10}" width="${d.w * 10}" height="${d.h * 10}" rx="2"/>`; }
   const door = (p, cls, label) => {
     const k = opts.mini === 'names' ? 1.15 : opts.mini ? 1.55 : 1; const half = 6 * k; const w = (label.length * 5 + 10) * k;

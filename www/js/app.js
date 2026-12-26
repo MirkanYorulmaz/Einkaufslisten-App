@@ -5,7 +5,7 @@ import * as L from './list.js';
 import { TEMPLATES, mirror } from './templates.js';
 import { demo, newStore, DEMO_STEPS, SAMPLE_PAGE } from './demo.js';
 import { findUrl, readRecipe, siteOf } from './webrecipe.js';
-import { stretched, toLocal } from './shape.js';
+import { stretched, toLocal, turned } from './shape.js';
 import { dayMonth, dayName, nextDays, plusDays, shortDay, toDay, weekday } from './week.js';
 import { HOUSEHOLD } from './household.js';
 import { PIC_LIST, PICS, pictureFor } from './picture.js';
@@ -429,7 +429,7 @@ function drawEditor(draft) {
   const m = editor.store;
   const bad = new Set(unreachable(m).map(s => s.id));
   $('#plan').setAttribute('viewBox', `0 0 ${m.w * 10} ${m.h * 10}`);
-  $('#plan').innerHTML = mapInner(S, m, { grid: true, selected: editor.sel, draft, bad });
+  $('#plan').innerHTML = mapInner(S, m, { grid: true, selected: editor.sel, draft, bad, tilting: drag?.kind === 'turn', zoom: editor.zoom });
   for (const k of ['undo', 'redo']) { $(`#${k}`).disabled = !editor[k].length; $(`#${k}`).style.opacity = editor[k].length ? 1 : 0.35; }
   if (drag) return;
   const stepper = (k, t) => `<div><span class="small">${t}</span><div class="stepper"><button class="icon" data-do="resize" data-hold data-arg="${k}-" aria-label="${t} verkleinern">${ui('minus')}</button><b>${m[k]}</b><button class="icon" data-do="resize" data-hold data-arg="${k}+" aria-label="${t} vergrößern">${ui('plus')}</button></div></div>`;
@@ -444,7 +444,7 @@ function drawEditor(draft) {
     ${warn}<div class="catlist">${s.cats.map(id => chip(L.catInfo(S, id), 'shelf-remove-cat', 'x')).join('')}<button class="btn small" data-do="shelf-cats">${ui('plus')}Abteilung</button></div>
     ${s.cats.length > 1 ? `<p class="soft small">Die Abteilungen teilen sich das Regal von ${s.w >= s.h ? 'links nach rechts' : 'oben nach unten'}. <button data-do="shelf-reverse" style="text-decoration:underline;min-height:32px;font-weight:600">Reihenfolge umdrehen</button></p>` : ''}
     <div class="tools"><button data-do="shelf-turn">${ui('turn')}Drehen</button><button data-do="shelf-copy">${ui('copy')}Kopieren</button><button data-do="shelf-delete">${ui('trash')}Löschen</button><button data-do="shelf-done">${ui('check')}Fertig</button></div>
-    <div class="row lean"><span class="grow"><b>Schräg stellen</b></span><div class="stepper"><button class="icon" data-do="shelf-lean" data-arg="-15" aria-label="Nach links neigen"${(s.a || 0) <= -45 ? ' disabled' : ''}>${ui('minus')}</button><b>${s.a || 0}°</b><button class="icon" data-do="shelf-lean" data-arg="15" aria-label="Nach rechts neigen"${(s.a || 0) >= 45 ? ' disabled' : ''}>${ui('plus')}</button></div></div>`
+    <div class="row lean"><span class="grow"><b>Schräg stellen</b><br><span class="soft small">Oder im Plan am Griff mit dem runden Pfeil drehen. Der Griff gegenüber ändert die Größe.</span></span><div class="stepper"><button class="icon" data-do="shelf-lean" data-arg="-15" aria-label="Nach links neigen"${(s.a || 0) <= -45 ? ' disabled' : ''}>${ui('minus')}</button><b>${s.a || 0}°</b><button class="icon" data-do="shelf-lean" data-arg="15" aria-label="Nach rechts neigen"${(s.a || 0) >= 45 ? ' disabled' : ''}>${ui('plus')}</button></div></div>`
     : `<h2>Passt der Aufbau?</h2>
     <p>${editor.zoom ? 'Mit der Lupe verschiebst du auf freier Fläche den Ausschnitt. Neue Regale ziehst du ohne Lupe auf.' : 'Ziehe auf einer freien Fläche ein neues Regal auf.'} Tippe ein Regal an, um es zu verschieben oder zu füllen. Eingang und Kasse kannst du auch ziehen.</p>${warn}
     ${open.length ? `<div><h3>Noch nicht eingezeichnet</h3><p class="soft small" style="margin:2px 0 10px">Tippe auf eine Abteilung, dann bekommt sie ein neues Regal.</p><div class="catlist">${open.map(c => chip(c, 'place-cat', 'plus')).join('')}</div></div>` : '<p class="soft">Alle Abteilungen haben einen Platz.</p>'}
@@ -464,6 +464,8 @@ function travel(from, to) {
 function commit() { L.dropStalePlaces(editor.store); editor.store.sample = false; delete order[editor.store.id]; save(); }
 
 let drag = null;
+// Verschiebungen bis drei Felder, die nächsten zuerst: Beim Drehen darf ein Regal etwas ausweichen
+const NEAR = Array.from({ length: 49 }, (_, i) => [i % 7 - 3, Math.floor(i / 7) - 3]).sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
 function cellAt(e) {
   const r = $('#plan').getBoundingClientRect(); const m = editor.store;
   return { x: (e.clientX - r.left) / r.width * m.w, y: (e.clientY - r.top) / r.height * m.h };
@@ -473,7 +475,7 @@ function editorDown(e) {
   const p = cellAt(e); const m = editor.store;
   const door = e.target.closest('[data-door]'); const grip = e.target.closest('[data-grip]'); const shelf = e.target.closest('[data-shelf]');
   const base = { p, before: JSON.stringify(m), moved: false, id: e.pointerId };
-  if (grip) drag = { ...base, kind: 'size', from: { ...sel() } };
+  if (grip) drag = { ...base, kind: grip.dataset.grip, from: { ...sel() } };
   else if (door) drag = { ...base, kind: door.dataset.door, from: { ...m[door.dataset.door] } };
   else if (shelf) { editor.sel = shelf.dataset.shelf; drag = { ...base, kind: 'move', from: { ...sel() } }; }
   else if (editor.zoom) { const b = $('.editbox'); drag = { ...base, kind: 'pan', x: e.clientX, y: e.clientY, left: b.scrollLeft, top: b.scrollTop }; }
@@ -500,6 +502,11 @@ function editorMove(e) {
     return;
   }
   const s = sel(); const f = drag.from;
+  if (drag.kind === 'turn') {
+    const [cx, cy] = [f.x + f.w / 2, f.y + f.h / 2]; const at = q => Math.atan2(q.y - cy, q.x - cx) * 180 / Math.PI; const t = turned(f, at(p) - at(drag.p));
+    const spot = NEAR.map(([i, j]) => ({ ...t, x: t.x + i, y: t.y + j })).find(q => L.fits(m, q)); if (!spot || JSON.stringify(spot) === JSON.stringify(s)) return;
+    delete s.a; Object.assign(s, spot); drag.moved = true; return drawEditor();
+  }
   if (s.a && drag.kind === 'size') {
     // Gezogen wird in Richtung des schrägen Regals, nicht des Bildschirms
     const [u0, v0] = toLocal(f, drag.p.x, drag.p.y); const [u, v] = toLocal(f, p.x, p.y); const t = stretched(f, Math.max(1, f.w + Math.round(u - u0)), Math.max(1, f.h + Math.round(v - v0)));

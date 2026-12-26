@@ -33,3 +33,19 @@ export function stretched(s, w, h) {
   const [c, i] = turn(s); const [x0, y0] = corners(s)[0]; const q = v => Math.round(v * 4) / 4;
   return { ...s, w, h, x: q(x0 + (w * c - h * i) / 2 - w / 2), y: q(y0 + (w * i + h * c) / 2 - h / 2) };
 }
+
+/**
+ * Dreht ein Regal um deg Grad um seine Mitte, in Schritten von 15. Über 45 Grad hinaus tauschen Breite und Höhe,
+ * nach einer halben Drehung läuft die Reihenfolge der Abteilungen andersherum.
+ */
+export function turned(s, deg) {
+  const wide = s.w >= s.h; const total = (s.a || 0) + Math.round(deg / 15) * 15;
+  let a = ((total % 180) + 180) % 180; if (a > 90) a -= 180;   // -90 < a <= 90
+  const swap = Math.abs(a) > 45; if (swap) a -= Math.sign(a) * 90;
+  const [w, h] = swap ? [s.h, s.w] : [s.w, s.h]; const [mx, my] = middle(s);
+  const grid = a ? v => Math.round(v * 4) / 4 : Math.round;
+  // Richtung vom ersten zum letzten Fach, einmal wirklich gedreht und einmal so, wie das neue Regal gezeichnet wird
+  const real = total + (wide ? 0 : 90); const drawn = a + (w >= h ? 0 : 90); const flip = Math.cos((real - drawn) * Math.PI / 180) < -0.5;
+  const { a: old, ...rest } = s;
+  return { ...rest, w, h, x: grid(mx - w / 2), y: grid(my - h / 2), cats: flip ? [...s.cats].reverse() : s.cats, ...(a ? { a } : {}) };
+}
