@@ -177,7 +177,6 @@ const pic = x => `<span class="pic-of">${picture(picId(x), x.cat ?? L.stockBy(S,
 let stockText = '';      // Eingabe im Inventar: sucht und ergänzt zugleich
 const stockById = id => S.stock.find(v => v.id === id);
 
-const ownCount = () => L.ownNames(S).length + S.custom.length;
 const viewStock = () => `
   <header class="head"><h1>Inventar</h1><p id="stock-count"></p>
     <form class="add" data-form="stock-add">
@@ -185,7 +184,7 @@ const viewStock = () => `
       <button type="button" class="paste" data-do="paste" data-arg="inventar" aria-label="Ganze Liste einfügen">${ui('paste')}</button>
     </form><p class="say" id="say" role="status" hidden></p>
   </header>
-  <main class="main">${ownCount() ? `<button class="btn line wide" id="stock-mine" data-do="mine">${ui('edit')}Selbst Angelegtes verwalten</button>` : ''}<div id="stock-new"></div><div class="chips" id="stock-chips"></div><div id="stock"></div><button class="btn line wide" data-do="stock-pick">${ui('list')}Typisches auswählen</button></main>`;
+  <main class="main"><button class="btn line wide" id="stock-mine" data-do="mine">${ui('edit')}Selbst Angelegtes verwalten</button><div id="stock-new"></div><div class="chips" id="stock-chips"></div><div id="stock"></div><button class="btn line wide" data-do="stock-pick">${ui('list')}Typisches auswählen</button></main>`;
 
 function stockRow(v) {
   const i = S.items.find(x => x.key === v.key); const on = i && !i.done; const size = formatAmount(v);
@@ -203,7 +202,7 @@ function refreshStock() {
   const missing = S.stock.filter(v => L.needed(S, v.key)).length;
   $('#stock-count').textContent = !S.stock.length ? 'Alles, was dein Haushalt regelmäßig braucht.' : missing ? `${missing} von ${S.stock.length} ${missing === 1 ? 'fehlt und steht' : 'fehlen und stehen'} auf der Liste` : 'Tippe an, was fehlt. Es kommt auf die Einkaufsliste.';
   const { word } = lastWord(stockText); const q = words(word).join(' ');
-  if ($('#stock-mine')) $('#stock-mine').hidden = !!q;   // beim Tippen zählt der Treffer direkt unter dem Feld
+  $('#stock-mine').hidden = !!q;   // beim Tippen zählt der Treffer direkt unter dem Feld
   const hits = S.stock.filter(v => words(v.name).join(' ').includes(q)).sort((a, b) => a.name.localeCompare(b.name, 'de'));
   const names = q ? suggest(word, ownNames(), 12).filter(n => !L.stockBy(S, keyOf(n))).slice(0, 6) : [];
   const box = $('#stock-chips'); box.hidden = !names.length;
