@@ -25,7 +25,7 @@ before(async () => {
 });
 after(async () => { await browser?.close(); server?.close(); });
 
-function androidMock({ clip, page, saved, broken }) {
+function androidMock({ clip, page, saved, broken, speech }) {
   const calls = window.calls = []; const log = name => (...a) => { calls.push([name, ...a]); return Promise.resolve(); };
   const back = []; window.pressBack = () => back.forEach(f => f());
   window.pageAnswer = page; window.clipText = clip;
@@ -35,18 +35,19 @@ function androidMock({ clip, page, saved, broken }) {
     Clipboard: { read: async () => { if (window.clipText == null) throw new Error('leer'); return { type: 'text/plain', value: window.clipText }; } },
     CapacitorHttp: { get: async o => { calls.push(['http', o]); const a = window.pageAnswer; if (a?.wait) await new Promise(r => setTimeout(r, a.wait)); if (!a || a.fail) throw new Error('offline'); return a; } },
     Share: { share: log('share') }, KeepAwake: { keepAwake: log('wach'), allowSleep: log('schlaf') },
+    SpeechRecognition: { available: async () => ({ available: !!speech }), checkPermissions: async () => ({ speechRecognition: 'prompt' }), requestPermissions: async () => ({ speechRecognition: speech === 'verboten' ? 'denied' : 'granted' }), start: async o => { calls.push(['hören', o]); if (window.said == null) throw new Error(window.sayError || '0'); return { matches: [window.said] }; } },
     App: { addListener: (n, f) => { if (n === 'backButton') back.push(f); }, minimizeApp: log('minimiert') },
   } };
 }
 
-export async function open(t, { native = false, state = null, demo = true, width = 360, height = 740, clip = null, page: answer = null, broken = '', permissions = [] } = {}) {
+export async function open(t, { native = false, state = null, demo = true, width = 360, height = 740, clip = null, page: answer = null, broken = '', speech = null, permissions = [] } = {}) {
   const context = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, locale: 'de-DE', permissions, reducedMotion: 'reduce' });
   const page = await context.newPage(); page.setDefaultTimeout(5000);
   const errors = [];
   page.on('pageerror', e => errors.push(String(e)));
   page.on('console', m => { if (m.type() === 'error') errors.push(m.text()); });   // auch Verstöße gegen die Schutzregel (CSP)
   const saved = state && (typeof state === 'string' ? state : JSON.stringify(state));
-  if (native) await page.addInitScript(androidMock, { clip, page: answer, saved, broken });
+  if (native) await page.addInitScript(androidMock, { clip, page: answer, saved, broken, speech });
   else if (saved) await page.addInitScript(([k, v]) => { if (!localStorage.getItem(k)) localStorage.setItem(k, v); }, [KEY, saved]);
   const cov = process.env.UI_COVERAGE; if (cov) await page.coverage.startJSCoverage({ resetOnNavigation: false });
   await page.goto(base);

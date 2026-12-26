@@ -10,7 +10,7 @@ export const uid = p => `${p}${Date.now().toString(36)}${(counter++).toString(36
 
 export const fresh = () => ({
   v: 1, items: [], recipes: [], onList: table([]), stores: [], storeId: null, trip: false, cook: null,
-  learned: table([]), freq: table([]), custom: [], stock: [], plan: [], opts: { theme: 'markthalle', frozenLast: false, bigMap: true },
+  learned: table([]), freq: table([]), custom: [], stock: [], plan: [], icons: table([]), opts: { theme: 'markthalle', frozenLast: false, bigMap: true },
 });
 
 export const catInfo = (state, id) => CAT[id] || state.custom.find(c => c.id === id) || { id: '', name: 'Noch ohne Abteilung', short: '?', group: 'eigen' };
@@ -47,6 +47,9 @@ export function addItems(state, entries, src = 'hand') {
 }
 
 /** Benennt einen Artikel um. Gibt es den neuen Namen schon, werden beide zu einem. */
+// Ein selbst gewähltes Bild zieht beim Umbenennen mit
+function keepPicture(state, from, to) { if (state.icons[from] && !state.icons[to]) state.icons[to] = state.icons[from]; }
+
 export function renameItem(state, id, name) {
   const item = state.items.find(i => i.id === id); const key = keyOf(name);
   if (!key) return item;
@@ -57,6 +60,7 @@ export function renameItem(state, id, name) {
   }
   if (twin) state.items = state.items.filter(i => i !== twin); // schon abgehakt: der offene Artikel ersetzt ihn
   if (key !== item.key) item.cat = guess(state, name) || item.cat;
+  keepPicture(state, item.key, key);
   Object.assign(item, { name: name.trim().slice(0, 80), key });
   tidyRecipes(state);
   return item;
@@ -234,6 +238,7 @@ export function renameStock(state, v, name) {
   const twin = state.stock.find(x => x !== v && x.key === key);
   if (twin) { state.stock = state.stock.filter(x => x !== v); return twin; }
   if (key !== v.key) v.cat = guess(state, name) || v.cat;
+  keepPicture(state, v.key, key);
   return Object.assign(v, { name: name.trim().slice(0, 80), key });
 }
 
@@ -317,6 +322,7 @@ export function clean(raw) {
   })).filter(r => r.name);
   const place = once('v'); const seen = new Set();
   s.stock = arr(raw.stock).map(v => ({ id: place(v?.id), name: str(v?.name), key: keyOf(str(v?.name)), cat: ident(v?.cat) || null, ...amount(obj(v)) })).filter(v => v.key && !seen.has(v.key) && seen.add(v.key));
+  s.icons = dict(raw.icons, v => (typeof v === 'string' ? ident(v) || undefined : undefined));
   const dish = once('w');
   s.plan = arr(raw.plan).filter(m => isDay(m?.day)).slice(-600).map(m => ({ id: dish(m.id), day: m.day, r: s.recipes.find(r => r.id === m.r)?.id || '', name: str(m.name), n: int(m.n, 1, 99, 1), on: !!m.on, skip: arr(m.skip).map(k => str(k)).filter(Boolean) })).filter(m => m.r || m.name);
   s.onList = dict(raw.onList, v => int(v, 1, 99, 0));

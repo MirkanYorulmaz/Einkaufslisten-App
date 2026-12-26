@@ -1,5 +1,5 @@
 import { CATS, keyOf, suggest, words } from './catalog.js';
-import { parseList, parseAmounts, recognise, formatAmounts, formatAmount, stepAmount, sumAmounts, parseIngredients, kitchenAmount } from './parse.js';
+import { parseList, parseAmounts, recognise, formatAmounts, formatAmount, stepAmount, sumAmounts, parseIngredients, kitchenAmount, splitWords, twoThings } from './parse.js';
 import { plan, unreachable } from './route.js';
 import * as L from './list.js';
 import { TEMPLATES, mirror } from './templates.js';
@@ -7,7 +7,8 @@ import { demo, newStore, DEMO_STEPS, SAMPLE_PAGE } from './demo.js';
 import { findUrl, readRecipe, siteOf } from './webrecipe.js';
 import { dayMonth, dayName, nextDays, plusDays, shortDay, toDay, weekday } from './week.js';
 import { HOUSEHOLD } from './household.js';
-import { catIcon, ui } from './icons.js';
+import { PIC_LIST, PICS, pictureFor } from './picture.js';
+import { catIcon, picture, ui } from './icons.js';
 import { mapSvg, mapInner } from './map.js';
 import { check } from './spell.js';
 import { exportMarkets, readMarkets, addMarkets } from './share.js';
@@ -93,7 +94,7 @@ const viewList = () => `
   <header class="head">
     <div class="row"><div class="grow"><h1>Einkaufsliste</h1><p id="count"></p></div><button class="icon" data-do="looks" aria-label="Aussehen wählen">${ui('palette')}</button><button class="icon" data-do="settings" aria-label="Einstellungen">${ui('gear')}</button></div>
     <form class="add" data-form="add">
-      <div class="field"><input id="entry" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" placeholder="2 Milch, Brot" aria-label="Artikel hinzufügen"><button class="icon" aria-label="Hinzufügen">${ui('plus')}</button></div>
+      <div class="field"><input id="entry" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" placeholder="2 Milch, Brot" aria-label="Artikel hinzufügen"><button class="icon" aria-label="Hinzufügen">${ui('plus')}</button>${micButton('liste')}</div>
       <button type="button" class="paste" data-do="paste">${ui('paste')}<span>Einfügen</span></button>
     </form>
   </header>
@@ -119,7 +120,7 @@ function refreshList() {
   }
   const on = S.recipes.filter(r => S.onList[r.id]); const meals = planned().filter(x => L.mealState(S, x) === 'liste');
   $('#items').innerHTML = (on.length + meals.length ? `<div class="chips" style="margin-bottom:18px">${on.map(r => `<button class="chip" data-do="recipe-off" data-arg="${esc(r.id)}" aria-label="${esc(r.name)} von der Liste nehmen">${ui('book')}${esc(r.name)}${ui('x')}</button>`).join('')}${meals.map(x => `<button class="chip" data-do="meal-off" data-arg="${esc(x.id)}" aria-label="${esc(mealName(x))} am ${weekday(x.day)} von der Liste nehmen">${ui('week')}${shortDay(x.day)}: ${esc(mealName(x))}${ui('x')}</button>`).join('')}</div>` : '')
-    + groups.map(g => `<section class="dept"><h3><span class="tile">${catIcon(g.cat)}</span>${esc(L.catInfo(S, g.cat).name)}${g.note ? ` <span class="soft small">${g.note}</span>` : ''}</h3><ul class="items">${g.items.map(itemRow).join('')}</ul></section>`).join('')
+    + groups.map(g => `<section class="dept"><h3>${esc(L.catInfo(S, g.cat).name)}${g.note ? ` <span class="soft small">${g.note}</span>` : ''}</h3><ul class="items">${g.items.map(itemRow).join('')}</ul></section>`).join('')
     + (done.length ? `<details style="margin-top:18px"><summary>Schon im Wagen (${done.length})</summary><ul class="items">${done.map(itemRow).join('')}</ul></details>` : '')
     + (S.items.length ? '' : `<div class="empty"><h2>Was brauchst du?</h2><p>Tippe oben etwas ein oder füge eine ganze Liste auf einmal ein. Jeder Artikel landet von selbst in seiner Abteilung.</p>${S.stores.length || S.recipes.length ? '' : '<button class="btn line" data-do="demo">Beispiel ansehen</button>'}</div>`);
   flash = new Set();
@@ -134,7 +135,7 @@ function refreshList() {
 
 const itemRow = i => {
   const fewer = L.countable(i) && stepAmount(sumAmounts(i.parts)[0] || { n: 1, u: '' }, -1) > 0;
-  return `<li class="${flash.has(i.id) ? 'flash' : ''}"><button class="name" data-do="item" data-arg="${esc(i.id)}"><b>${esc(i.name)}</b></button><div class="qty"><button class="icon" data-do="less" data-hold data-arg="${esc(i.id)}" aria-label="${esc(i.name)} ${fewer ? 'eins weniger' : 'entfernen'}">${ui(fewer ? 'minus' : 'x')}</button><span>${esc(amountOf(i) || '1')}</span><button class="icon" data-do="more-of" data-hold data-arg="${esc(i.id)}" aria-label="${esc(i.name)} mehr">${ui('plus')}</button></div>${i.cat ? '' : `<button class="chip" data-do="assign" data-arg="${esc(i.id)}">Abteilung zuordnen</button>`}</li>`;
+  return `<li class="${flash.has(i.id) ? 'flash' : ''}"><button class="name" data-do="item" data-arg="${esc(i.id)}">${pic(i)}<b>${esc(i.name)}</b></button><div class="qty"><button class="icon" data-do="less" data-hold data-arg="${esc(i.id)}" aria-label="${esc(i.name)} ${fewer ? 'eins weniger' : 'entfernen'}">${ui(fewer ? 'minus' : 'x')}</button><span>${esc(amountOf(i) || '1')}</span><button class="icon" data-do="more-of" data-hold data-arg="${esc(i.id)}" aria-label="${esc(i.name)} mehr">${ui('plus')}</button></div>${i.cat ? '' : `<button class="chip" data-do="assign" data-arg="${esc(i.id)}">Abteilung zuordnen</button>`}</li>`;
 };
 
 // Beim Tippen zählt nur der letzte Artikel, eine Menge davor bleibt erhalten
@@ -149,8 +150,26 @@ function refreshChips() {
   const { value } = $('#entry'); const { before, word } = lastWord(value);
   const names = value.trim() ? suggest(word, ownNames()) : L.favourites(S);
   box.hidden = !names.length;
-  box.innerHTML = names.map(n => `<button class="chip" data-do="quick" data-arg="${esc(before + n)}">${ui('plus')}${esc(n)}</button>`).join('');
+  box.innerHTML = names.map(n => `<button class="chip" data-do="quick" data-arg="${esc(before + n)}">${ui('plus')}${pic({ name: n })}${esc(n)}</button>`).join('');
 }
+
+// ---------- Spracheingabe ----------
+let hears = false;       // Handy hat eine Spracherkennung. Steht im leeren Feld an der Stelle des Plus.
+const micButton = to => (hears ? `<button type="button" class="icon mic" data-do="speak" data-arg="${to}" aria-label="Sprechen statt tippen">${ui('mic')}</button>` : '');
+async function listen() {
+  const ear = native.SpeechRecognition;
+  try {
+    let { speechRecognition: may } = await ear.checkPermissions(); if (may !== 'granted') may = (await ear.requestPermissions()).speechRecognition;
+    if (may !== 'granted') { toast('Dafür braucht die App das Mikrofon. Du kannst es in den Android-Einstellungen der App erlauben.'); return ''; }
+    // Fenster des Handys: zeigt an, dass es zuhört, und beendet sich nach einer Pause selbst
+    const { matches } = await ear.start({ language: 'de-DE', maxResults: 1, popup: true, partialResults: false, prompt: 'Was brauchst du?' });
+    return String(matches?.[0] || '');
+  } catch (e) { if (e?.message !== '0') toast('Das hat nicht geklappt. Versuche es noch einmal.'); return ''; }   // 0: abgebrochen
+}
+
+// ---------- Bilder ----------
+const picId = ({ key, name, cat = null }) => { const own = S.icons[key || keyOf(name)]; return own === 'ohne' ? null : PICS[own] ? own : pictureFor(name, cat); };
+const pic = x => `<span class="pic-of">${picture(picId(x), x.cat ?? L.stockBy(S, keyOf(x.name))?.cat ?? L.guess(S, x.name))}</span>`;
 
 // ---------- Inventar ----------
 let stockText = '';      // Eingabe im Inventar: sucht und ergänzt zugleich
@@ -159,7 +178,7 @@ const stockById = id => S.stock.find(v => v.id === id);
 const viewStock = () => `
   <header class="head"><h1>Inventar</h1><p id="stock-count"></p>
     <form class="add" data-form="stock-add">
-      <div class="field"><input id="stock-entry" value="${esc(stockText)}" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" placeholder="Suchen oder ergänzen" aria-label="Inventar durchsuchen oder ergänzen"><button class="icon" aria-label="Ins Inventar aufnehmen">${ui('plus')}</button></div>
+      <div class="field"><input id="stock-entry" value="${esc(stockText)}" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" placeholder="Suchen oder ergänzen" aria-label="Inventar durchsuchen oder ergänzen"><button class="icon" aria-label="Ins Inventar aufnehmen">${ui('plus')}</button>${micButton('inventar')}</div>
       <button type="button" class="paste" data-do="paste" data-arg="inventar" aria-label="Ganze Liste einfügen">${ui('paste')}</button>
     </form>
   </header>
@@ -168,7 +187,7 @@ const viewStock = () => `
 function stockRow(v) {
   const i = S.items.find(x => x.key === v.key); const on = i && !i.done; const size = formatAmount(v);
   const note = on ? `Fehlt, steht auf der Liste${amountOf(i) ? `: ${amountOf(i)}` : ''}` : i ? 'Liegt schon im Wagen' : size && `Du kaufst ${size}`;
-  return `<li class="${on ? 'miss' : ''}${flash.has(v.id) ? ' flash' : ''}"><button class="tick" aria-pressed="${!!on}" data-do="stock-need" data-arg="${esc(v.id)}"><span class="put">${ui(on ? 'check' : 'plus')}</span><span><b>${esc(v.name)}</b>${note ? `<span class="note">${esc(note)}</span>` : ''}</span></button><button class="icon" data-do="stock-item" data-arg="${esc(v.id)}" aria-label="${esc(v.name)} bearbeiten">${ui('dots')}</button></li>`;
+  return `<li class="${on ? 'miss' : ''}${flash.has(v.id) ? ' flash' : ''}"><button class="tick" aria-pressed="${!!on}" data-do="stock-need" data-arg="${esc(v.id)}">${pic(v)}<span class="grow"><b>${esc(v.name)}</b>${note ? `<span class="note">${esc(note)}</span>` : ''}</span><span class="put">${ui(on ? 'check' : 'plus')}</span></button><button class="icon" data-do="stock-item" data-arg="${esc(v.id)}" aria-label="${esc(v.name)} bearbeiten">${ui('dots')}</button></li>`;
 }
 // Der Artikel, der gerade getippt wird und noch nicht im Inventar steht
 function stockDraft() {
@@ -184,17 +203,18 @@ function refreshStock() {
   const hits = S.stock.filter(v => words(v.name).join(' ').includes(q)).sort((a, b) => a.name.localeCompare(b.name, 'de'));
   const names = q ? suggest(word, ownNames(), 12).filter(n => !L.stockBy(S, keyOf(n))).slice(0, 6) : [];
   const box = $('#stock-chips'); box.hidden = !names.length;
-  box.innerHTML = names.map(n => `<button class="chip" data-do="stock-quick" data-arg="${esc(n)}">${ui('plus')}${esc(n)}</button>`).join('');
+  box.innerHTML = names.map(n => `<button class="chip" data-do="stock-quick" data-arg="${esc(n)}">${ui('plus')}${pic({ name: n })}${esc(n)}</button>`).join('');
   const d = stockDraft(); $('#stock-new').hidden = !d;
-  $('#stock-new').innerHTML = d ? `<button class="option" data-do="stock-new-cat"><span class="tile">${catIcon(d.cat)}</span><span><b style="font-weight:650">${esc(d.name)}</b><br><span class="soft small">${d.cat ? `Kommt zu ${esc(L.catInfo(S, d.cat).name)}` : 'Abteilung wählen'}</span></span><span class="state">${ui('edit')}</span></button>` : '';
+  $('#stock-new').innerHTML = d ? `<button class="option" data-do="stock-new-cat">${pic(d)}<span><b style="font-weight:650">${esc(d.name)}</b><br><span class="soft small">${d.cat ? `Kommt zu ${esc(L.catInfo(S, d.cat).name)}` : 'Abteilung wählen'}</span></span><span class="state">${ui('edit')}</span></button>` : '';
   const groups = [...CATS.map(c => c.id), ...S.custom.map(c => c.id), ''].map(cat => ({ cat, list: hits.filter(v => (v.cat || '') === cat) })).filter(g => g.list.length);
-  $('#stock').innerHTML = groups.map(g => `<section class="dept"><h3><span class="tile">${catIcon(g.cat)}</span>${esc(L.catInfo(S, g.cat).name)}</h3><ul class="stock">${g.list.map(stockRow).join('')}</ul></section>`).join('')
+  $('#stock').innerHTML = groups.map(g => `<section class="dept"><h3>${esc(L.catInfo(S, g.cat).name)}</h3><ul class="stock">${g.list.map(stockRow).join('')}</ul></section>`).join('')
     || (q ? '<p class="soft">Noch nicht im Inventar. Mit dem Plus im Feld nimmst du es auf.</p>'
       : '<div class="empty"><h2>Was soll nie ausgehen?</h2><p>Trage Klopapier, Kaffee oder Spülmittel einmal ein. Geht etwas zur Neige, tippst du es hier nur noch an und es steht auf der Einkaufsliste.</p></div>');
   flash = new Set();
 }
 // cat: selbst gewählte Abteilung für den zuletzt getippten Artikel
 function addStock(text, cat = null) {
+  const two = !cat && twoThings(text); if (two) text = two.join('\n');
   const entries = recognise(text, S); if (!entries.length) return false;
   const before = JSON.stringify(S); const put = list => { const r = L.addStock(S, list); const v = cat && L.stockBy(S, keyOf(list.at(-1).name)); if (v) L.teach(S, v, cat); return r; };
   const { added: fresh, had } = put(entries);
@@ -306,7 +326,7 @@ function viewDish() {
     <ol class="steps">${r.steps.map((t, i) => (isPart(t) ? `<li class="part"><h3>${esc(t.slice(0, -1))}</h3></li>`
       : `<li><button class="step${done.includes(i) ? ' isdone' : i === now ? ' now' : ''}" role="checkbox" aria-checked="${done.includes(i)}" data-do="step" data-arg="${i}"><span class="num">${done.includes(i) ? ui('check') : ids.indexOf(i) + 1}</span><span>${esc(t)}</span></button></li>`)).join('')}</ol>
     ${ready ? `<div class="cheer" style="padding:6px 0"><h2>Guten Appetit!</h2></div>
-    <div><h3>Ist etwas leer geworden?</h3><p class="soft small" style="margin:2px 0 10px">Tippe es an, dann steht es auf der Einkaufsliste.</p><div class="catlist">${[...new Map(r.ings.map((g, k) => [keyOf(g.name), [g.name, k]]))].map(([key, [name, k]]) => { const on = !!L.needed(S, key); return `<button class="chip${on ? ' on' : ''}" aria-pressed="${on}" data-do="used-up" data-arg="${k}">${ui(on ? 'check' : 'plus')}${esc(name)}</button>`; }).join('')}</div></div>
+    <div><h3>Ist etwas leer geworden?</h3><p class="soft small" style="margin:2px 0 10px">Tippe es an, dann steht es auf der Einkaufsliste.</p><div class="catlist">${[...new Map(r.ings.map((g, k) => [keyOf(g.name), [g.name, k]]))].map(([key, [name, k]]) => { const on = !!L.needed(S, key); return `<button class="chip${on ? ' on' : ''}" aria-pressed="${on}" data-do="used-up" data-arg="${k}">${ui(on ? 'check' : 'plus')}${pic({ name })}${esc(name)}</button>`; }).join('')}</div></div>
     <button class="btn wide" data-do="cook-close">Zur Rezeptauswahl</button>` : ''}`
     : `<div class="empty"><h2>Hier fehlt noch die Zubereitung</h2><p>Füge den Text aus deinem Rezept ein, ein Absatz je Schritt.</p><button class="btn" data-do="recipe-edit" data-arg="${esc(r.id)}">${ui('edit')}Zubereitung ergänzen</button></div>`}
     ${r.url ? `<p class="soft">Quelle: <a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">${esc(siteOf(r.url))}</a></p>` : ''}
@@ -349,7 +369,7 @@ function renderShopping() {
     const seg = i.at?.store === m.id ? i.at.seg : ''; const last = past[past.length - 1];
     if (last && last.seg === seg) last.items.push(i); else past.push({ seg, items: [i] });
   }
-  const rows = items => [...items].sort((a, b) => at(a) - at(b)).map(i => `<div class="line${i.done ? ' isdone' : ''}"><button class="tick" role="checkbox" aria-checked="${!!i.done}" data-do="tick" data-arg="${esc(i.id)}"><span class="box">${ui('check')}</span><span><b>${esc(i.name)}</b><span class="amount">${esc(amountOf(i))}</span></span></button><button class="icon" data-do="item" data-arg="${esc(i.id)}" aria-label="${esc(i.name)} bearbeiten">${ui('dots')}</button></div>`).join('');
+  const rows = items => [...items].sort((a, b) => at(a) - at(b)).map(i => `<div class="line${i.done ? ' isdone' : ''}"><button class="tick" role="checkbox" aria-checked="${!!i.done}" data-do="tick" data-arg="${esc(i.id)}"><span class="box">${ui('check')}</span>${pic(i)}<span><b>${esc(i.name)}</b><span class="amount">${esc(amountOf(i))}</span></span></button><button class="icon" data-do="item" data-arg="${esc(i.id)}" aria-label="${esc(i.name)} bearbeiten">${ui('dots')}</button></div>`).join('');
   const title = cat => `<h3>${catIcon(cat)}${esc(L.catInfo(S, cat).name)}</h3>`;
   const missing = p.missing.map(x => byId(x.id)); const first = past.length + 1; const finished = !p.stops.length && !missing.length;
   const next = p.stops[0]; const scroll = window.scrollY; const big = S.opts.bigMap;
@@ -529,15 +549,21 @@ function openSheet(name, data = null) {
   if (!sheet.open) sheet.showModal();
   placeToast();
 }
-function closeSheet() { if (sheetName === 'pasteCat') return backToPaste(); if (sheet.open) sheet.close(); }
+function closeSheet() {
+  if (sheetName === 'pasteCat') return backToPaste();
+  const { after } = (sheetName === 'picture' && sheetData) || {};   // auch ohne Auswahl geht es danach weiter
+  if (sheet.open) sheet.close();
+  after?.();
+}
 function backToPaste() { const { text, top } = sheetData; openSheet('paste', text); sheet.querySelector('.sheet-body').scrollTop = top; }
-sheet.addEventListener('cancel', e => { if (sheetName === 'pasteCat') { e.preventDefault(); backToPaste(); } });
-sheet.addEventListener('close', () => { document.body.append(toastBox); sheetName = ''; sheet.innerHTML = ''; });
+sheet.addEventListener('cancel', e => { if (['pasteCat', 'picture'].includes(sheetName)) { e.preventDefault(); closeSheet(); } });
+sheet.addEventListener('close', () => { if (sheet.open) return; document.body.append(toastBox); sheetName = drawn = ''; sheet.innerHTML = ''; });
 sheet.addEventListener('click', e => { if (e.target === sheet) closeSheet(); });
 
+let drawn = '';          // zuletzt gezeigtes Fenster, nur dort bleibt die Leseposition
 function drawSheet() {
   const [title, body, foot = ''] = SHEETS[sheetName]();
-  const top = sheet.querySelector('.sheet-body')?.scrollTop || 0;
+  const top = drawn === sheetName ? sheet.querySelector('.sheet-body').scrollTop : 0; drawn = sheetName;
   document.body.append(toastBox);
   sheet.innerHTML = `<div class="sheet-head"><h2 id="sheet-title">${esc(title)}</h2><button class="icon" data-do="close" aria-label="Schließen">${ui('x')}</button></div><div class="sheet-body">${body}</div>${foot ? `<div class="sheet-foot">${foot}</div>` : ''}`;
   sheet.querySelector('.sheet-body').scrollTop = top;
@@ -558,6 +584,15 @@ const catOptions = (isOn, act, note = () => '') => {
   return `<form data-form="custom" class="row"><input id="custom-name" maxlength="40" placeholder="Suchen oder neu anlegen" aria-label="Abteilung suchen oder neu anlegen" autocomplete="off"><button class="btn small" id="custom-add" disabled>Anlegen</button></form>
   ${[...AREAS.map(([t, ids]) => [t, ids.map(id => L.catInfo(S, id))]), ['Eigene', S.custom]].filter(([, l]) => l.length).map(([t, l]) => `<section class="area"><h3>${t}</h3><div class="cats">${l.map(tile).join('')}</div></section>`).join('')}`;
 };
+const picButton = (act, x) => `<button type="button" class="pic-edit" data-do="${act}" aria-label="Bild ändern">${pic(x)}<i>${ui('edit')}</i></button>`;
+function filterPics() {
+  const q = words($('#pic-find').value).join(' '); let any = false;
+  for (const b of sheet.querySelectorAll('.pick')) { b.hidden = !b.dataset.find.includes(q); any ||= !b.hidden; }
+  for (const a of sheet.querySelectorAll('.area')) a.hidden = !a.querySelector('.pick:not([hidden])');
+  $('#pic-none').hidden = any;
+}
+// Kennt die App kein Bild, fragt sie nach der Abteilung gleich danach. after: was nach der Auswahl geschieht
+function askPicture(x, after) { if (picId(x)) { closeSheet(); after(); } else openSheet('picture', { key: x.key, name: x.name, cat: x.cat, after }); }
 function filterCats() {
   const q = keyOf($('#custom-name').value); let same = false;
   for (const b of sheet.querySelectorAll('.cat')) { b.hidden = !!q && !b.dataset.name.includes(q); if (b.dataset.name === q) same = true; }
@@ -584,7 +619,7 @@ const SHEETS = {
     const i = byId(sheetData); const m = market(); const c = L.catInfo(S, i.cat); const sums = sumAmounts(i.parts);
     const p = m && plan(m, [{ key: i.key, cat: i.cat }]).stops[0];
     return [i.name, `
-      <form data-form="item" id="item-form" class="stack"><div><label for="item-name">Name</label><input id="item-name" required maxlength="80" value="${esc(i.name)}" autocomplete="off" enterkeyhint="done"></div>
+      <form data-form="item" id="item-form" class="stack"><div><label for="item-name">Name</label><div class="named">${picButton('item-pic', i)}<input id="item-name" required maxlength="80" value="${esc(i.name)}" autocomplete="off" enterkeyhint="done"></div></div>
       <div><label for="amount0">Menge</label>${(sums.length ? sums : [null]).map((a, k) => `<div class="amounts"><button type="button" class="icon" data-do="amount-step" data-hold data-arg="${k}-" aria-label="Weniger">${ui('minus')}</button><input id="amount${k}" class="amt" value="${esc(a ? formatAmount(a) : '')}" placeholder="1" autocomplete="off" enterkeyhint="done"><button type="button" class="icon" data-do="amount-step" data-hold data-arg="${k}+" aria-label="Mehr">${ui('plus')}</button></div>`).join('')}</div></form>
       <div><h3 style="margin-bottom:6px">Abteilung</h3><button class="option" data-do="item-cat"><span class="tile">${catIcon(i.cat)}</span><span>${esc(c.name)}</span><span class="state">${ui('edit')}</span></button></div>
       ${m ? `<div><h3 style="margin-bottom:6px">Platz in ${esc(m.name)}</h3><button class="option" data-do="item-place"><span class="tile">${ui('pin')}</span><span>${placeOf(m, i.key) ? 'Von dir festgelegt: ' : ''}${p ? `Regal ${esc(L.catInfo(S, p.seg.cat).name)}` : 'Noch unbekannt, jetzt zeigen'}</span><span class="state">${ui('edit')}</span></button></div>` : ''}
@@ -592,10 +627,18 @@ const SHEETS = {
       `<button class="btn danger" data-do="remove" data-arg="${esc(i.id)}">${ui('trash')}Entfernen</button><button class="btn" form="item-form">Fertig</button>`];
   },
   pasteCat: () => [`Wo gehört ${sheetData.name} hin?`, catOptions(id => id === sheetData.cat, 'paste-cat')],
+  picture: () => {
+    const { name, cat } = sheetData; const now = picId(sheetData);
+    const tile = p => `<button class="pick" data-do="pic-set" data-arg="${p.id}" data-find="${p.find}" aria-pressed="${p.id === now}" aria-label="${esc(p.name)}">${picture(p.id)}</button>`;
+    const order = [cat, ...CATS.map(c => c.id).filter(id => id !== cat)].map(id => [id, PIC_LIST.filter(p => p.cat === id)]).filter(([, l]) => l.length);
+    return [`Welches Bild passt zu ${name}?`, `<input id="pic-find" maxlength="40" placeholder="Suchen, zum Beispiel Flasche" aria-label="Bild suchen" autocomplete="off">
+      <button class="option" data-do="pic-set" data-arg="" aria-pressed="${!now}"><span class="pic-of">${catIcon(cat)}</span><span>${esc(cat ? `Nur das Zeichen für ${L.catInfo(S, cat).name}` : 'Ohne Bild')}</span></button>
+      ${order.map(([id, list]) => `<section class="area"><h3>${esc(L.catInfo(S, id).name)}</h3><div class="picks">${list.map(tile).join('')}</div></section>`).join('')}<p class="soft" id="pic-none" hidden>Dazu gibt es kein Bild. Versuche es mit einem anderen Wort.</p>`];
+  },
   itemCat: () => { const i = byId(sheetData); return [`Wo gehört ${i.name} hin?`, `${hintsFor(i)}<p class="soft">Die App merkt sich deine Wahl für das nächste Mal.</p>${catOptions(id => id === i.cat, 'set-cat')}`]; },
   stockItem: () => {
     const v = stockById(sheetData);
-    return [v.name, `<form data-form="stock" id="stock-form" class="stack"><div><label for="stock-name">Name</label><input id="stock-name" required maxlength="80" value="${esc(v.name)}" autocomplete="off" enterkeyhint="done"></div>
+    return [v.name, `<form data-form="stock" id="stock-form" class="stack"><div><label for="stock-name">Name</label><div class="named">${picButton('stock-pic', v)}<input id="stock-name" required maxlength="80" value="${esc(v.name)}" autocomplete="off" enterkeyhint="done"></div></div>
       <div><label for="amount0">So viel kaufst du davon</label><div class="amounts"><button type="button" class="icon" data-do="amount-step" data-hold data-arg="0-" aria-label="Weniger">${ui('minus')}</button><input id="amount0" value="${esc(formatAmount(v))}" placeholder="1" autocomplete="off" enterkeyhint="done"><button type="button" class="icon" data-do="amount-step" data-hold data-arg="0+" aria-label="Mehr">${ui('plus')}</button></div></div></form>
       <div><h3 style="margin-bottom:6px">Abteilung</h3><button class="option" data-do="stock-cat"><span class="tile">${catIcon(v.cat)}</span><span>${esc(L.catInfo(S, v.cat).name)}</span><span class="state">${ui('edit')}</span></button></div>`,
       `<button class="btn danger" data-do="stock-remove">${ui('trash')}Entfernen</button><button class="btn" form="stock-form">Fertig</button>`];
@@ -605,7 +648,7 @@ const SHEETS = {
   stockPick: () => {
     const typical = new Set(HOUSEHOLD.flatMap(([, names]) => names.map(keyOf)));
     const mine = Object.entries(S.freq).filter(([key]) => !typical.has(key)).sort((a, b) => b[1].c - a[1].c).slice(0, 24).map(([, f]) => f.name);
-    const chip = n => { const on = !!L.stockBy(S, keyOf(n)); return `<button class="chip${on ? ' on' : ''}" aria-pressed="${on}" data-do="stock-toggle" data-arg="${esc(n)}">${ui(on ? 'check' : 'plus')}${esc(n)}</button>`; };
+    const chip = n => { const on = !!L.stockBy(S, keyOf(n)); return `<button class="chip${on ? ' on' : ''}" aria-pressed="${on}" data-do="stock-toggle" data-arg="${esc(n)}">${ui(on ? 'check' : 'plus')}${pic({ name: n })}${esc(n)}</button>`; };
     return ['Was gehört zu deinem Haushalt?', [['Schon einmal auf deiner Liste', mine], ...HOUSEHOLD].filter(([, l]) => l.length).map(([title, l]) => `<div><h3 style="margin-bottom:8px">${title}</h3><div class="catlist">${l.map(chip).join('')}</div></div>`).join(''), '<button class="btn" data-do="close">Fertig</button>'];
   },
   place: () => {
@@ -638,7 +681,7 @@ const SHEETS = {
       <div class="row"><div class="stepper"><button class="icon" data-do="portion" data-arg="-1" aria-label="Weniger Portionen">${ui('minus')}</button><b>${n}</b><button class="icon" data-do="portion" data-arg="1" aria-label="Mehr Portionen">${ui('plus')}</button></div><span class="grow">${n === 1 ? 'Portion' : 'Portionen'}</span></div>
       <div><p>Welche Zutaten brauchst du? Nimm den Haken weg bei allem, was du schon zu Hause hast.</p>
       <div class="row" style="margin-top:8px"><span class="soft grow">${count} von ${r.ings.length} ausgewählt</span><button class="chip" data-do="ing-all">${count ? 'Alle abwählen' : 'Alle auswählen'}</button></div>${r.ings.some(g => home(g) && !off(g)) ? '<button class="chip" style="margin-top:8px" data-do="ing-home">Abwählen, was zu Hause ist</button>' : ''}
-      ${r.ings.map((g, k) => `<div class="line${off(g) ? '' : ' isdone'}"><button class="tick" role="checkbox" aria-checked="${!off(g)}" data-do="ing-skip" data-arg="${k}"><span class="box">${ui('check')}</span><span><b style="text-decoration:none;color:${off(g) ? 'var(--soft)' : 'inherit'}">${esc(g.name)}</b><span class="amount">${esc(formatAmount({ n: g.n && g.n * f, u: g.u }))}</span>${home(g) ? '<span class="note">Hast du laut Inventar zu Hause</span>' : ''}</span></button></div>`).join('')}</div>
+      ${r.ings.map((g, k) => `<div class="line${off(g) ? '' : ' isdone'}"><button class="tick" role="checkbox" aria-checked="${!off(g)}" data-do="ing-skip" data-arg="${k}"><span class="box">${ui('check')}</span>${pic(g)}<span><b style="text-decoration:none;color:${off(g) ? 'var(--soft)' : 'inherit'}">${esc(g.name)}</b><span class="amount">${esc(formatAmount({ n: g.n && g.n * f, u: g.u }))}</span>${home(g) ? '<span class="note">Hast du laut Inventar zu Hause</span>' : ''}</span></button></div>`).join('')}</div>
       ${m ? '' : `<button class="btn line" data-do="meal-plan" data-arg="${esc(r.id)}">${ui('week')}In den Wochenplan</button>`}<button class="btn line" data-do="cook" data-arg="${esc(r.id)}">${ui('pot')}Zubereitung ansehen</button><button class="btn line" data-do="recipe-edit" data-arg="${esc(r.id)}">${ui('edit')}Rezept bearbeiten</button>${r.url ? `<p class="soft">Quelle: <a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">${esc(siteOf(r.url))}</a></p>` : ''}`,
       `${m ? '<button class="btn danger" data-do="meal-drop">Aus dem Plan</button>' : on ? '<button class="btn danger" data-do="recipe-clear">Von der Liste</button>' : ''}<button class="btn" data-do="${m ? 'meal-put' : 'recipe-put'}"${count || (m && on) ? '' : ' disabled'}>${on ? 'Übernehmen' : `${plural(count, 'Zutat', 'Zutaten')} auf die Liste`}</button>`];
   },
@@ -746,7 +789,10 @@ function added(items, text) {
   const first = app.querySelector('.flash');
   first?.scrollIntoView({ block: 'center', behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth' });
 }
+// Zwei bekannte Wörter ohne Komma gelten als zwei Artikel, bis man sie zusammenlässt
 function addText(text) {
+  const two = twoThings(text);
+  if (two) { const before = JSON.stringify(S); const items = L.addItems(S, recognise(two.join('\n'), S)); toast(`${two.join(' und ')} getrennt eingetragen`, () => { S = L.clean(JSON.parse(before)); L.addItems(S, parseList(text)); save(); render(); }, 'Zusammenlassen'); return items; }
   const entries = recognise(text, S);
   if (!entries.length) return [];
   const before = JSON.stringify(S);
@@ -793,6 +839,15 @@ const DO = {
   frozen: () => { S.opts.frozenLast = !S.opts.frozenLast; for (const k in order) delete order[k]; save(); render(); drawSheet(); },
   demo: () => { const theme = S.opts.theme; S = demo(); S.opts.theme = theme; save(); render(); },
 
+  speak: async to => {
+    clearToast(); const heard = await listen(); if (!heard) return;
+    const text = splitWords(heard.replace(/[,.;]+(?!\d)/g, ' und '), { spoken: true, own: ownNames() }).join('\n'); const entries = recognise(text, S);
+    if (!entries.length) return toast(`„${heard.slice(0, 60)}“ habe ich nicht verstanden.`);
+    // Ist etwas unsicher, zeigt das Einfügen-Fenster erst, was angekommen ist
+    if (entries.some(e => !e.cat || e.was)) { DO.paste(to); return openSheet('paste', text); }
+    const names = entries.map(e => e.name); const what = names.length > 3 ? `${names.length} Artikel` : names.join(', ');
+    undoable(`${what} ${to === 'inventar' ? 'aufgenommen' : 'eingetragen'}`, () => { flash = new Set((to === 'inventar' ? L.addStock(S, entries).added : L.addItems(S, entries)).map(x => x.id)); });
+  },
   paste: (to = 'liste') => { pasteTo = to; choices = Object.create(null); openSheet('paste'); },
   'paste-add': () => {
     for (const p of pasted) if (choices[p.typed]?.cat) S.learned[keyOf(p.name)] = p.cat;
@@ -839,10 +894,18 @@ const DO = {
   'item-cat': () => { if (!applyItem()) return; save(); render(); assigning = false; openSheet('itemCat', sheetData); },
   assign: id => { assigning = true; openSheet('itemCat', id); },
   'rename-to': name => { const i = byId(sheetData); const old = i.name; closeSheet(); undoable(`${old} heißt jetzt ${name}`, () => L.renameItem(S, i.id, name)); },
-  'set-cat': cat => { const i = byId(sheetData); L.teach(S, i, cat); save(); render(); if (!assigning) return openSheet('item', i.id); closeSheet(); toast(`${i.name} gehört jetzt zu ${L.catInfo(S, cat).name}`); },
+  'set-cat': cat => { const i = byId(sheetData); L.teach(S, i, cat); save(); render(); if (!assigning) return openSheet('item', i.id); askPicture(i, () => toast(`${i.name} gehört jetzt zu ${L.catInfo(S, cat).name}`)); },
   'item-place': () => { if (!applyItem()) return; save(); render(); openSheet('place', sheetData); },
   'place-reset': () => { const i = byId(sheetData); delete market().places[i.key]; delete order[S.storeId]; save(); render(); openSheet('item', i.id); },
 
+  'item-pic': () => { if (!applyItem()) return; save(); render(); const { id, key, name, cat } = byId(sheetData); openSheet('picture', { key, name, cat, after: () => openSheet('item', id) }); },
+  'stock-pic': () => { if (!applyStock()) return; save(); render(); const { id, key, name, cat } = stockById(sheetData); openSheet('picture', { key, name, cat, after: () => openSheet('stockItem', id) }); },
+  'pic-set': id => {
+    const { key, name, cat } = sheetData;
+    // Was die App von selbst zeigen würde, muss nicht gespeichert werden
+    if (id === (pictureFor(name, cat) || '')) delete S.icons[key]; else S.icons[key] = id || 'ohne';
+    save(); render(); closeSheet();
+  },
   'item-stock': () => {
     if (!applyItem()) return;
     const i = byId(sheetData); const own = i.parts.find(p => p.src === 'hand' && p.n);
@@ -854,9 +917,9 @@ const DO = {
   'stock-quick': name => { addStock(lastWord(stockText).before + name); },
   'stock-item': id => openSheet('stockItem', id),
   'stock-cat': () => { if (!applyStock()) return; save(); render(); openSheet('stockCat', { id: sheetData }); },
-  'stock-set-cat': cat => { const { id, direct } = sheetData; const v = stockById(id); L.teach(S, v, cat); save(); render(); if (!direct) return openSheet('stockItem', id); closeSheet(); toast(`${v.name} gehört jetzt zu ${L.catInfo(S, cat).name}`); },
+  'stock-set-cat': cat => { const { id, direct } = sheetData; const v = stockById(id); L.teach(S, v, cat); save(); render(); if (!direct) return openSheet('stockItem', id); askPicture(v, () => toast(`${v.name} aufgenommen unter ${L.catInfo(S, cat).name}`, () => { L.putNeeded(S, v); save(); render(); }, 'Fehlt gerade')); },
   'stock-new-cat': () => { const { name, cat } = stockDraft(); openSheet('stockNew', { name, cat }); },
-  'stock-new-set': cat => { closeSheet(); addStock(stockText, cat); },
+  'stock-new-set': cat => { const { name } = sheetData; const text = stockText; const x = { key: keyOf(name), name, cat }; askPicture(x, () => addStock(text, cat)); },
   'stock-remove': () => { const v = stockById(sheetData); closeSheet(); undoable(`${v.name} aus dem Inventar genommen`, () => { S.stock = S.stock.filter(x => x !== v); }); },
   'stock-pick': () => openSheet('stockPick'),
   'stock-toggle': name => { const v = L.stockBy(S, keyOf(name)); if (v) S.stock = S.stock.filter(x => x !== v); else L.addStock(S, [{ name }]); save(); render(); drawSheet(); },
@@ -999,6 +1062,7 @@ document.addEventListener('input', e => {
   if (e.target.id === 'stock-entry') { stockText = e.target.value; refreshStock(); }
   if (e.target.id === 'custom-name') filterCats();
   if (e.target.id === 'meal-text') filterMeals();
+  if (e.target.id === 'pic-find') filterPics();
   if (e.target.id === 'paste-text') refreshPaste();
   if (e.target.id === 'load-text') refreshLoad();
 });
@@ -1053,4 +1117,5 @@ if (saved?.cook && !saved.cook.done.length) saved.cook = null;
 S = saved || (document.documentElement.dataset.demo != null ? demo() : L.fresh());
 render();
 if (damaged) openSheet('damaged');
+native?.SpeechRecognition?.available?.().then(r => { if (r.available) { hears = true; if (!sheet.open) render(); } }).catch(() => {});
 if (locked) toast('Deine Daten ließen sich nicht lesen. Schließe die App und öffne sie neu, bis dahin wird nichts gespeichert.');

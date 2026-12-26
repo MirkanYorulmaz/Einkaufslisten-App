@@ -1,3 +1,5 @@
+import { PICS } from './picture.js';
+
 // Eigene kleine Zeichnungen je Abteilung, alle auf 24 × 24
 const P = {
   obst: '<path fill="#e2402f" d="M12 7.6C9 5.6 4 7 4 12.6 4 17 7.3 21.5 9.9 21.5c1 0 1.3-.5 2.1-.5s1.1.5 2.1.5C16.7 21.5 20 17 20 12.6 20 7 15 5.6 12 7.6z"/><path fill="#7a4a24" d="M11.4 7.8c0-2.3.3-3.9 1.4-5.3l1 .7c-.8 1.1-1.1 2.6-1.1 4.6z"/><path fill="#5da33a" d="M13.2 5.6c.6-2.4 2.7-3.5 5.2-3.2-.4 2.5-2.6 3.8-5.2 3.2z"/>',
@@ -34,6 +36,9 @@ const P = {
 export const iconBody = id => (Object.hasOwn(P, id || '') && P[id]) || (id ? P.eigen : P['']);
 export const catIcon = id => `<svg class="ci" viewBox="0 0 24 24" aria-hidden="true">${iconBody(id)}</svg>`;
 
+/** Bild eines Artikels, ohne eigenes Bild das seiner Abteilung */
+export const picture = (id, cat) => (Object.hasOwn(PICS, id || '') ? `<svg class="ci" viewBox="0 0 32 32" aria-hidden="true">${PICS[id].svg}</svg>` : catIcon(cat));
+
 const U = {
   plus: 'M12 5v14M5 12h14', minus: 'M5 12h14', x: 'M6 6l12 12M18 6L6 18', check: 'M5 12.5l4.5 4.5L19 7.5', back: 'M15 5l-7 7 7 7',
   paste: 'M9 4h6v3H9zM9 5.5H6V20h12V5.5h-3M9 12h6M9 15.5h4', dots: 'M12 5.5v.01M12 12v.01M12 18.5v.01', list: 'M4 7l1.5 1.5L8 6M4 16l1.5 1.5L8 15M12 7.5h8M12 16.5h8',
@@ -42,6 +47,7 @@ const U = {
   lens: 'M10.5 17a6.5 6.5 0 1 0 0-13 6.5 6.5 0 0 0 0 13zM15.5 15.5L20.5 20.5M10.5 8v5M8 10.5h5',
   share: 'M12 15V4M8 7.5L12 3.5l4 4M6 11H5v9.5h14V11h-1',
   load: 'M12 4v11M8 11.5l4 4 4-4M5 15v5.5h14V15',
+  mic: 'M12 3.500a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0v-5a3 3 0 0 1 3-3zM5.500 11a6.500 6.500 0 0 0 13 0M12 17.500V21M8.500 21h7',
   box: 'M4 8l8-4 8 4v8.500l-8 4-8-4zM4 8l8 4 8-4M12 12v8.500M8 6l8 4',
   week: 'M4 6h16v14.500H4zM4 10.500h16M8.500 3.500v4M15.500 3.500v4M8 14.500h3M8 17.500h6',
   pot: 'M5 10.5h14v5.5a4 4 0 0 1-4 4H9a4 4 0 0 1-4-4zM3 10.5h18M9 7.5c0-2 1.5-1.5 1.5-4M13.5 7.5c0-2 1.5-1.5 1.5-4',

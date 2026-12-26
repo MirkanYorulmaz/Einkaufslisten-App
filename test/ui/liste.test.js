@@ -85,13 +85,13 @@ test('Unbekanntes und Tippfehler bei der Schnelleingabe', async t => {
   await page.click('[data-do=toast-undo]'); assert.ok(await page.isDisabled('#custom-add'));
   await page.fill('#custom-name', 'getränkexyz'); assert.equal(await page.locator('.cat:visible').count(), 0);
   await page.fill('#custom-name', 'käse'); assert.equal(await page.innerText('#custom-add'), 'Auswählen');
-  await page.fill('#custom-name', 'Bastelbedarf'); await page.click('#custom-add');
+  await page.fill('#custom-name', 'Bastelbedarf'); await page.click('#custom-add'); await page.click('[data-do=close]'); assert.match(await toast(), /gehört jetzt zu Bastelbedarf/);
   const s = await state(); assert.equal(s.custom[0].name, 'Bastelbedarf'); assert.equal(s.learned.quarzuhr, s.custom[0].id);
   await add('Zorbfix, Glitzerkram'); assert.match(await toast(), /2 Artikel kennt/);
   await add('Sahme'); await page.locator('#toast:empty').waitFor({ state: 'attached', timeout: 8000 });
   await row('Sahme').locator('[data-do=assign]').click(); await page.click('.catlist .chip >> text=Sahne'); assert.ok((await names()).includes('Sahne'));
   await page.locator('#toast:empty').waitFor({ state: 'attached', timeout: 8000 });
-  await row('Zorbfix').locator('[data-do=assign]').click(); await page.click('.cat[data-arg=haushalt]'); assert.match(await toast(), /gehört jetzt zu Haushalt/);
+  await row('Zorbfix').locator('[data-do=assign]').click(); await page.click('.cat[data-arg=haushalt]'); assert.match(await page.innerText('.sheet-head'), /Welches Bild\s+passt zu Zorbfix/); await page.click('.pick[data-arg=schwamm]'); assert.match(await toast(), /gehört jetzt zu Haushalt/); assert.equal((await page.evaluate(() => JSON.parse(localStorage.getItem('laufliste.v1')))).icons.zorbfix, 'schwamm');
 });
 
 test('Einfügen-Fenster: prüfen, zuordnen, neue Abteilung', async t => {

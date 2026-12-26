@@ -29,7 +29,7 @@ test('Tippfehler und Unbekanntes', async t => {
   const e = await enter(t, { demo: false }); const { page } = e;
   await e.put('Kafee'); assert.equal(await e.toast(), '„Kafee“ als Kaffee aufgenommen | So lassen'); await page.click('[data-do=toast-undo]'); assert.deepEqual((await e.stock()).map(v => v.name), ['Kafee']);
   await e.put('Waschmitel, Shampo'); assert.match(await e.toast(), /2 Schreibweisen/);
-  await e.put('Zorbfix'); assert.match(await page.innerText('.sheet-head'), /Wo gehört Zorbfix hin/); await page.fill('#custom-name', 'Hobbyraum'); await page.click('#custom-add'); assert.match(await e.toast(), /Zorbfix gehört jetzt zu Hobbyraum/); assert.match(await page.innerText('#stock'), /Hobbyraum/);
+  await e.put('Zorbfix'); assert.match(await page.innerText('.sheet-head'), /Wo gehört Zorbfix hin/); await page.fill('#custom-name', 'Hobbyraum'); await page.click('#custom-add'); await page.click('.pick[data-arg=werkzeug]'); assert.equal(await e.toast(), 'Zorbfix aufgenommen unter Hobbyraum | Fehlt gerade'); await page.click('[data-do=toast-undo]'); assert.ok((await e.names()).includes('Zorbfix')); assert.match(await page.innerText('#stock'), /Hobbyraum/);
   await e.put('Quaxi, Blorbi'); assert.match(await e.toast(), /2 Sachen kennen|2 Sachen kennt/); await page.click('[data-do=toast-undo]'); assert.ok(await e.isOpen());
 });
 test('Bearbeiten: Kaufmenge, Name, Abteilung, Entfernen', async t => {
@@ -72,7 +72,7 @@ test('Abteilung schon beim Eintippen wählen', async t => {
   const e = await enter(t, { demo: false }); const { page } = e; const card = () => page.innerText('#stock-new').then(s => s.replace(/\s*\n\s*/g, ' | '));
   await page.fill('#stock-entry', 'Z'); assert.ok(!(await page.isVisible('#stock-new'))); await page.fill('#stock-entry', 'Tee'); assert.equal(await card(), 'Tee | Kommt zu Kaffee & Tee');
   await page.fill('#stock-entry', 'Reis, 2 Zorbfix'); assert.equal(await card(), 'Zorbfix | Abteilung wählen'); await page.click('[data-do=stock-new-cat]'); await page.click('[data-do=close]'); assert.equal(await page.inputValue('#stock-entry'), 'Reis, 2 Zorbfix'); assert.equal(await page.locator('.stock li').count(), 0);
-  await page.click('[data-do=stock-new-cat]'); await page.click('.cat[data-arg=drogerie]'); assert.deepEqual((await e.stock()).map(v => [v.name, v.cat, v.n]), [['Reis', 'pasta', null], ['Zorbfix', 'drogerie', 2]]); assert.equal(await page.inputValue('#stock-entry'), '');
+  await page.click('[data-do=stock-new-cat]'); await page.click('.cat[data-arg=drogerie]'); await page.keyboard.press('Escape'); assert.deepEqual((await e.stock()).map(v => [v.name, v.cat, v.n]), [['Reis', 'pasta', null], ['Zorbfix', 'drogerie', 2]]); assert.equal(await page.inputValue('#stock-entry'), '');
   await page.fill('#stock-entry', 'Zorbfix'); assert.ok(!(await page.isVisible('#stock-new')), 'schon vorhanden');
   await page.fill('#stock-entry', 'Kafee'); assert.match(await card(), /^Kaffee/); await page.click('[data-do=stock-new-cat]'); await page.fill('#custom-name', 'Büro'); await page.click('#custom-add'); await page.click('[data-do=toast-undo]');
   const s = await e.state(); assert.deepEqual([s.stock.at(-1).name, s.stock.at(-1).cat], ['Kafee', s.custom[0].id]);

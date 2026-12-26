@@ -1,9 +1,9 @@
 // Macht aus eingetipptem oder eingefügtem Text einzelne Artikel mit Menge.
-import { classify, isKnown, keyOf } from './catalog.js';
+import { classify, isKnown, keyOf, PRODUCTS } from './catalog.js';
 import { check } from './spell.js';
 
 const UNITS = {
-  g: 'g', gr: 'g', gramm: 'g', kg: 'kg', kilo: 'kg', kilogramm: 'kg', ml: 'ml', l: 'l', liter: 'l', cl: 'cl', dl: 'dl',
+  pfund: 'pfund', g: 'g', gr: 'g', gramm: 'g', kg: 'kg', kilo: 'kg', kilogramm: 'kg', ml: 'ml', l: 'l', liter: 'l', cl: 'cl', dl: 'dl',
   el: 'EL', essloffel: 'EL', esslöffel: 'EL', tl: 'TL', teelöffel: 'TL',
   stk: '', stück: '', stücke: '', st: '', x: '', mal: '',
   pck: 'Pck.', pkg: 'Pck.', pkt: 'Pck.', packung: 'Pck.', packungen: 'Pck.', päckchen: 'Pck.', paket: 'Pck.', pakete: 'Pck.', pack: 'Pck.',
@@ -14,7 +14,7 @@ const UNITS = {
   zweig: 'Zweig', zweige: 'Zweig', stiel: 'Stiel', stiele: 'Stiel', stange: 'Stange', stangen: 'Stange', würfel: 'Würfel', blatt: 'Blatt', blätter: 'Blatt', topf: 'Topf', töpfe: 'Topf', ecke: 'Ecke', cm: 'cm', tasse: 'Tasse', tassen: 'Tasse',
 };
 const PLURAL = { Dose: 'Dosen', Glas: 'Gläser', Flasche: 'Flaschen', Zehe: 'Zehen', Prise: 'Prisen', Scheibe: 'Scheiben', Tüte: 'Tüten', Kopf: 'Köpfe', Tafel: 'Tafeln', Kasten: 'Kästen', Kiste: 'Kisten', Rolle: 'Rollen', Tasse: 'Tassen', Zweig: 'Zweige', Stiel: 'Stiele', Stange: 'Stangen', Topf: 'Töpfe', Netz: 'Netze' };
-export const UNIT_NAMES = new Set(['', ...Object.values(UNITS)].filter(u => u !== 'cl' && u !== 'dl'));
+export const UNIT_NAMES = new Set(['', ...Object.values(UNITS)].filter(u => !['cl', 'dl', 'pfund'].includes(u)));
 // Grenzen gegen versehentlich eingefügte Riesentexte
 const MAX_TEXT = 100000; const MAX_LINE = 300; const MAX_ITEMS = 500; const MAX_NUMBER = 99999;
 const linesOf = text => text.slice(0, MAX_TEXT).split(/\r?\n/).map(l => l.slice(0, MAX_LINE));
@@ -45,7 +45,7 @@ const tidy = s => {
 export function parseItem(text) {
   let s = text.slice(0, MAX_LINE).replace(/\u00a0/g, ' ').replace(/^\s*(?:(?:[-–•*·▢☐☑✓✔○●]|\[[ xX]?\]|\d+[.)](?=\s))\s*)+/, '').replace(/\([^)]*\)/g, ' ').trim();
   if (!s) return null;
-  s = s.replace(/^(eine?n?|einer)\s+/i, '1 ').replace(/^(halbe[rs]?)\s+/i, '½ ');
+  s = s.replace(/^(?:eine?n?\s+)?halbe[nrs]?\s+/i, '½ ').replace(/^([a-zäöü]+)(?=\s)/i, a => numberWord(a) || a);
   let n = null; let u = ''; let name = s;
   let m = s.match(FRONT);
   if (m) [n, u, name] = [toNumber(m[2] || m[1]), unitOf(m[3]), m[4]];
@@ -53,18 +53,60 @@ export function parseItem(text) {
   else if ((m = s.match(UNIT_FRONT))) [n, u, name] = [1, unitOf(m[1]), m[2]];
   name = tidy(name);
   if (!/[a-zäöüß]/i.test(name)) return null;
+  if (u === 'pfund') [n, u] = [(n || 1) * 500, 'g'];
   if (u === 'cl') [n, u] = [n * 10, 'ml'];
   if (u === 'dl') [n, u] = [n * 100, 'ml'];
   return { name: name.slice(0, 80), n, u };
 }
 
+// ---------- Aneinandergereihtes: „2 Milch Brot Käse“, wie es beim Sprechen entsteht ----------
+const NUMBERS = { ein: '1', eine: '1', einen: '1', einer: '1', zwei: '2', drei: '3', vier: '4', fünf: '5', sechs: '6', sieben: '7', acht: '8', neun: '9', zehn: '10', elf: '11', zwölf: '12', fünfzehn: '15', zwanzig: '20', anderthalb: '1,5', eineinhalb: '1,5', zweieinhalb: '2,5', hundert: '100', zweihundert: '200', dreihundert: '300', fünfhundert: '500' };
+const numberWord = w => (Object.hasOwn(NUMBERS, w.toLowerCase()) ? NUMBERS[w.toLowerCase()] : null);
+const isNumber = w => /^[\d½¼¾⅓⅔⅛][\d.,/½¼¾⅓⅔⅛]*$/.test(w) || !!numberWord(w) || /^halbe[nrs]?$/i.test(w);
+const isAmount = w => /^\d+(?:[.,]\d+)?[a-z]{1,2}$/i.test(w) && Object.hasOwn(UNITS, w.replace(/^[\d.,]+/, '').toLowerCase());
+const isUnit = w => Object.hasOwn(UNITS, w.toLowerCase());
+const SPOKEN_ONLY = /^(und|dann|noch|auch|bitte|sowie|plus|außerdem|ähm?|hm+|ich|brauche|brauchen|wir)$/i;
+const DESCRIBES = /^(?:[a-zäöü]+(?:e|er|es|en)|[Bb]io|tk|TK)$/;   // „frische Milch“, „bio Eier“
+
+/**
+ * Trennt aneinandergereihte Artikel. Getipptes nur, wenn jedes Wort sicher zugeordnet ist, sonst null.
+ * spoken: Gesprochenes wird immer getrennt, Unbekanntes steht dann für sich.
+ */
+export function splitWords(text, { spoken = false, own = [] } = {}) {
+  const mine = new Set(own.map(keyOf)); const known = w => isKnown(w) || mine.has(keyOf(w));
+  const w = text.trim().split(/\s+/).filter(Boolean).slice(0, 400); const out = []; let before = []; let amounts = 0;
+  const loose = () => { if (before.some(x => !isNumber(x))) out.push(before.join(' ')); before = []; };
+  for (let i = 0; i < w.length;) {
+    const counted = before.length && isNumber(before.at(-1));
+    if (isNumber(w[i]) || isAmount(w[i])) { if (!counted) loose(); before.push(w[i++]); amounts++; continue; }
+    if (counted && isUnit(w[i]) && i + 1 < w.length) { before.push(w[i++]); continue; }
+    if (spoken && SPOKEN_ONLY.test(w[i])) { loose(); i++; continue; }
+    let len = Math.min(4, w.length - i); while (len && !known(w.slice(i, i + len).join(' '))) len--;
+    // „Apfel Mus“: zusammen bekannt, einzeln nicht
+    if (len < 2 && i + 1 < w.length && !(len && known(w[i + 1])) && known(w[i] + w[i + 1].toLowerCase())) { out.push([...before, w[i] + w[i + 1].toLowerCase()].join(' ')); before = []; i += 2; continue; }
+    if (len) { out.push([...before, ...w.slice(i, i + len)].join(' ')); before = []; i += len; continue; }
+    if (DESCRIBES.test(w[i]) || (!i && DESCRIBES.test(w[i].toLowerCase())) || (isUnit(w[i]) && i + 1 < w.length)) { before.push(w[i++]); continue; }
+    if (!spoken) return null;
+    out.push([...before, w[i++]].join(' ')); before = [];
+  }
+  if (before.length && !spoken) return null;
+  loose();
+  return spoken || out.length > 2 || (out.length === 2 && amounts > (isNumber(w[0]) || isAmount(w[0]) ? 1 : 0)) ? out : null;
+}
+
+const FORMS = new Set(PRODUCTS.map(p => p.plain));
+/** Zwei bekannte Artikel ohne Komma, „Milch Brot“. Könnte auch einer sein, deshalb fragt die App nach. */
+export function twoThings(text) {
+  const all = text.trim().split(/\s+/); const w = all.slice(-2); const lead = all.slice(0, -2);   // „2 Milch Brot“
+  if (w.length < 2 || lead.length > 2 || !lead.every((x, i) => (i ? isUnit(x) : isNumber(x) || isAmount(x))) || isKnown(w.join(' ')) || !w.every(isKnown)) return null;
+  // Ganze Wörter, keine Wortstämme: „Erdbeer Joghurt“ ist ein Artikel
+  const whole = w.every(x => { const f = x.toLowerCase().replace(/ß/g, 'ss').normalize('NFD').replace(/[\u0300-\u036f]/g, ''); return ['', 'n', 'e', 's'].some(end => FORMS.has(f + end)); });
+  return whole && classify(w[0]) !== classify(w[1]) ? [[...lead, w[0]].join(' '), w[1]] : null;
+}
+
 const splitLine = line => line
   .split(/;|,(?!\d)|\s+(?:und|&)\s+(?=\S)/i)
-  .flatMap(part => {
-    // Diktiert ohne Komma: „Milch Butter Brot“ nur trennen, wenn jedes Wort für sich bekannt ist
-    const w = part.trim().split(/\s+/);
-    return w.length > 2 && !isKnown(part) && w.every(isKnown) ? w : [part];
-  });
+  .flatMap(part => (/\s/.test(part.trim()) && !isKnown(part) && splitWords(part)) || [part]);
 
 /** Freier Text, z. B. eine Notiz oder Nachricht. Überschriften („Obst:“) werden übersprungen. */
 export function parseList(text) {

@@ -66,9 +66,9 @@ export const isKnown = name => {
   return single.has(key) || phrases.some(([p]) => p === key);
 };
 
-const longest = (word, test, min) => {
+const longest = (word, test, min, known) => {
   let best = null;
-  for (const [key, id] of single) {
+  for (const [key, id] of known) {
     if ((key.length >= min || key === 'tee' || key === 'eis') && (!best || key.length > best[0].length) && test(word, key)) best = [key, id];
   }
   return best && best[1];
@@ -91,12 +91,13 @@ export function classify(name, learned = {}, unit = '', strict = false) {
   return id;
 }
 
-function matchWords(list, strict) {
+/** Ordnet Wörter über ihr Ende zu. known: Nachschlagetabelle von Schlüssel auf Kennung, für Abteilungen wie für Bilder */
+export function matchWords(list, strict = false, known = single) {
   const back = [...list].reverse();
-  for (const w of back) if (single.has(w)) return single.get(w);
+  for (const w of back) if (known.has(w)) return known.get(w);
   // Im Deutschen entscheidet das Wortende: Apfelsaft ist Saft, Kirschtomaten sind Tomaten
-  for (const w of back) { const id = longest(w, (a, k) => a.endsWith(k), 4); if (id) return id; }
-  if (!strict) for (const w of back) { const id = longest(w, (a, k) => a.startsWith(k), 5); if (id) return id; }
+  for (const w of back) { const id = longest(w, (a, k) => a.endsWith(k), 4, known); if (id) return id; }
+  if (!strict) for (const w of back) { const id = longest(w, (a, k) => a.startsWith(k), 5, known); if (id) return id; }
   return null;
 }
 
