@@ -501,7 +501,7 @@ function editorDown(e) {
   else drag = { ...base, kind: 'draw' };
   $('#plan').setPointerCapture(e.pointerId);
   if (drag.kind !== 'move') return;
-  const { seg } = e.target.closest('[data-seg]')?.dataset || {}; endPress(); press = setTimeout(openShelfMenu, 500, seg ? seg.slice(editor.sel.length + 1) : '');
+  const { seg } = e.target.closest('[data-seg]')?.dataset || {}; endPress(); press = setTimeout(openShelfMenu, S.opts.hold, seg ? seg.slice(editor.sel.length + 1) : '');
   drawEditor();
 }
 function editorMove(e) {
@@ -820,6 +820,7 @@ const SHEETS = {
   settings: () => ['Einstellungen', `
     <div><h3 style="margin-bottom:10px">Aussehen</h3>${lookGrid()}</div>
     <button class="switch" role="switch" aria-checked="${S.opts.frozenLast}" data-do="frozen"><span><b style="font-weight:600">Tiefkühl zuletzt</b><br><span class="soft small">Gefrorenes kommt kurz vor der Kasse dran, auch wenn der Weg dadurch länger wird.</span></span><i></i></button>
+    <div class="row"><span class="grow"><b style="font-weight:600">Gedrückt halten</b><br><span class="soft small">So lange hältst du im Marktplan ein Regal, bis das Menü aufgeht.</span></span><div class="stepper hold"><button class="icon" data-do="hold-time" data-arg="-1" aria-label="Kürzer halten"${S.opts.hold <= L.HOLD[0] ? ' disabled' : ''}>${ui('minus')}</button><b>${formatAmount({ n: S.opts.hold / 1000, u: '' })} s</b><button class="icon" data-do="hold-time" data-arg="1" aria-label="Länger halten"${S.opts.hold >= L.HOLD[1] ? ' disabled' : ''}>${ui('plus')}</button></div></div>
     <div><h3>Sicherung</h3><p class="soft small" style="margin:2px 0 10px">Alles liegt nur auf diesem Gerät. Mit einer Sicherung nimmst du Liste, Inventar, Rezepte, Wochenplan und Märkte auf ein anderes mit.</p><div class="row wrap"><button class="btn line small" data-do="export">Sicherung kopieren</button><button class="btn line small" data-do="import">Sicherung einspielen</button></div></div>
     <div><h3>Selbst Angelegtes</h3><p class="soft small" style="margin:2px 0 10px">Eigene Artikel und Abteilungen ansehen und löschen.</p><button class="btn line small" data-do="mine"${hasOwn() ? '' : ' disabled'}>${hasOwn() ? 'Verwalten' : 'Noch nichts angelegt'}</button></div>
     <button class="btn danger" data-do="wipe">App zurücksetzen</button>`],
@@ -943,6 +944,7 @@ const DO = {
   'cat-pic': icon => { sheetData.icon = icon; showLook(); },
   'drop-cat': id => { undoable(`${L.catInfo(S, id).name} gelöscht`, () => L.dropCat(S, id)); drawSheet(); },
   look: id => { S.opts.theme = id; save(); render(); drawSheet(); },
+  'hold-time': d => { const [min, max, step] = L.HOLD; S.opts.hold = Math.min(max, Math.max(min, S.opts.hold + Number(d) * step)); save(); drawSheet(); },
   frozen: () => { S.opts.frozenLast = !S.opts.frozenLast; for (const k in order) delete order[k]; save(); render(); drawSheet(); },
   demo: () => { const theme = S.opts.theme; S = demo(); S.opts.theme = theme; save(); render(); },
 

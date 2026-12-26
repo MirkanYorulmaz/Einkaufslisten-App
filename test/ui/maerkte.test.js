@@ -162,7 +162,7 @@ test('Gedrückt halten auf einem Regal öffnet das Menü, Ziehen verschiebt weit
   const e = await enter(t); const { page } = e; const count = async () => (await e.market()).shelves.length; const n = await count(); const title = () => page.innerText('#sheet-title');
   const hold = async (cat, [dx, dy] = [0, 0]) => {
     await page.evaluate(() => window.scrollTo(0, 0)); const b = await page.locator(`#plan [data-seg$="/${cat}"] >> nth=0`).boundingBox(); const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
-    await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + 3, y + 2); if (dx || dy) await page.mouse.move(x + dx, y + dy, { steps: 4 }); await wait(650); await page.mouse.up();
+    await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + 3, y + 2); if (dx || dy) await page.mouse.move(x + dx, y + dy, { steps: 4 }); await wait(1150); await page.mouse.up();
   };
   const before = await e.shelf('fisch'); await hold('fisch'); assert.equal(await title(), 'Fisch'); assert.deepEqual(await e.shelf('fisch'), before, 'Zittern verschiebt nichts'); assert.equal(await page.locator('#sheet [data-do=cat-edit]').count(), 0);
   await page.click('text=Fisch aus dem Regal nehmen'); assert.equal(await e.shelf('fisch'), undefined); await page.click('[data-do=toast-undo]'); assert.deepEqual(await e.shelf('fisch'), before);
@@ -177,8 +177,16 @@ test('Gedrückt halten mit dem Finger: Loslassen tippt im Menü nichts an', asyn
   const e = await enter(t); const { page } = e; const touch = await page.context().newCDPSession(page); const n = (await e.market()).shelves.length;
   for (const cat of ['brot', 'obst', 'tk', 'wasser']) {
     const b = await page.locator(`#plan [data-seg$="/${cat}"] >> nth=0`).boundingBox();
-    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: b.x + b.width / 2, y: b.y + b.height / 2 }] }); await wait(700); await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await wait(100);
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: b.x + b.width / 2, y: b.y + b.height / 2 }] }); await wait(1150); await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await wait(100);
     assert.ok(await e.isOpen(), cat); assert.match(await page.innerText('.sheet-body'), /Regal kopieren/); await page.tap('#sheet [data-do=close]'); assert.equal(await e.isOpen(), false); await wait(100);
   }
   assert.equal((await e.market()).shelves.length, n);
+});
+
+test('Haltedauer: eine Sekunde, in den Einstellungen änderbar', async t => {
+  const e = await open(t); const { page, state } = e; const label = () => page.innerText('.stepper.hold b');
+  const hold = async ms => { await e.tab('Märkte'); await page.click('text=Einrichten'); const b = await page.locator('#plan [data-seg$="/tk"]').boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await wait(ms); await page.mouse.up(); const on = await e.isOpen(); if (on) await page.click('#sheet [data-do=close]'); await page.click('.bar [data-do=leave]'); await e.tab('Liste'); return on; };
+  assert.equal(await hold(700), false, 'eine Sekunde ist noch nicht um'); await page.click('[data-do=settings]'); assert.equal(await label(), '1 s');
+  await page.click('[aria-label="Kürzer halten"]'); assert.equal(await label(), '0,75 s'); await page.click('[aria-label="Kürzer halten"]'); assert.ok(await page.isDisabled('[aria-label="Kürzer halten"]')); assert.equal((await state()).opts.hold, 500); await page.click('#sheet [data-do=close]');
+  assert.equal(await hold(700), true); await page.click('[data-do=settings]'); for (let i = 0; i < 6; i++) await page.click('[aria-label="Länger halten"]'); assert.equal(await label(), '2 s'); assert.ok(await page.isDisabled('[aria-label="Länger halten"]'));
 });
