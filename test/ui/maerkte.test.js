@@ -157,3 +157,39 @@ test('Eigene Abteilung: Farbe, Symbol und Name beim Anlegen und danach', async t
   assert.deepEqual([(await own()).name, (await own()).group, (await own()).icon], ['Haar', 'kuehl', icon]); assert.equal(await page.locator('#plan .seg.g-kuehl text:text-is("Haar")').count(), 1);
   await page.click('text=Haar bearbeiten'); await page.click('[aria-label=Gelb]'); await page.click('#sheet [data-do=close]'); assert.equal((await own()).group, 'kuehl', 'X verwirft');
 });
+
+test('Gedrückt halten auf einem Regal öffnet das Menü, Ziehen verschiebt weiter', async t => {
+  const e = await enter(t); const { page } = e; const count = async () => (await e.market()).shelves.length; const n = await count(); const title = () => page.innerText('#sheet-title');
+  const hold = async (cat, [dx, dy] = [0, 0]) => {
+    await page.evaluate(() => window.scrollTo(0, 0)); const b = await page.locator(`#plan [data-seg$="/${cat}"] >> nth=0`).boundingBox(); const [x, y] = [b.x + b.width / 2, b.y + b.height / 2];
+    await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + 3, y + 2); if (dx || dy) await page.mouse.move(x + dx, y + dy, { steps: 4 }); await wait(1150); await page.mouse.up();
+  };
+  const before = await e.shelf('fisch'); await hold('fisch'); assert.equal(await title(), 'Fisch'); assert.deepEqual(await e.shelf('fisch'), before, 'Zittern verschiebt nichts'); assert.equal(await page.locator('#sheet [data-do=cat-edit]').count(), 0);
+  await page.click('text=Fisch aus dem Regal nehmen'); assert.equal(await e.shelf('fisch'), undefined); await page.click('[data-do=toast-undo]'); assert.deepEqual(await e.shelf('fisch'), before);
+  await hold('tk'); await page.click('text=Regal kopieren'); assert.equal(await count(), n + 1); assert.equal(await e.isOpen(), false);
+  await hold('brot'); await page.click('text=Regal löschen'); assert.equal(await count(), n); assert.equal(await e.toast(), 'Regal gelöscht | Rückgängig'); await page.click('[data-do=toast-undo]'); assert.equal(await count(), n + 1);
+  await hold('brot'); await page.click('text=Abteilungen im Regal auswählen'); await page.fill('#custom-name', 'Asia'); await page.click('#custom-add'); await e.foot(); await e.foot();
+  await hold((await e.state()).custom[0].id); assert.equal(await title(), 'Asia'); await page.click('text=Name, Farbe und Symbol'); await page.fill('#cat-name', 'Asien'); await e.foot(); assert.equal(await title(), 'Asien'); await page.click('#sheet [data-do=close]');
+  const at = await e.shelf('milch'); await hold('milch', [45, 0]); assert.equal(await e.isOpen(), false, 'wer zieht, will verschieben'); assert.ok((await e.shelf('milch')).x >= at.x);
+});
+
+test('Gedrückt halten mit dem Finger: Loslassen tippt im Menü nichts an', async t => {
+  const e = await enter(t); const { page } = e; const touch = await page.context().newCDPSession(page); const n = (await e.market()).shelves.length;
+  for (const cat of ['brot', 'obst', 'tk', 'wasser']) {
+    const b = await page.locator(`#plan [data-seg$="/${cat}"] >> nth=0`).boundingBox();
+    await touch.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: b.x + b.width / 2, y: b.y + b.height / 2 }] }); await wait(1150); await touch.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] }); await wait(100);
+    assert.ok(await e.isOpen(), cat); assert.match(await page.innerText('.sheet-body'), /Regal kopieren/); await page.tap('#sheet [data-do=close]'); assert.equal(await e.isOpen(), false); await wait(100);
+  }
+  assert.equal((await e.market()).shelves.length, n);
+});
+
+test('Haltedauer: eine Sekunde, in den Einstellungen änderbar', async t => {
+  const e = await open(t); const { page, state } = e; const label = () => page.inputValue('#hold-secs');
+  const hold = async ms => { await e.tab('Märkte'); await page.click('text=Einrichten'); const b = await page.locator('#plan [data-seg$="/tk"]').boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await wait(ms); await page.mouse.up(); const on = await e.isOpen(); if (on) await page.click('#sheet [data-do=close]'); await page.click('.bar [data-do=leave]'); await e.tab('Liste'); return on; };
+  const type = async text => { await page.fill('#hold-secs', text); await page.press('#hold-secs', 'Enter'); return label(); }; const saved = async () => (await state()).opts.hold;
+  assert.equal(await hold(750), false, 'eine Sekunde ist noch nicht um'); await page.click('[data-do=settings]'); assert.equal(await label(), '1');
+  assert.equal(await type('0,65'), '0,65'); assert.equal(await saved(), 650); await page.click('#sheet [data-do=close]'); assert.equal(await hold(850), true); assert.equal(await hold(450), false);
+  await page.click('[data-do=settings]'); assert.equal(await label(), '0,65'); await page.click('[aria-label="Länger halten"]'); assert.equal(await label(), '0,75'); await page.click('[aria-label="Kürzer halten"]'); assert.equal(await label(), '0,5');
+  assert.equal(await type('0.8 s'), '0,8'); assert.equal(await type('9'), '3'); assert.match(await e.toast(), /0,3 bis 3 Sekunden/); assert.ok(await page.isDisabled('[aria-label="Länger halten"]')); assert.equal(await type('0'), '0,3'); assert.ok(await page.isDisabled('[aria-label="Kürzer halten"]'));
+  assert.equal(await type('kurz'), '0,3'); assert.equal(await type(''), '0,3'); await page.fill('#hold-secs', '1,2'); await page.click('#sheet [data-do=close]'); assert.equal(await e.isOpen(), false); assert.equal(await saved(), 1200);
+});
