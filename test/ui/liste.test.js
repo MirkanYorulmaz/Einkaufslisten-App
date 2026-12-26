@@ -165,3 +165,9 @@ test('Reihenfolge der Leiste unten', async t => {
   const { page } = await open(t);
   assert.deepEqual((await page.locator('nav button').allInnerTexts()).map(s => s.trim()), ['Liste', 'Inventar', 'Märkte', 'Rezepte', 'Kochen']);
 });
+
+test('Einstellungen: nichts überlappt auf schmalen Handys', async t => {
+  const { page } = await open(t); await page.click('[data-do=settings]');
+  const { over, text } = await page.evaluate(() => { const all = [...document.querySelectorAll('.sheet-body > *')].map(e => e.getBoundingClientRect()); const s = document.querySelector('.switch'); return { over: all.slice(1).some((r, i) => r.top < all[i].bottom), text: s.scrollHeight <= s.clientHeight }; });
+  assert.deepEqual([over, text], [false, true]);
+});
