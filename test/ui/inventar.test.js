@@ -78,3 +78,12 @@ test('Abteilung schon beim Eintippen wählen', async t => {
   const s = await e.state(); assert.deepEqual([s.stock.at(-1).name, s.stock.at(-1).cat], ['Kafee', s.custom[0].id]);
   await page.fill('#stock-entry', 'Seife'); await page.click('[data-do=stock-new-cat]'); assert.equal(await page.locator('.cat[aria-pressed=true]').getAttribute('data-arg'), 'drogerie'); await page.click('.cat[data-arg=haushalt]'); assert.equal(await e.toast(), 'Seife aufgenommen unter Haushalt & Putzen | Fehlt gerade');
 });
+test('Von der Liste aus etwas aus dem Inventar holen', async t => {
+  const e = await open(t); const { page } = e; const chip = n => page.locator(`#sheet .chip:has-text("${n}")`);
+  await page.click('text=Aus dem Inventar'); assert.equal(await page.locator('#sheet .chip').count(), 17); assert.equal(await page.locator('#sheet .chip.on').count(), 3);
+  await chip('Zahnpasta').click(); assert.equal(await chip('Zahnpasta').getAttribute('aria-pressed'), 'true'); assert.ok((await e.names()).includes('Zahnpasta'));
+  await chip('Zahnpasta').click(); assert.ok(!(await e.names()).includes('Zahnpasta')); await page.click('[data-do=toast-undo]'); assert.equal(await chip('Zahnpasta').getAttribute('aria-pressed'), 'true');
+  await e.foot(); assert.equal(await e.isOpen(), false); assert.equal(await e.row('Zahnpasta').count(), 1);
+  await page.fill('#entry', 'Mil'); assert.equal(await page.locator('[data-do=from-stock]').count(), 0);
+  const leer = await open(t, { demo: false }); await leer.page.click('text=Aus dem Inventar'); await leer.page.click('text=Inventar füllen'); assert.equal(await leer.page.innerText('h1'), 'Inventar');
+});
