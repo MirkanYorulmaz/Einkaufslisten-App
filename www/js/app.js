@@ -429,7 +429,8 @@ function renderEditor() {
   svg.addEventListener('pointerdown', editorDown);
   svg.addEventListener('pointermove', editorMove);
   svg.addEventListener('pointerup', editorUp);
-  svg.addEventListener('pointercancel', () => { if (drag) { Object.assign(editor.store, JSON.parse(drag.before)); drag = null; drawEditor(); } });
+  svg.addEventListener('contextmenu', e => e.preventDefault());
+  svg.addEventListener('pointercancel', () => { endPress(); if (drag) { Object.assign(editor.store, JSON.parse(drag.before)); drag = null; drawEditor(); } });
 }
 function drawEditor(draft) {
   const m = editor.store;
@@ -454,7 +455,7 @@ function drawEditor(draft) {
     <div class="tools"><button data-do="shelf-turn">${ui('turn')}Drehen</button><button data-do="shelf-copy">${ui('copy')}Kopieren</button><button data-do="shelf-delete">${ui('trash')}Löschen</button><button data-do="shelf-done">${ui('check')}Fertig</button></div>
     <div class="row lean"><span class="grow"><b>Schräg stellen</b><br><span class="soft small">Oder im Plan am Griff mit dem runden Pfeil drehen. Der Griff gegenüber ändert die Größe.</span></span><div class="stepper"><button class="icon" data-do="shelf-lean" data-arg="-15" aria-label="Nach links neigen"${(s.a || 0) <= -45 ? ' disabled' : ''}>${ui('minus')}</button><b>${s.a || 0}°</b><button class="icon" data-do="shelf-lean" data-arg="15" aria-label="Nach rechts neigen"${(s.a || 0) >= 45 ? ' disabled' : ''}>${ui('plus')}</button></div></div>`
     : `<h2>Passt der Aufbau?</h2>
-    <p>${editor.zoom ? 'Mit der Lupe verschiebst du auf freier Fläche den Ausschnitt. Neue Regale ziehst du ohne Lupe auf.' : 'Ziehe auf einer freien Fläche ein neues Regal auf.'} Tippe ein Regal an, um es zu verschieben oder zu füllen. Eingang und Kasse kannst du auch ziehen.</p>${warn}
+    <p>${editor.zoom ? 'Mit der Lupe verschiebst du auf freier Fläche den Ausschnitt. Neue Regale ziehst du ohne Lupe auf.' : 'Ziehe auf einer freien Fläche ein neues Regal auf.'} Tippe ein Regal an, um es zu verschieben oder zu füllen. Halte es gedrückt, um es zu kopieren, zu löschen oder zu bearbeiten. Eingang und Kasse kannst du auch ziehen.</p>${warn}
     ${open.length ? `<div><h3>Noch nicht eingezeichnet</h3><p class="soft small" style="margin:2px 0 10px">Tippe auf eine Abteilung, dann bekommt sie ein neues Regal.</p><div class="catlist">${open.map(c => chip(c, 'place-cat', 'plus')).join('')}</div></div>` : '<p class="soft">Alle Abteilungen haben einen Platz.</p>'}
     <button class="btn wide" data-do="leave">Fertig</button>`;
 }
@@ -472,6 +473,16 @@ function travel(from, to) {
 function commit() { L.dropStalePlaces(editor.store); editor.store.sample = false; delete order[editor.store.id]; save(); }
 
 let drag = null;
+let press = null;        // Gedrückt halten auf einem Regal öffnet das Menü, Ziehen verschiebt es
+const endPress = () => { clearTimeout(press); press = null; };
+function openShelfMenu(cat) {
+  press = null; if (!drag || drag.moved) return;
+  drag = null; letGo = true; drawEditor(); openSheet('shelfMenu', cat);
+}
+// Das Menü geht unter dem Finger auf. Das Loslassen darf darin nichts antippen.
+let letGo = false;
+window.addEventListener('pointerdown', () => { letGo = false; }, true);
+window.addEventListener('click', e => { if (letGo) { letGo = false; e.stopPropagation(); e.preventDefault(); } }, true);
 // Verschiebungen bis drei Felder, die nächsten zuerst: Beim Drehen darf ein Regal etwas ausweichen
 const NEAR = Array.from({ length: 49 }, (_, i) => [i % 7 - 3, Math.floor(i / 7) - 3]).sort((a, b) => Math.hypot(...a) - Math.hypot(...b));
 function cellAt(e) {
@@ -482,17 +493,21 @@ function editorDown(e) {
   if (drag || (e.button ?? 0) !== 0) return;
   const p = cellAt(e); const m = editor.store;
   const door = e.target.closest('[data-door]'); const grip = e.target.closest('[data-grip]'); const shelf = e.target.closest('[data-shelf]');
-  const base = { p, before: JSON.stringify(m), moved: false, id: e.pointerId };
+  const base = { p, before: JSON.stringify(m), moved: false, id: e.pointerId, at: [e.clientX, e.clientY] };
   if (grip) drag = { ...base, kind: grip.dataset.grip, from: { ...sel() } };
   else if (door) drag = { ...base, kind: door.dataset.door, from: { ...m[door.dataset.door] } };
   else if (shelf) { editor.sel = shelf.dataset.shelf; drag = { ...base, kind: 'move', from: { ...sel() } }; }
   else if (editor.zoom) { const b = $('.editbox'); drag = { ...base, kind: 'pan', x: e.clientX, y: e.clientY, left: b.scrollLeft, top: b.scrollTop }; }
   else drag = { ...base, kind: 'draw' };
   $('#plan').setPointerCapture(e.pointerId);
-  if (shelf) drawEditor();
+  if (drag.kind !== 'move') return;
+  const { seg } = e.target.closest('[data-seg]')?.dataset || {}; endPress(); press = setTimeout(openShelfMenu, 500, seg ? seg.slice(editor.sel.length + 1) : '');
+  drawEditor();
 }
 function editorMove(e) {
   if (!drag || e.pointerId !== drag.id) return;
+  if (press && Math.hypot(e.clientX - drag.at[0], e.clientY - drag.at[1]) > 8) endPress();   // Finger zittern etwas
+  if (press) return;
   if (drag.kind === 'pan') { const b = $('.editbox'); b.scrollLeft = drag.left + drag.x - e.clientX; b.scrollTop = drag.top + drag.y - e.clientY; if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 6) drag.panned = true; return; }
   const p = cellAt(e); const m = editor.store;
   const dx = Math.round(p.x - drag.p.x); const dy = Math.round(p.y - drag.p.y);
@@ -538,6 +553,7 @@ function editorMove(e) {
   if (['x', 'y', 'w', 'h'].some(k => next[k] !== s[k])) { Object.assign(s, next); drag.moved = true; drawEditor(); }
 }
 function editorUp(e) {
+  endPress();
   if (!drag || e.pointerId !== drag.id) return;
   const d = drag; drag = null;
   if (d.kind === 'draw') {
@@ -787,6 +803,17 @@ const SHEETS = {
     const m = editor.store;
     return ['Markt anpassen', `<form data-form="rename" class="stack"><div><label for="m-rename">Name und Ort</label><div class="row"><input id="m-rename" required maxlength="80" value="${esc(m.name)}"><button class="btn small">Ändern</button></div></div></form>
       <button class="btn line" data-do="mirror">${ui('flip')}Plan spiegeln</button><button class="btn danger" data-do="market-delete">${ui('trash')}Markt löschen</button>`];
+  },
+  shelfMenu: () => {
+    const s = sel(); const cat = s.cats.includes(sheetData) ? sheetData : ''; const c = L.catInfo(S, cat); const many = s.cats.length > 1;
+    const row = (act, icon, text, arg = '') => `<button class="option" data-do="${act}" data-arg="${esc(arg)}"><span class="tile">${ui(icon)}</span><span>${esc(text)}</span></button>`;
+    return [cat ? c.name : 'Leeres Regal', `<div class="options">
+      ${S.custom.includes(c) ? row('cat-edit', 'edit', 'Name, Farbe und Symbol ändern', cat) : ''}
+      ${row('shelf-cats', 'list', 'Abteilungen im Regal auswählen')}
+      ${row('menu-copy', 'copy', 'Regal kopieren')}
+      ${row('menu-turn', 'turn', 'Regal drehen')}
+      ${many ? row('menu-out', 'x', `${c.name} aus dem Regal nehmen`, cat) : ''}</div>`,
+      `<button class="btn danger" data-do="menu-delete">${ui('trash')}Regal löschen</button>`];
   },
   cats: () => { const s = sel(); const other = new Set(editor.store.shelves.filter(x => x !== s).flatMap(x => x.cats)); return ['Was steht hier?', catOptions(id => s.cats.includes(id), 'shelf-toggle-cat', id => (other.has(id) ? '<small>schon im Plan</small>' : '')), '<button class="btn" data-do="close">Fertig</button>']; },
 
@@ -1090,6 +1117,10 @@ const DO = {
   },
   'shelf-copy': () => { const s = sel(); const p = spot(editor.store, s.w, s.h, s, s.a); if (!p) return toast('Für eine Kopie ist kein Platz mehr.'); remember(); addShelf(p, [...s.cats]); if (!s.cats.length) closeSheet(); },
   'shelf-delete': () => { remember(); editor.store.shelves = editor.store.shelves.filter(s => s.id !== editor.sel); editor.sel = null; commit(); drawEditor(); },
+  'menu-copy': () => { closeSheet(); DO['shelf-copy'](); },
+  'menu-turn': () => { closeSheet(); DO['shelf-turn'](); },
+  'menu-out': id => { closeSheet(); DO['shelf-remove-cat'](id); toast(`${L.catInfo(S, id).name} aus dem Regal genommen`, () => DO.undo()); },
+  'menu-delete': () => { closeSheet(); DO['shelf-delete'](); toast('Regal gelöscht', () => DO.undo()); },
   'shelf-done': () => { editor.sel = null; drawEditor(); },
   'place-cat': id => { const m = editor.store; const c = { x: m.w / 2, y: m.h / 2 }; const p = spot(m, 2, 4, c) || spot(m, 4, 2, c) || spot(m, 1, 1, c); if (!p) return toast('Kein Platz mehr. Vergrößere den Markt über dem Plan.'); remember(); addShelf(p, [id]); },
 
