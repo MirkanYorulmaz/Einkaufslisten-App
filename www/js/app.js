@@ -150,8 +150,8 @@ function refreshChips() {
   const box = $('#chips'); if (!box) return;
   const { value } = $('#entry'); const { before, word } = lastWord(value);
   const names = value.trim() ? suggest(word, ownNames()) : L.favourites(S);
-  box.hidden = !names.length;
-  box.innerHTML = names.map(n => `<button class="chip" data-do="quick" data-arg="${esc(before + n)}">${ui('plus')}${pic({ name: n })}${esc(n)}</button>`).join('');
+  const typing = !!value.trim(); box.hidden = typing && !names.length;
+  box.innerHTML = (typing ? '' : `<button class="chip from" data-do="from-stock">${ui('box')}Aus dem Inventar</button>`) + names.map(n => `<button class="chip" data-do="quick" data-arg="${esc(before + n)}">${ui('plus')}${pic({ name: n })}${esc(n)}</button>`).join('');
 }
 
 // ---------- Spracheingabe ----------
@@ -681,6 +681,12 @@ const SHEETS = {
   },
   stockCat: () => { const v = stockById(sheetData.id); return [`Wo gehört ${v.name} hin?`, `<p class="soft">Die App merkt sich deine Wahl für das nächste Mal.</p>${catOptions(id => id === v.cat, 'stock-set-cat')}`]; },
   stockNew: () => [`Wo gehört ${sheetData.name} hin?`, catOptions(id => id === sheetData.cat, 'stock-new-set')],
+  fromStock: () => {
+    if (!S.stock.length) return ['Aus dem Inventar', '<p>Dein Inventar ist noch leer. Trage dort ein, was ihr regelmäßig braucht, dann setzt du es hier mit einem Tipp auf die Liste.</p>', '<button class="btn" data-do="to-stock">Inventar füllen</button>'];
+    const list = [...S.stock].sort((a, b) => a.name.localeCompare(b.name, 'de'));
+    const groups = [...CATS.map(c => c.id), ...S.custom.map(c => c.id), ''].map(cat => [cat, list.filter(v => (v.cat || '') === cat)]).filter(([, l]) => l.length);
+    return ['Aus dem Inventar', `<p>Tippe an, was fehlt. Was einen Haken hat, steht schon auf der Liste.</p>${groups.map(([cat, l]) => `<div><h3 style="margin-bottom:8px">${esc(L.catInfo(S, cat).name)}</h3><div class="catlist">${l.map(v => { const on = !!L.needed(S, v.key); return `<button class="chip${on ? ' on' : ''}" aria-pressed="${on}" data-do="from-stock-need" data-arg="${esc(v.id)}">${ui(on ? 'check' : 'plus')}${pic(v)}${esc(v.name)}</button>`; }).join('')}</div></div>`).join('')}`, '<button class="btn" data-do="close">Fertig</button>'];
+  },
   stockPick: () => {
     const typical = new Set(HOUSEHOLD.flatMap(([, names]) => names.map(keyOf)));
     const mine = Object.entries(S.freq).filter(([key, f]) => f.c && !typical.has(key)).sort((a, b) => b[1].c - a[1].c).slice(0, 24).map(([, f]) => f.name);
@@ -825,7 +831,7 @@ function clearToast() { clearTimeout(toastTimer); toastBox.innerHTML = ''; undoF
 function undoable(text, change) {
   const before = JSON.stringify(S);
   change(); save(); render();
-  toast(text, () => { S = L.clean(JSON.parse(before)); save(); render(); if (sheetName === 'mine') drawSheet(); });
+  toast(text, () => { S = L.clean(JSON.parse(before)); save(); render(); if (['mine', 'fromStock'].includes(sheetName)) drawSheet(); });
 }
 function added(items, text) {
   flash = new Set(items.map(i => i.id)); save(); render();
@@ -963,6 +969,9 @@ const DO = {
   },
 
   'stock-need': id => toggleNeeded(stockById(id)),
+  'from-stock': () => { clearToast(); openSheet('fromStock'); },
+  'from-stock-need': id => { toggleNeeded(stockById(id)); drawSheet(); },
+  'to-stock': () => { closeSheet(); DO.tab('inventar'); },
   'stock-quick': name => { addStock(lastWord(stockText).before + name); },
   'stock-item': id => openSheet('stockItem', id),
   'stock-cat': () => { if (!applyStock()) return; save(); render(); openSheet('stockCat', { id: sheetData }); },
