@@ -130,6 +130,9 @@ test('Sicherung: kopieren, löschen, einspielen, rückgängig', async t => {
   const before = await state();
   await page.click('[data-do=settings]'); await page.click('[data-do=frozen]'); await page.click('[data-do=frozen]'); await page.click('text=Sicherung kopieren'); await foot(); await wait(150); assert.equal(await toast(), 'Sicherung kopiert');
   const text = await page.evaluate(() => navigator.clipboard.readText()); await page.click('[data-do=close]');
+  await page.click('[data-do=settings]'); await page.click('text=App zurücksetzen');
+  assert.match(await page.innerText('.sheet-body'), /wie beim ersten Start[\s\S]*Das wird gelöscht[\s\S]*Rezepte und Wochenplan[\s\S]*Das bleibt[\s\S]*nicht rückgängig/); assert.equal((await state()).items.length, before.items.length);
+  await page.click('text=Erst Sicherung kopieren'); assert.ok((await page.inputValue('#backup')).length > 100); await page.click('#sheet [data-do=close]');
   await page.click('[data-do=settings]'); await page.click('[data-do=wipe]'); await page.click('text=Abbrechen'); assert.equal((await state()).items.length, before.items.length);
   await page.click('[data-do=settings]'); await page.click('[data-do=wipe]'); await page.click('[data-do=confirm-yes]'); assert.equal((await state()).items.length, 0);
   await page.click('[data-do=settings]'); await page.click('text=Sicherung einspielen'); await page.fill('#backup', '{"v":2}'); await foot(); assert.match(await toast(), /keine vollständige/);
@@ -164,4 +167,10 @@ test('Passt auf schmale Handys, Fokus bleibt nach dem Neuzeichnen', async t => {
 test('Reihenfolge der Leiste unten', async t => {
   const { page } = await open(t);
   assert.deepEqual((await page.locator('nav button').allInnerTexts()).map(s => s.trim()), ['Liste', 'Inventar', 'Märkte', 'Rezepte', 'Kochen']);
+});
+
+test('Einstellungen: nichts überlappt auf schmalen Handys', async t => {
+  const { page } = await open(t); await page.click('[data-do=settings]');
+  const { over, text } = await page.evaluate(() => { const all = [...document.querySelectorAll('.sheet-body > *')].map(e => e.getBoundingClientRect()); const s = document.querySelector('.switch'); return { over: all.slice(1).some((r, i) => r.top < all[i].bottom), text: s.scrollHeight <= s.clientHeight }; });
+  assert.deepEqual([over, text], [false, true]);
 });
