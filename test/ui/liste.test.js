@@ -19,7 +19,7 @@ test('Eintippen, Vorschläge und Zusammenzählen', async t => {
 });
 
 test('Mengen in der Liste: Plus, Minus, X und Rückgängig', async t => {
-  const { page, row, toast, names } = await open(t);
+  const { page, row, toast, names, add } = await open(t);
   const q = n => row(n).locator('.qty span').innerText();
   await row('Milch').locator('[data-do=more-of]').click(); assert.equal(await q('Milch'), '3');
   await row('Milch').locator('[data-do=less]').click(); await row('Milch').locator('[data-do=less]').click(); assert.equal(await q('Milch'), '1');
@@ -29,7 +29,9 @@ test('Mengen in der Liste: Plus, Minus, X und Rückgängig', async t => {
   assert.equal((await names()).length, before - 1, 'schnelles Tippen entfernt nur einen Artikel');
   assert.equal(await toast(), 'Milch entfernt | Rückgängig');
   await page.click('[data-do=toast-undo]'); assert.equal(await q('Milch'), '1');
-  await wait(650); await row('Rote Linsen').locator('[data-do=less]').click(); assert.ok(!(await names()).includes('Rote Linsen'), 'Gewichte gehen auf einmal weg');
+  await wait(650); await add('2 EL Butterschmalz'); const less = row('Butterschmalz').locator('[data-do=less]');
+  assert.equal(await less.getAttribute('aria-label'), 'Butterschmalz weniger'); await less.click(); assert.equal(await q('Butterschmalz'), '1 EL');
+  assert.equal(await less.getAttribute('aria-label'), 'Butterschmalz entfernen'); await less.click(); assert.ok(!(await names()).includes('Butterschmalz'), 'erst bei der kleinsten Menge weg');
 });
 
 test('Gedrückt halten zählt weiter und stoppt beim Entfernen', async t => {
@@ -157,4 +159,9 @@ test('Passt auf schmale Handys, Fokus bleibt nach dem Neuzeichnen', async t => {
   const { page, tab } = await open(t, { width: 320, height: 600 });
   for (const name of ['Rezepte', 'Märkte', 'Kochen', 'Liste']) { await tab(name); assert.ok(await page.evaluate(() => document.documentElement.scrollWidth) <= 320, name); }
   assert.equal(await page.evaluate(() => document.activeElement.dataset.arg), 'liste');
+});
+
+test('Reihenfolge der Leiste unten', async t => {
+  const { page } = await open(t);
+  assert.deepEqual((await page.locator('nav button').allInnerTexts()).map(s => s.trim()), ['Liste', 'Inventar', 'Märkte', 'Rezepte', 'Kochen']);
 });

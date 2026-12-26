@@ -76,7 +76,9 @@ test('Menge hoch und runter', () => {
   const s = L.fresh(); const [m] = L.addItems(s, parseList('2 Milch')); const [k] = L.addItems(s, parseList('Kaffee')); const [d] = L.addItems(s, parseList('1 Dose Mais')); const [l] = L.addItems(s, parseList('250 g Linsen'));
   assert.ok(L.stepItem(s, m, -1)); assert.equal(amount(s, 'Milch'), '1'); assert.equal(L.stepItem(s, m, -1), false); assert.equal(amount(s, 'Milch'), '1');
   L.stepItem(s, k, 1); assert.equal(amount(s, 'Kaffee'), '2'); L.stepItem(s, d, 1); assert.equal(amount(s, 'Mais'), '2 Dosen');
-  assert.equal(L.stepItem(s, l, -1), false); L.stepItem(s, l, 1); assert.equal(amount(s, 'Linsen'), '300 g');
+  L.stepItem(s, l, 1); assert.equal(amount(s, 'Linsen'), '300 g'); assert.ok(L.stepItem(s, l, -1)); assert.equal(amount(s, 'Linsen'), '250 g');
+  const [b] = L.addItems(s, parseList('3 EL Butter')); L.stepItem(s, b, -1); assert.equal(amount(s, 'Butter'), '2 EL'); L.stepItem(s, b, -1); assert.equal(L.stepItem(s, b, -1), false); assert.equal(amount(s, 'Butter'), '1 EL');
+  const [z] = L.addItems(s, parseList('1 TL Minze')); L.addItems(s, parseList('1 EL Minze')); assert.equal(amount(s, 'Minze'), '1 TL + 1 EL'); assert.ok(L.stepItem(s, z, -1)); assert.equal(amount(s, 'Minze'), '1 EL'); assert.equal(L.stepItem(s, z, -1), false);
   assert.deepEqual([stepAmount({ n: 250, u: 'g' }, -1), stepAmount({ n: 500, u: 'g' }, 1), stepAmount({ n: 500, u: 'g' }, -1), stepAmount({ n: 10, u: 'g' }, -1), stepAmount({ n: 100, u: 'ml' }, -1), stepAmount({ n: 1.5, u: '' }, -1)], [200, 600, 450, 0, 90, 0.5]);
   assert.deepEqual(parseAmounts('1 + 2 Dosen'), [{ n: 1, u: '' }, { n: 2, u: 'Dose' }]); assert.deepEqual(parseAmounts('1,5 kg'), [{ n: 1500, u: 'g' }]); assert.equal(parseAmounts('viel'), null); assert.deepEqual(parseAmounts(' '), []);
 });

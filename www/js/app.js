@@ -88,7 +88,7 @@ function render() {
   app.querySelector('.needbox')?.addEventListener('toggle', e => { showNeeds = e.target.open; });
 }
 
-const tabs = () => `<nav class="tabs">${[['liste', 'list', 'Liste'], ['inventar', 'box', 'Inventar'], ['rezepte', 'book', 'Rezepte'], ['maerkte', 'shop', 'Märkte'], ['kochen', 'pot', 'Kochen']]
+const tabs = () => `<nav class="tabs">${[['liste', 'list', 'Liste'], ['inventar', 'box', 'Inventar'], ['maerkte', 'shop', 'Märkte'], ['rezepte', 'book', 'Rezepte'], ['kochen', 'pot', 'Kochen']]
   .map(([v, i, t]) => `<button data-do="tab" data-arg="${v}"${view === v ? ' aria-current="page"' : ''}>${ui(i)}${t}</button>`).join('')}</nav>`;
 
 const viewList = () => `
@@ -135,8 +135,8 @@ function refreshList() {
 }
 
 const itemRow = i => {
-  const fewer = L.countable(i) && stepAmount(sumAmounts(i.parts)[0] || { n: 1, u: '' }, -1) > 0;
-  return `<li class="${flash.has(i.id) ? 'flash' : ''}"><button class="name" data-do="item" data-arg="${esc(i.id)}">${pic(i)}<b>${esc(i.name)}</b></button><div class="qty"><button class="icon" data-do="less" data-hold data-arg="${esc(i.id)}" aria-label="${esc(i.name)} ${fewer ? 'eins weniger' : 'entfernen'}">${ui(fewer ? 'minus' : 'x')}</button><span>${esc(amountOf(i) || '1')}</span><button class="icon" data-do="more-of" data-hold data-arg="${esc(i.id)}" aria-label="${esc(i.name)} mehr">${ui('plus')}</button></div>${i.cat ? '' : `<button class="chip" data-do="assign" data-arg="${esc(i.id)}">Abteilung zuordnen</button>`}</li>`;
+  const fewer = !!L.lessOf(i);
+  return `<li class="${flash.has(i.id) ? 'flash' : ''}"><button class="name" data-do="item" data-arg="${esc(i.id)}">${pic(i)}<b>${esc(i.name)}</b></button><div class="qty"><button class="icon" data-do="less" data-hold data-arg="${esc(i.id)}" aria-label="${esc(i.name)} ${fewer ? 'weniger' : 'entfernen'}">${ui(fewer ? 'minus' : 'x')}</button><span>${esc(amountOf(i) || '1')}</span><button class="icon" data-do="more-of" data-hold data-arg="${esc(i.id)}" aria-label="${esc(i.name)} mehr">${ui('plus')}</button></div>${i.cat ? '' : `<button class="chip" data-do="assign" data-arg="${esc(i.id)}">Abteilung zuordnen</button>`}</li>`;
 };
 
 // Beim Tippen zählt nur der letzte Artikel, eine Menge davor bleibt erhalten
@@ -311,9 +311,11 @@ function viewDishes() {
   const buying = r => S.onList[r.id] || S.plan.some(m => m.r === r.id && L.mealState(S, m) === 'liste');
   const others = S.recipes.filter(r => !first.has(r.id)); const on = others.filter(buying); const rest = others.filter(r => !buying(r));
   const part = (title, list) => (list.length ? `<section class="stack" style="gap:10px"><h3>${title}</h3>${list.map(card).join('')}</section>` : '');
+  const add = `<button class="btn line" data-do="recipe-link">${ui('link')}Rezept von Webseite laden</button><button class="btn line" data-do="recipe-edit">${ui('plus')}Rezept selbst eintragen</button>`;
   return `<header class="head"><h1>Was kochst du?</h1><p>${S.recipes.length ? 'Tippe auf ein Rezept, dann siehst du die Zubereitung.' : 'Hier steht die Zubereitung deiner Rezepte.'}</p></header>
   <main class="main">${S.recipes.length ? part('Heute geplant', S.recipes.filter(r => first.has(r.id))) + part('Dafür kaufst du gerade ein', on) + part(on.length || first.size ? 'Weitere Rezepte' : 'Deine Rezepte', rest)
-    : `<div class="empty"><h2>Noch kein Rezept</h2><p>Speichere ein Rezept, dann kannst du es hier Schritt für Schritt nachkochen.</p><button class="btn" data-do="recipe-link">${ui('link')}Rezept von Webseite laden</button></div>`}</main>`;
+      + `<section class="stack" style="gap:10px"><div><h3>Rezept hinzufügen oder ändern</h3><p class="soft small" style="margin-top:3px">Zum Ändern öffne ein Rezept und tippe ganz unten auf „Rezept bearbeiten“.</p></div>${add}</section>`
+    : `<div class="empty"><h2>Noch kein Rezept</h2><p>Speichere ein Rezept, dann kannst du es hier Schritt für Schritt nachkochen.</p>${add.replace('btn line', 'btn')}</div>`}</main>`;
 }
 
 function viewDish() {
@@ -334,6 +336,7 @@ function viewDish() {
     <div><h3>Ist etwas leer geworden?</h3><p class="soft small" style="margin:2px 0 10px">Tippe es an, dann steht es auf der Einkaufsliste.</p><div class="catlist">${[...new Map(r.ings.map((g, k) => [keyOf(g.name), [g.name, k]]))].map(([key, [name, k]]) => { const on = !!L.needed(S, key); return `<button class="chip${on ? ' on' : ''}" aria-pressed="${on}" data-do="used-up" data-arg="${k}">${ui(on ? 'check' : 'plus')}${pic({ name })}${esc(name)}</button>`; }).join('')}</div></div>
     <button class="btn wide" data-do="cook-close">Zur Rezeptauswahl</button>` : ''}`
     : `<div class="empty"><h2>Hier fehlt noch die Zubereitung</h2><p>Füge den Text aus deinem Rezept ein, ein Absatz je Schritt.</p><button class="btn" data-do="recipe-edit" data-arg="${esc(r.id)}">${ui('edit')}Zubereitung ergänzen</button></div>`}
+    ${ids.length ? `<button class="btn line wide" data-do="recipe-edit" data-arg="${esc(r.id)}">${ui('edit')}Rezept bearbeiten</button>` : ''}
     ${r.url ? `<p class="soft">Quelle: <a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">${esc(siteOf(r.url))}</a></p>` : ''}
   </main>`;
 }
@@ -1142,9 +1145,11 @@ document.addEventListener('submit', e => {
   if (kind === 'recipe') {
     const text = $('#r-text').value;
     if (!parseIngredients(text).length) return toast('Trage mindestens eine Zutat ein.');
+    const before = S.recipes.find(x => x.id === sheetData)?.steps.join('\n');
     const r = L.saveRecipe(S, sheetData, { name: $('#r-name').value, portions: Number($('#r-portions').value), text, steps: $('#r-steps').value, url: sheetData ? '' : draft?.url });
-    draft = null; if (S.cook?.id === r.id) S.cook.done = [];
-    save(); render(); DO.recipe(r.id);
+    draft = null; if (S.cook?.id === r.id && r.steps.join('\n') !== before) S.cook.done = [];   // Abgehakte Schritte gelten nur für dieselbe Zubereitung
+    save(); render();
+    if (view === 'kochen' && cooking()?.r.id === r.id) closeSheet(); else DO.recipe(r.id);
     toast('Rezept gespeichert');
   }
   if (kind === 'market') {

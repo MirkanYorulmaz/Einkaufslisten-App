@@ -44,9 +44,19 @@ test('Kochen: Auswahl, Schritte, Portionen, Fertig', async t => {
   await page.click('.dish >> nth=1'); await tab('Kochen'); assert.equal(await page.locator('.dish').count(), 3);
 });
 
+test('Kochen: Rezept von dort aus hinzufügen und bearbeiten', async t => {
+  const { page, tab, state, foot, isOpen } = await open(t); await tab('Kochen');
+  await page.click('main [data-do=recipe-link]'); assert.ok(await page.isVisible('#link-text')); await page.click('#sheet [data-do=close]');
+  await page.click('main [data-do=recipe-edit]'); await page.fill('#r-name', 'Rührei'); await page.fill('#r-text', '3 Eier'); await page.fill('#r-steps', 'Verrühren.\n\nBraten.'); await foot(); await page.click('text=Zubereitung ansehen');
+  await page.click('.step >> nth=0');
+  await page.click('main >> text=Rezept bearbeiten'); await page.fill('#r-name', 'Rührei mit Speck'); await foot();
+  assert.equal(await isOpen(), false); assert.equal(await page.innerText('.bar h1'), 'Rührei mit Speck'); assert.equal(await page.locator('.step.isdone').count(), 1);
+  await page.click('main >> text=Rezept bearbeiten'); await page.fill('#r-steps', 'Alles braten.'); await foot(); assert.equal(await page.locator('.step.isdone').count(), 0); assert.equal((await state()).recipes.length, 4);
+});
+
 test('Kochen ohne Rezepte und ohne Zubereitung', async t => {
   const { page, tab, foot } = await open(t, { state: { v: 1, recipes: [{ id: 'a', name: 'Leer', portions: 1, ings: [{ name: 'Mehl' }] }, { id: 'b', name: 'Mit Teilen', portions: 2, ings: [{ name: 'Mehl' }], steps: ['Teig:', 'Kneten.', 'Belag:', 'Streuen.'] }] } });
-  await tab('Kochen'); await page.click('.dish >> nth=0'); assert.match(await page.innerText('.bar p'), /Noch ohne/); await page.click('text=Zubereitung ergänzen'); await page.fill('#r-steps', 'Essen.'); await foot(); await page.click('text=Zubereitung ansehen'); assert.equal(await page.locator('.step').count(), 1);
+  await tab('Kochen'); await page.click('.dish >> nth=0'); assert.match(await page.innerText('.bar p'), /Noch ohne/); await page.click('text=Zubereitung ergänzen'); await page.fill('#r-steps', 'Essen.'); await foot(); assert.equal(await page.locator('.step').count(), 1);
   await page.click('[data-do=cook-close]'); await page.click('.dish >> nth=1'); assert.equal(await page.locator('.part').count(), 2); assert.equal(await page.innerText('.bar p'), 'Schritt 1 von 2');
   const empty = await open(t, { demo: false }); await empty.tab('Kochen'); assert.match(await empty.page.innerText('.empty'), /Noch kein Rezept/);
 });

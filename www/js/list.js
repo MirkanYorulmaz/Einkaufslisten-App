@@ -87,20 +87,19 @@ export function setAmounts(state, item, targets) {
   tidyRecipes(state);
 }
 
-/** Zählbares (Stück, Dosen, Packungen) geht einzeln hoch und runter, 250 g sind dagegen eine Portion */
-export function countable(item) {
-  const sums = sumAmounts(item.parts);
-  return sums.length < 2 && !['g', 'ml', 'EL', 'TL', 'Prise', 'Tasse', 'Handvoll'].includes(sums[0]?.u);
+/** Mengen nach einem Schritt nach unten; null, wenn danach nichts übrig wäre. Bei „1 TL + 1 EL“ fällt erst der eine Teil weg, dann der andere. */
+export function lessOf(item) {
+  const [first = { n: 1, u: '' }, ...rest] = sumAmounts(item.parts);
+  const n = stepAmount(first, -1);
+  return n ? [{ n, u: first.u }, ...rest] : rest.length ? rest : null;
 }
 
-/** Eins mehr (dir 1) oder weniger (dir -1). Liefert false, wenn danach nichts übrig wäre; geändert wird dann nichts. */
+/** Eine Stufe mehr (dir 1) oder weniger (dir -1). Liefert false, wenn danach nichts übrig wäre; geändert wird dann nichts. */
 export function stepItem(state, item, dir) {
-  const sums = sumAmounts(item.parts);
-  if (dir < 0 && !countable(item)) return false;
-  const first = sums[0] || { n: 1, u: '' };
-  const n = stepAmount(first, dir);
-  if (!n) return false;
-  setAmounts(state, item, [{ n, u: first.u }, ...sums.slice(1)]);
+  const [first = { n: 1, u: '' }, ...rest] = sumAmounts(item.parts);
+  const targets = dir < 0 ? lessOf(item) : [{ n: stepAmount(first, 1), u: first.u }, ...rest];
+  if (!targets) return false;
+  setAmounts(state, item, targets);
   return true;
 }
 
