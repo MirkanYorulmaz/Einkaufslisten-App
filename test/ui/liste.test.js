@@ -130,6 +130,9 @@ test('Sicherung: kopieren, löschen, einspielen, rückgängig', async t => {
   const before = await state();
   await page.click('[data-do=settings]'); await page.click('[data-do=frozen]'); await page.click('[data-do=frozen]'); await page.click('text=Sicherung kopieren'); await foot(); await wait(150); assert.equal(await toast(), 'Sicherung kopiert');
   const text = await page.evaluate(() => navigator.clipboard.readText()); await page.click('[data-do=close]');
+  await page.click('[data-do=settings]'); await page.click('text=App zurücksetzen');
+  assert.match(await page.innerText('.sheet-body'), /wie beim ersten Start[\s\S]*Das wird gelöscht[\s\S]*Rezepte und Wochenplan[\s\S]*Das bleibt[\s\S]*nicht rückgängig/); assert.equal((await state()).items.length, before.items.length);
+  await page.click('text=Erst Sicherung kopieren'); assert.ok((await page.inputValue('#backup')).length > 100); await page.click('#sheet [data-do=close]');
   await page.click('[data-do=settings]'); await page.click('[data-do=wipe]'); await page.click('text=Abbrechen'); assert.equal((await state()).items.length, before.items.length);
   await page.click('[data-do=settings]'); await page.click('[data-do=wipe]'); await page.click('[data-do=confirm-yes]'); assert.equal((await state()).items.length, 0);
   await page.click('[data-do=settings]'); await page.click('text=Sicherung einspielen'); await page.fill('#backup', '{"v":2}'); await foot(); assert.match(await toast(), /keine vollständige/);
