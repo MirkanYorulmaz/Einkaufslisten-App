@@ -1,6 +1,8 @@
 // Startpläne für neue Märkte. Es sind typische Aufteilungen, keine echten Grundrisse.
 const S = (x, y, w, h, ...cats) => ({ x, y, w, h, cats });
 
+const T = (a, ...rest) => ({ ...S(...rest), a });
+
 export const TEMPLATES = [
   {
     id: 'discounter', name: 'Discounter', hint: 'Drei Regalblöcke, Kühlung an den Wänden',
@@ -34,6 +36,15 @@ export const TEMPLATES = [
       S(4, 5, 2, 9, 'saft'), S(4, 16, 2, 14, 'wasser'),
     ],
   },
+  {
+    id: 'drogerie', name: 'Drogeriemarkt', hint: 'Schräge Regalreihen, lange Wandregale',
+    w: 26, h: 32, entry: { x: 21, y: 31 }, exit: { x: 5, y: 31 },
+    shelves: [
+      S(0, 3, 2, 22, 'drogerie'), S(24, 3, 2, 22, 'drogerie', 'baby'), S(3, 0, 20, 2, 'drogerie', 'haushalt'),
+      T(45, 3, 7, 9, 2, 'haushalt'), T(45, 3, 13, 9, 2, 'haushalt', 'tier'), T(45, 3, 19, 9, 2, 'aktion'),
+      T(-45, 14, 7, 9, 2, 'baby'), T(-45, 14, 13, 9, 2, 'muesli', 'kaffee', 'pasta'), T(-45, 14, 19, 9, 2, 'suess', 'snacks', 'saft'),
+    ],
+  },
   { id: 'leer', name: 'Leerer Raum', hint: 'Alles selbst einzeichnen', w: 24, h: 30, entry: { x: 20, y: 29 }, exit: { x: 4, y: 29 }, shelves: [] },
 ];
 
@@ -41,5 +52,5 @@ export const mirror = store => ({
   ...store,
   entry: { ...store.entry, x: store.w - 1 - store.entry.x },
   exit: { ...store.exit, x: store.w - 1 - store.exit.x },
-  shelves: store.shelves.map(s => ({ ...s, x: store.w - s.x - s.w, cats: s.w >= s.h ? [...s.cats].reverse() : s.cats })),
+  shelves: store.shelves.map(s => ({ ...s, ...(s.a ? { a: -s.a } : {}), x: store.w - s.x - s.w, cats: s.w >= s.h ? [...s.cats].reverse() : s.cats })),
 });

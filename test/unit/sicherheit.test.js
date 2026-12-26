@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readRecipe, findUrl } from '../../www/js/webrecipe.js';
 import { recognise, parseIngredients, parseItem, parseList, sumAmounts } from '../../www/js/parse.js';
 import { addMeal, listMeal, dropMeal, fresh, clean, addItems, setRecipe, saveRecipe, setAmounts, stepItem, finish, resized, fits, dropStalePlaces, renameItem } from '../../www/js/list.js';
+import { contains } from '../../www/js/shape.js';
 import { plan, segments } from '../../www/js/route.js';
 import { exportMarkets, readMarkets, addMarkets } from '../../www/js/share.js';
 import { TEMPLATES } from '../../www/js/templates.js';
@@ -68,17 +69,18 @@ test('Zufälliger Alltag: Mengen, Rezepte und Liste bleiben stimmig', () => {
 });
 test('Zufällige Umbauten: Plan bleibt gültig, Teilen verlustfrei, Weg läuft nie durch Regale', () => {
   for (let run = 0; run < 30; run++) {
-    let m = newStore('Test', TEMPLATES[rand(2)]);
+    let m = newStore('Test', TEMPLATES[rand(3)]);
     for (let i = 0; i < 25; i++) {
       const s = pick(m.shelves); const to = { ...s, x: s.x + rand(7) - 3, y: s.y + rand(7) - 3, w: Math.max(1, s.w + rand(3) - 1), h: Math.max(1, s.h + rand(3) - 1) };
+      if (!rand(3)) to.a = pick([-45, -30, -15, 15, 30, 45]);
       if (fits(m, to)) Object.assign(s, to); if (!rand(4)) m = resized(m, pick(['w', 'h']), rand(2) ? 1 : -1) || m; if (!rand(5)) s.cats = CATS.filter(() => !rand(9)).slice(0, 8).map(c => c.id);
       if (!rand(4)) m.places[`k${i}`] = pick(segments(s)).id; dropStalePlaces(m);
     }
     assert.ok(m.shelves.every(s => fits(m, s))); const state = fresh(); state.stores.push(m);
     const other = fresh(); const { found, broken } = readMarkets(other, exportMarkets(state, [m])); assert.deepEqual([found.length, broken], [1, 0]); addMarkets(other, found);
     const flat = x => x.shelves.map(({ id, ...r }) => r); assert.deepEqual(flat(other.stores[0]), flat(m)); assert.equal(Object.keys(other.stores[0].places).length, Object.keys(m.places).length);
-    const blocked = new Set(m.shelves.flatMap(s => Array.from({ length: s.w * s.h }, (_, i) => (s.y + Math.floor(i / s.w)) * m.w + s.x + i % s.w)));
-    const p = plan(m, CATS.filter(() => rand(2)).map(c => ({ key: c.id, cat: c.id }))); assert.ok(p.path.every(c => !blocked.has(c)));
+    const mid = c => [c % m.w + 0.5, Math.floor(c / m.w) + 0.5]; const slim = m.shelves.map(s => ({ ...s, x: s.x + 0.25, y: s.y + 0.25, w: s.w - 0.5, h: s.h - 0.5 }));
+    const p = plan(m, CATS.filter(() => rand(2)).map(c => ({ key: c.id, cat: c.id }))); assert.ok(p.path.every((c, n) => { const [x, y] = mid(c); const [u, v] = mid(p.path[n + 1] ?? c); return [0, 0.25, 0.5, 0.75].every(t => !slim.some(s => contains(s, x + (u - x) * t, y + (v - y) * t))); }), 'Weg schneidet ein Regal');
   }
 });
 test('Beispiel enthält nur erkennbare Artikel und gültige Pläne', () => {

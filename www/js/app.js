@@ -5,6 +5,7 @@ import * as L from './list.js';
 import { TEMPLATES, mirror } from './templates.js';
 import { demo, newStore, DEMO_STEPS, SAMPLE_PAGE } from './demo.js';
 import { findUrl, readRecipe, siteOf } from './webrecipe.js';
+import { stretched, toLocal } from './shape.js';
 import { dayMonth, dayName, nextDays, plusDays, shortDay, toDay, weekday } from './week.js';
 import { HOUSEHOLD } from './household.js';
 import { PIC_LIST, PICS, pictureFor } from './picture.js';
@@ -442,7 +443,8 @@ function drawEditor(draft) {
     <h2>Was steht in diesem Regal?</h2>
     ${warn}<div class="catlist">${s.cats.map(id => chip(L.catInfo(S, id), 'shelf-remove-cat', 'x')).join('')}<button class="btn small" data-do="shelf-cats">${ui('plus')}Abteilung</button></div>
     ${s.cats.length > 1 ? `<p class="soft small">Die Abteilungen teilen sich das Regal von ${s.w >= s.h ? 'links nach rechts' : 'oben nach unten'}. <button data-do="shelf-reverse" style="text-decoration:underline;min-height:32px;font-weight:600">Reihenfolge umdrehen</button></p>` : ''}
-    <div class="tools"><button data-do="shelf-turn">${ui('turn')}Drehen</button><button data-do="shelf-copy">${ui('copy')}Kopieren</button><button data-do="shelf-delete">${ui('trash')}Löschen</button><button data-do="shelf-done">${ui('check')}Fertig</button></div>`
+    <div class="tools"><button data-do="shelf-turn">${ui('turn')}Drehen</button><button data-do="shelf-copy">${ui('copy')}Kopieren</button><button data-do="shelf-delete">${ui('trash')}Löschen</button><button data-do="shelf-done">${ui('check')}Fertig</button></div>
+    <div class="row lean"><span class="grow"><b>Schräg stellen</b></span><div class="stepper"><button class="icon" data-do="shelf-lean" data-arg="-15" aria-label="Nach links neigen"${(s.a || 0) <= -45 ? ' disabled' : ''}>${ui('minus')}</button><b>${s.a || 0}°</b><button class="icon" data-do="shelf-lean" data-arg="15" aria-label="Nach rechts neigen"${(s.a || 0) >= 45 ? ' disabled' : ''}>${ui('plus')}</button></div></div>`
     : `<h2>Passt der Aufbau?</h2>
     <p>${editor.zoom ? 'Mit der Lupe verschiebst du auf freier Fläche den Ausschnitt. Neue Regale ziehst du ohne Lupe auf.' : 'Ziehe auf einer freien Fläche ein neues Regal auf.'} Tippe ein Regal an, um es zu verschieben oder zu füllen. Eingang und Kasse kannst du auch ziehen.</p>${warn}
     ${open.length ? `<div><h3>Noch nicht eingezeichnet</h3><p class="soft small" style="margin:2px 0 10px">Tippe auf eine Abteilung, dann bekommt sie ein neues Regal.</p><div class="catlist">${open.map(c => chip(c, 'place-cat', 'plus')).join('')}</div></div>` : '<p class="soft">Alle Abteilungen haben einen Platz.</p>'}
@@ -498,9 +500,15 @@ function editorMove(e) {
     return;
   }
   const s = sel(); const f = drag.from;
+  if (s.a && drag.kind === 'size') {
+    // Gezogen wird in Richtung des schrägen Regals, nicht des Bildschirms
+    const [u0, v0] = toLocal(f, drag.p.x, drag.p.y); const [u, v] = toLocal(f, p.x, p.y); const t = stretched(f, Math.max(1, f.w + Math.round(u - u0)), Math.max(1, f.h + Math.round(v - v0)));
+    if ((t.w !== s.w || t.h !== s.h) && L.fits(m, t)) { Object.assign(s, t); drag.moved = true; drawEditor(); }
+    return;
+  }
   const to = drag.kind === 'size'
     ? { ...s, w: Math.max(1, Math.min(m.w - f.x, f.w + dx)), h: Math.max(1, Math.min(m.h - f.y, f.h + dy)) }
-    : { ...s, x: Math.max(0, Math.min(m.w - f.w, f.x + dx)), y: Math.max(0, Math.min(m.h - f.h, f.y + dy)) };
+    : s.a ? { ...s, x: f.x + dx, y: f.y + dy } : { ...s, x: Math.max(0, Math.min(m.w - f.w, f.x + dx)), y: Math.max(0, Math.min(m.h - f.h, f.y + dy)) };
   // Passt das Ziel nicht, rückt das Regal Feld für Feld so weit heran, wie es geht
   const next = L.fits(m, to) ? to : { ...s };
   if (next !== to) {
@@ -525,8 +533,8 @@ function editorUp(e) {
   else if (d.moved && JSON.stringify(editor.store) !== d.before) { remember(d.before); commit(); }
   drawEditor();
 }
-function addShelf({ x, y, w, h }, cats = []) {
-  const s = { id: L.uid('s'), x, y, w, h, cats };
+function addShelf({ x, y, w, h, a }, cats = []) {
+  const s = { id: L.uid('s'), x, y, w, h, cats, ...(a ? { a } : {}) };
   editor.store.shelves.push(s); editor.sel = s.id; commit(); drawEditor();
   if (editor.zoom) showSelected();
   if (!cats.length) openSheet('cats');
@@ -535,13 +543,13 @@ function showSelected() {
   const b = $('.editbox'); const s = sel(); const k = $('#plan').clientWidth / editor.store.w;
   b.scrollTo((s.x + s.w / 2) * k - b.clientWidth / 2, (s.y + s.h / 2) * k - b.clientHeight / 2);
 }
-function spot(m, w, h, near) {
-  let best = null;
+function spot(m, w, h, near, a = 0) {
+  let best = null; const lean = a ? { a } : {};
   for (let y = 0; y <= m.h - h; y++) for (let x = 0; x <= m.w - w; x++) {
-    if (!L.fits(m, { id: '', x, y, w, h })) continue;
+    if (!L.fits(m, { id: '', x, y, w, h, ...lean })) continue;
     // Ein Feld Abstand zu anderen Regalen, damit das neue Regal erreichbar ist
-    const d = Math.abs(x - near.x) + Math.abs(y - near.y) + (L.fits({ ...m, w: m.w + 2, h: m.h + 2, shelves: m.shelves.map(s => ({ ...s, x: s.x + 1, y: s.y + 1 })), entry: { x: -9, y: 0 }, exit: { x: -9, y: 0 } }, { id: '', x, y, w: w + 2, h: h + 2 }) ? 0 : 100);
-    if (!best || d < best.d) best = { x, y, w, h, d };
+    const d = Math.abs(x - near.x) + Math.abs(y - near.y) + (L.fits({ ...m, w: m.w + 2, h: m.h + 2, shelves: m.shelves.map(s => ({ ...s, x: s.x + 1, y: s.y + 1 })), entry: { x: -9, y: 0 }, exit: { x: -9, y: 0 } }, { id: '', x, y, w: w + 2, h: h + 2, ...lean }) ? 0 : 100);
+    if (!best || d < best.d) best = { x, y, w, h, d, ...lean };
   }
   return best;
 }
@@ -1017,11 +1025,19 @@ const DO = {
   'shelf-reverse': () => { remember(); sel().cats.reverse(); commit(); drawEditor(); },
   'shelf-turn': () => {
     const m = editor.store; const s = sel(); const t = { ...s, w: s.h, h: s.w };
-    const near = spot({ ...m, shelves: m.shelves.filter(x => x !== s) }, t.w, t.h, s);
+    if (s.a) Object.assign(t, { x: s.x + Math.round((s.w - s.h) * 2) / 4, y: s.y + Math.round((s.h - s.w) * 2) / 4 });   // um die Mitte
+    const near = s.a && L.fits(m, t) ? t : spot({ ...m, shelves: m.shelves.filter(x => x !== s) }, t.w, t.h, s, s.a);
     if (!near) return toast('Zum Drehen ist nicht genug Platz.');
     remember(); Object.assign(s, { x: near.x, y: near.y, w: t.w, h: t.h }); commit(); drawEditor();
   },
-  'shelf-copy': () => { const s = sel(); const p = spot(editor.store, s.w, s.h, s); if (!p) return toast('Für eine Kopie ist kein Platz mehr.'); remember(); addShelf(p, [...s.cats]); if (!s.cats.length) closeSheet(); },
+  'shelf-lean': d => {
+    const s = sel(); const m = editor.store; const a = Math.max(-45, Math.min(45, (s.a || 0) + Number(d))); if (a === (s.a || 0)) return;
+    // Gerade Regale stehen wieder genau auf dem Raster
+    const here = { ...s, a, ...(a ? {} : { x: Math.round(s.x), y: Math.round(s.y) }) }; const near = L.fits(m, here) ? here : spot({ ...m, shelves: m.shelves.filter(x => x !== s) }, s.w, s.h, s, a);
+    if (!near) return toast('Schräg passt das Regal nirgends hin. Mach es kürzer oder den Markt größer.');
+    remember(); Object.assign(s, { x: near.x, y: near.y }); if (a) s.a = a; else delete s.a; commit(); drawEditor();
+  },
+  'shelf-copy': () => { const s = sel(); const p = spot(editor.store, s.w, s.h, s, s.a); if (!p) return toast('Für eine Kopie ist kein Platz mehr.'); remember(); addShelf(p, [...s.cats]); if (!s.cats.length) closeSheet(); },
   'shelf-delete': () => { remember(); editor.store.shelves = editor.store.shelves.filter(s => s.id !== editor.sel); editor.sel = null; commit(); drawEditor(); },
   'shelf-done': () => { editor.sel = null; drawEditor(); },
   'place-cat': id => { const m = editor.store; const c = { x: m.w / 2, y: m.h / 2 }; const p = spot(m, 2, 4, c) || spot(m, 4, 2, c) || spot(m, 1, 1, c); if (!p) return toast('Kein Platz mehr. Vergrößere den Markt über dem Plan.'); remember(); addShelf(p, [id]); },

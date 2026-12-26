@@ -14,7 +14,7 @@ export function exportMarket(state, m) {
   }).filter(Boolean);
   const used = new Set(m.shelves.flatMap(s => s.cats));
   const own = state.custom.filter(c => used.has(c.id)).map(c => [c.id, c.name]);
-  const shelves = m.shelves.map(s => [s.x, s.y, s.w, s.h, s.cats.join(' ')]);
+  const shelves = m.shelves.map(s => [s.x, s.y, s.w, s.h, s.cats.join(' '), ...(s.a ? [s.a] : [])]);
   return `Marktplan „${m.name}“ für die App Laufliste\nLL1:${encode([m.name, m.w, m.h, m.entry.x, m.entry.y, m.exit.x, m.exit.y, shelves, place, own, m.sample ? 1 : 0])}.`;
 }
 export const exportMarkets = (state, stores) => stores.map(m => exportMarket(state, m)).join('\n\n');
@@ -35,7 +35,7 @@ export function readMarkets(state, text) {
         ids.set(id, c.id);
       }
       const cat = id => ids.get(id) || (CAT[id] ? id : null);
-      const list = shelves.map(([x, y, sw, sh, cats]) => ({ id: uid('s'), x, y, w: sw, h: sh, cats: cats.split(' ').map(cat).filter(Boolean) }));
+      const list = shelves.map(([x, y, sw, sh, cats, a]) => ({ id: uid('s'), x, y, w: sw, h: sh, ...(a ? { a } : {}), cats: cats.split(' ').map(cat).filter(Boolean) }));
       const spots = Object.fromEntries(places.filter(p => list[p[1]]).map(([key, i, c]) => [key, `${list[i].id}/${cat(c) || ''}`]));
       const safe = clean({ v: 1, custom, stores: [{ id: uid('m'), name, sample: !!sample, w, h, entry: { x: ex, y: ey }, exit: { x: kx, y: ky }, shelves: list, places: spots }] });
       if (!safe.stores[0].shelves.every(s => fits(safe.stores[0], s))) throw new Error('Plan passt nicht');

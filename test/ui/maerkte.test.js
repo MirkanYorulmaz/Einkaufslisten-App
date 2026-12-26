@@ -117,3 +117,22 @@ test('Zwei Märkte: jeder merkt sich seinen eigenen Platz', async t => {
   await e.row('Bananen').locator('.name').click(); const rows = page.locator('[data-do=item-place]'); assert.doesNotMatch(await rows.nth(0).innerText(), /von dir festgelegt/); assert.match(await rows.nth(1).innerText(), /Brot & Backwaren, von dir festgelegt/);
   await rows.nth(1).click(); await page.click('[data-do=place-reset]'); assert.doesNotMatch(await rows.nth(1).innerText(), /festgelegt/); assert.deepEqual(await st(), before);
 });
+test('Regal schräg stellen, ziehen, drehen, kopieren und wieder gerade', async t => {
+  const e = await open(t); const { page } = e; await e.tab('Märkte'); await page.click('text=Neuer Markt'); await page.fill('#m-name', 'dm Neukölln'); await page.click('text=Leerer Raum'); await e.foot(); await page.waitForSelector('#plan');
+  const shelf = async () => (await e.state()).stores.find(m => m.name === 'dm Neukölln').shelves[0]; const lean = d => page.click(`[data-do=shelf-lean][data-arg="${d}"]`); const at = async (x, y) => page.evaluate(([a, b]) => { window.scrollTo(0, 0); const r = document.querySelector('#plan').getBoundingClientRect(); return [r.left + a / 24 * r.width, r.top + b / 30 * r.height]; }, [x, y]);
+  const drag = async (a, b) => { const [x0, y0] = await at(...a); const [x1, y1] = await at(...b); await page.mouse.move(x0, y0); await page.mouse.down(); await page.mouse.move((x0 + x1) / 2, (y0 + y1) / 2); await page.mouse.move(x1, y1); await page.mouse.up(); };
+  await page.click('.catlist [data-do=place-cat] >> nth=0'); await page.click('[data-do=shelf-turn]'); let s = await shelf(); assert.deepEqual([s.w, s.h, s.a], [4, 2, undefined]);
+  for (let i = 0; i < 3; i++) await lean(15); assert.equal((await shelf()).a, 45); assert.ok(await page.isDisabled('[data-do=shelf-lean][data-arg="15"]')); assert.match(await page.innerText('.lean'), /45°/); s = await shelf(); const mid = [s.x + s.w / 2, s.y + s.h / 2];
+  const r = Math.SQRT1_2; const corner = [mid[0] + (s.w - s.h) / 2 * r, mid[1] + (s.w + s.h) / 2 * r]; await drag(corner, [corner[0] + 3 * r, corner[1] + 3 * r]); let n = await shelf(); assert.deepEqual([n.w, n.h, n.a], [7, 2, 45], 'länger in Richtung des Regals');
+  await drag([n.x + n.w / 2, n.y + n.h / 2], [n.x + n.w / 2 - 3, n.y + n.h / 2 + 2]); const m = await shelf(); assert.deepEqual([m.x, m.y], [n.x - 3, n.y + 2]);
+  await page.click('[data-do=shelf-turn]'); n = await shelf(); assert.deepEqual([n.w, n.h, n.a], [2, 7, 45]); await page.click('[data-do=shelf-copy]'); assert.equal((await e.state()).stores.find(x => x.name === 'dm Neukölln').shelves[1].a, 45); await page.click('[data-do=shelf-delete]');
+  const [x, y] = await at(n.x + n.w / 2, n.y + n.h / 2); await page.mouse.click(x, y); for (let i = 0; i < 6; i++) await lean(-15); assert.equal((await shelf()).a, -45); for (let i = 0; i < 3; i++) await lean(15); n = await shelf(); assert.equal(n.a, undefined); assert.ok(Number.isInteger(n.x) && Number.isInteger(n.y)); await page.click('#undo'); assert.equal((await shelf()).a, -15);
+});
+test('Drogeriemarkt: Vorlage mit schrägen Regalen, Weg führt hindurch', async t => {
+  const e = await open(t, { demo: false }); const { page } = e; await e.add('Shampoo, Windeln, Müsli, Katzenfutter, Spülmittel, Chips'); await e.tab('Märkte'); await page.click('[data-do=new-market]'); await page.fill('#m-name', 'dm'); await page.click('text=Drogeriemarkt'); await e.foot(); await page.click('[data-do=leave]');
+  await e.tab('Liste'); await page.click('[data-do=shop]'); assert.doesNotMatch(await page.innerText('.walk'), /Platz unbekannt/); await page.click('.mini'); assert.ok(await page.locator('dialog .stop').count() >= 5);
+});
+test('Kein Platz für die Schräge: Regal bleibt, wie es ist', async t => {
+  const wide = { v: 1, stores: [{ id: 'm1', name: 'Eng', w: 24, h: 8, entry: { x: 0, y: 7 }, exit: { x: 23, y: 7 }, shelves: [{ id: 's1', x: 1, y: 2, w: 20, h: 2, cats: ['obst'] }] }] };
+  const e = await open(t, { state: wide }); const { page } = e; await e.tab('Märkte'); await page.click('[data-do=edit-market]'); await page.click('#plan [data-seg]'); await page.click('[data-do=shelf-lean][data-arg="15"]'); await page.click('[data-do=shelf-lean][data-arg="15"]'); assert.match(await e.toast(), /Schräg passt das Regal nirgends/);
+});

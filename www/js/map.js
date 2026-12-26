@@ -7,7 +7,8 @@ const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const r1 = n => Math.round(n * 10) / 10;
 
 function shelfSvg(state, shelf, { active, selected, bad, mini, next }) {
-  const wide = shelf.w >= shelf.h;
+  const wide = shelf.w >= shelf.h; const a = shelf.a || 0;
+  const stand = wide ? 0 : a < 0 ? 90 : -90;   // Schrift läuft am Regal entlang und steht nie auf dem Kopf
   const segs = segments(shelf).map(s => {
     const c = s.cat ? catInfo(state, s.cat) : { group: 'leer', short: '' };
     const [x, y, w, h] = [s.x, s.y, s.w, s.h].map(v => r1(v * 10));
@@ -17,13 +18,14 @@ function shelfSvg(state, shelf, { active, selected, bad, mini, next }) {
     // Übersicht: nur Regale, die noch gebraucht werden, bekommen Farbe und Symbol
     if (mini) {
       const on = active?.has(s.id); const z = Math.min(18, len, thick);
-      return `<g class="seg ${on ? `g-${c.group}` : 'off'}${next === s.id ? ' goal' : ''}"><rect x="${x + 0.4}" y="${y + 0.4}" width="${w - 0.8}" height="${h - 0.8}" rx="2"/>${on && mini === 'names' ? `<text x="${cx}" y="${cy}" font-size="${r1(Math.min(fs * 1.12, (len * 0.96) / (c.short.length * 0.56 || 1)))}"${wide ? '' : ` transform="rotate(-90 ${cx} ${cy})"`}>${esc(c.short)}</text>` : on ? `<svg x="${r1(cx - z / 2)}" y="${r1(cy - z / 2)}" width="${z}" height="${z}" viewBox="0 0 24 24">${iconBody(s.cat)}</svg>` : ''}</g>`;
+      return `<g class="seg ${on ? `g-${c.group}` : 'off'}${next === s.id ? ' goal' : ''}"><rect x="${x + 0.4}" y="${y + 0.4}" width="${w - 0.8}" height="${h - 0.8}" rx="2"/>${on && mini === 'names' ? `<text x="${cx}" y="${cy}" font-size="${r1(Math.min(fs * 1.12, (len * 0.96) / (c.short.length * 0.56 || 1)))}"${wide ? '' : ` transform="rotate(${stand} ${cx} ${cy})"`}>${esc(c.short)}</text>` : on ? `<svg x="${r1(cx - z / 2)}" y="${r1(cy - z / 2)}" width="${z}" height="${z}" viewBox="0 0 24 24">${iconBody(s.cat)}</svg>` : ''}</g>`;
     }
     const dim = active && !active.has(s.id) ? ' dim' : '';
-    return `<g class="seg g-${c.group}${dim}${bad?.has(s.id) ? ' bad' : ''}" data-seg="${esc(s.id)}"><rect x="${x + 0.4}" y="${y + 0.4}" width="${w - 0.8}" height="${h - 0.8}" rx="2"/>${c.short ? `<text x="${cx}" y="${cy}" font-size="${fs}"${wide ? '' : ` transform="rotate(-90 ${cx} ${cy})"`}>${esc(c.short)}</text>` : ''}</g>`;
+    return `<g class="seg g-${c.group}${dim}${bad?.has(s.id) ? ' bad' : ''}" data-seg="${esc(s.id)}"><rect x="${x + 0.4}" y="${y + 0.4}" width="${w - 0.8}" height="${h - 0.8}" rx="2"/>${c.short ? `<text x="${cx}" y="${cy}" font-size="${fs}"${wide ? '' : ` transform="rotate(${stand} ${cx} ${cy})"`}>${esc(c.short)}</text>` : ''}</g>`;
   }).join('');
   const frame = selected ? `<rect class="sel" x="${shelf.x * 10}" y="${shelf.y * 10}" width="${shelf.w * 10}" height="${shelf.h * 10}" rx="3"/><g class="grip" data-grip="1"><circle class="hit" cx="${(shelf.x + shelf.w) * 10}" cy="${(shelf.y + shelf.h) * 10}" r="15"/><circle cx="${(shelf.x + shelf.w) * 10}" cy="${(shelf.y + shelf.h) * 10}" r="6"/></g>` : '';
-  return `<g data-shelf="${esc(shelf.id)}">${segs}${frame}</g>`;
+  const spin = a ? ` transform="rotate(${a} ${r1((shelf.x + shelf.w / 2) * 10)} ${r1((shelf.y + shelf.h / 2) * 10)})"` : '';
+  return `<g data-shelf="${esc(shelf.id)}"${spin}>${segs}${frame}</g>`;
 }
 
 /**

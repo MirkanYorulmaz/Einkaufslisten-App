@@ -3,6 +3,7 @@ import { CAT, classify, isKnown, keyOf, table } from './catalog.js';
 import { check } from './spell.js';
 import { parseIngredients, stepAmount, sumAmounts, UNIT_NAMES } from './parse.js';
 import { segments } from './route.js';
+import { ANGLES, contains, overlap, within } from './shape.js';
 import { isDay } from './week.js';
 
 let counter = 0;
@@ -294,12 +295,12 @@ export const favourites = (state, limit = 8) => Object.entries(state.freq)
 /** Passt das Regal so in den Markt, ohne etwas zu überdecken? */
 export function fits(store, shelf) {
   const { x, y, w, h } = shelf;
-  if (x < 0 || y < 0 || w < 1 || h < 1 || x + w > store.w || y + h > store.h) return false;
-  if ([store.entry, store.exit].some(p => p.x >= x && p.x < x + w && p.y >= y && p.y < y + h)) return false;
-  return !store.shelves.some(s => s.id !== shelf.id && x < s.x + s.w && s.x < x + w && y < s.y + s.h && s.y < y + h);
+  if (w < 1 || h < 1 || (shelf.a ? !within(shelf, store.w, store.h) : x < 0 || y < 0 || x + w > store.w || y + h > store.h)) return false;
+  if ([store.entry, store.exit].some(p => contains(shelf, p.x + 0.5, p.y + 0.5))) return false;
+  return !store.shelves.some(s => s.id !== shelf.id && overlap(shelf, s));
 }
 export const freeCell = (store, p) => p.x >= 0 && p.y >= 0 && p.x < store.w && p.y < store.h
-  && !store.shelves.some(s => p.x >= s.x && p.x < s.x + s.w && p.y >= s.y && p.y < s.y + s.h);
+  && !store.shelves.some(s => contains(s, p.x + 0.5, p.y + 0.5));
 
 /**
  * Macht den Markt um ein Feld breiter oder länger (d = 1) oder kleiner (d = -1).
@@ -310,6 +311,8 @@ export function resized(store, side, d) {
   const size = store[side];
   if (size + d < 8 || size + d > 60) return null;
   const shelves = store.shelves.map(s => {
+    // Schräge Regale bleiben stehen und rücken nur nach, wenn die Wand sie sonst träfe
+    if (s.a) return d < 0 && !within(s, side === 'w' ? size + d : store.w, side === 'h' ? size + d : store.h) ? { ...s, [axis]: s[axis] + d } : s;
     if (s[axis] + s[side] !== size) return s;
     return s[axis] === 0 ? { ...s, [side]: s[side] + d } : { ...s, [axis]: s[axis] + d };
   });
@@ -364,6 +367,10 @@ export function clean(raw) {
     const shelfId = once('s'); const store = { id: market(t?.id), name: str(t?.name) || 'Markt', sample: !!t?.sample, w, h, entry: at(t?.entry), exit: at(t?.exit), shelves: [], places: dict(t?.places, v => str(v, 200)) };
     for (const r of arr(t?.shelves)) {
       const shelf = { id: shelfId(r?.id), x: int(r?.x, 0, w, 0), y: int(r?.y, 0, h, 0), w: int(r?.w, 1, w, 1), h: int(r?.h, 1, h, 1), cats: [...new Set(arr(r?.cats).map(ident).filter(Boolean))].slice(0, 8) };
+      if (r?.a && ANGLES.includes(r.a)) {
+        const at4 = v => (Number.isFinite(v) ? Math.round(Math.max(-60, Math.min(60, v)) * 4) / 4 : 0);
+        Object.assign(shelf, { a: r.a, x: at4(r.x), y: at4(r.y), w: int(r.w, 1, 60, 1), h: int(r.h, 1, 60, 1) });
+      }
       if (fits(store, shelf)) store.shelves.push(shelf);
     }
     return store;

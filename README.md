@@ -17,7 +17,7 @@ Alles bleibt auf dem Gerät. Die App braucht kein Konto. Internet nutzt sie nur,
 
 ## Wie der Weg berechnet wird
 
-Der Markt ist ein Raster, Regale sind Hindernisse. Die App misst alle Laufwege zwischen den benötigten Regalfächern (Dijkstra) und sucht dann die kürzeste Reihenfolge: exakt per Held-Karp, bei sehr vielen Abteilungen mit einer Näherung. Steht eine Abteilung an mehreren Stellen, wird die günstigere gewählt. Der Code dazu steht in `www/js/route.js`.
+Der Markt ist ein Raster, Regale sind Hindernisse und dürfen auch schräg stehen (15°-Schritte). Die App misst alle Laufwege zwischen den benötigten Regalfächern (Dijkstra) und sucht dann die kürzeste Reihenfolge: exakt per Held-Karp, bei sehr vielen Abteilungen mit einer Näherung. Steht eine Abteilung an mehreren Stellen, wird die günstigere gewählt. Der Code dazu steht in `www/js/route.js`.
 
 ## Entwickeln
 
@@ -39,6 +39,7 @@ Für die Oberflächentests muss Chrome installiert sein. GitHub führt alle Test
 | `www/js/pictures.js`, `picture.js` | Bilder und ihre Zuordnung zu Artikeln |
 | `www/js/week.js` | Tage des Wochenplans |
 | `www/js/route.js` | Wegberechnung |
+| `www/js/shape.js` | Lage gerader und schräger Regale |
 | `www/js/webrecipe.js` | Rezepte aus Webseiten lesen (schema.org) |
 | `www/js/share.js` | Märkte teilen und importieren |
 | `www/js/parse.js` | Mengen und eingefügter Text |

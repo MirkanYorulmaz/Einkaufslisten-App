@@ -2,7 +2,10 @@
 //
 // Der Markt ist ein Raster. Regale sind Hindernisse, alles andere ist begehbar. Ein Regal mit
 // mehreren Abteilungen ist der Länge nach in gleich große Fächer geteilt. Steht eine Abteilung
-// an mehreren Stellen, wählt die Berechnung die günstigere.
+// an mehreren Stellen, wählt die Berechnung die günstigere. Ein schräges Regal sperrt jedes Feld,
+// dessen Mitte es bedeckt, und jede bedeckte Feldecke für Diagonalschritte. So bleibt es dicht, und
+// der Weg kann trotzdem glatt daran entlanglaufen.
+import { contains, corners, toLocal } from './shape.js';
 
 export const segId = (shelf, cat) => `${shelf.id}/${cat || ''}`;
 
@@ -19,9 +22,18 @@ export const cellOf = (store, p) => p.y * store.w + p.x;
 
 function floor(store) {
   const free = new Uint8Array(store.w * store.h).fill(1);
-  for (const s of store.shelves) {
+  // Nur mit schrägen Regalen nötig. soft: allein durch ein schräges Regal gesperrt, knots: bedeckte Feldecken
+  if (store.shelves.some(s => s.a)) { free.soft = new Uint8Array(store.w * store.h); free.knots = new Uint8Array((store.w + 1) * (store.h + 1)); }
+  for (const s of store.shelves.filter(x => x.a)) {
+    const xs = corners(s).map(c => c[0]); const ys = corners(s).map(c => c[1]);
+    for (let y = Math.max(0, Math.floor(Math.min(...ys))); y <= Math.min(store.h, Math.ceil(Math.max(...ys))); y++) for (let x = Math.max(0, Math.floor(Math.min(...xs))); x <= Math.min(store.w, Math.ceil(Math.max(...xs))); x++) {
+      if (contains(s, x, y)) free.knots[y * (store.w + 1) + x] = 1;
+      if (x < store.w && y < store.h && contains(s, x + 0.5, y + 0.5)) { free[y * store.w + x] = 0; free.soft[y * store.w + x] = 1; }
+    }
+  }
+  for (const s of store.shelves.filter(x => !x.a)) {
     for (let y = s.y; y < s.y + s.h; y++) for (let x = s.x; x < s.x + s.w; x++) {
-      if (x >= 0 && y >= 0 && x < store.w && y < store.h) free[y * store.w + x] = 0;
+      if (x >= 0 && y >= 0 && x < store.w && y < store.h) { free[y * store.w + x] = 0; if (free.soft) free.soft[y * store.w + x] = 0; }
     }
   }
   free[cellOf(store, store.entry)] = 1;
@@ -32,7 +44,7 @@ function floor(store) {
 // Dijkstra mit Diagonalschritten (10 gerade, 14 schräg), ohne Regalecken zu schneiden.
 // Weil jeder Schritt höchstens 14 kostet, reicht eine Liste von Eimern statt eines Heaps.
 function distances(store, free, start) {
-  const { w, h } = store;
+  const { w, h } = store; const { soft, knots } = free;
   const dist = new Int32Array(w * h).fill(-1);
   const prev = new Int32Array(w * h).fill(-1);
   const best = new Int32Array(w * h).fill(0x7fffffff);
@@ -47,7 +59,11 @@ function distances(store, free, start) {
         const nx = x + dx; const ny = y + dy;
         if ((!dx && !dy) || nx < 0 || ny < 0 || nx >= w || ny >= h) continue;
         const to = ny * w + nx;
-        if (!free[to] || (dx && dy && (!free[y * w + nx] || !free[ny * w + x]))) continue;
+        if (!free[to]) continue;
+        if (dx && dy) {
+          const p = y * w + nx; const q = ny * w + x;
+          if (!(free[p] || soft?.[p]) || !(free[q] || soft?.[q]) || knots?.[(y + (dy > 0)) * (w + 1) + x + (dx > 0)]) continue;
+        }
         const nd = d + (dx && dy ? 14 : 10);
         if (nd < best[to]) { best[to] = nd; prev[to] = c; (buckets[nd] ||= []).push(to); }
       }
@@ -56,8 +72,25 @@ function distances(store, free, start) {
   return { dist, prev };
 }
 
+// Schräges Regal: auf jeder Seite das Feld, das vor der Mitte des Fachs liegt, höchstens gut ein Feld entfernt
+function reachSlanted(store, dist, seg) {
+  const s = seg.shelf; const x0 = seg.x - s.x; const y0 = seg.y - s.y; const x1 = x0 + seg.w; const y1 = y0 + seg.h; const best = {};
+  const ends = { l: x0 < 1e-6, r: x1 > s.w - 1e-6, o: y0 < 1e-6, u: y1 > s.h - 1e-6 };
+  const xs = corners(s).map(c => c[0]); const ys = corners(s).map(c => c[1]);
+  for (let y = Math.max(0, Math.floor(Math.min(...ys)) - 2); y <= Math.min(store.h - 1, Math.max(...ys) + 2); y++) for (let x = Math.max(0, Math.floor(Math.min(...xs)) - 2); x <= Math.min(store.w - 1, Math.max(...xs) + 2); x++) {
+    const cell = y * store.w + x; if (dist[cell] < 0) continue;
+    const [u, v] = toLocal(s, x + 0.5, y + 0.5); const along = u > x0 - 0.35 && u < x1 + 0.35; const across = v > y0 - 0.35 && v < y1 + 0.35;
+    const side = along && v <= 0.02 && v > -1.25 ? 'o' : along && v >= s.h - 0.02 && v < s.h + 1.25 ? 'u' : across && u <= 0.02 && u > -1.25 ? 'l' : across && u >= s.w - 0.02 && u < s.w + 1.25 ? 'r' : null;
+    if (!side || !ends[side]) continue;
+    const off = Math.abs(u - (x0 + x1) / 2) + Math.abs(v - (y0 + y1) / 2);
+    if (!best[side] || off < best[side].off - 1e-9) best[side] = { off, cell };
+  }
+  return Object.values(best).map(b => b.cell);
+}
+
 /** Greifpunkte eines Fachs: je Seite das begehbare Feld, das der Mitte am nächsten liegt */
 function reachPoints(store, dist, seg) {
+  if (seg.shelf.a) return reachSlanted(store, dist, seg);
   const { w, h } = store;
   const x0 = Math.floor(seg.x + 1e-6); const x1 = Math.ceil(seg.x + seg.w - 1e-6) - 1;
   const y0 = Math.floor(seg.y + 1e-6); const y1 = Math.ceil(seg.y + seg.h - 1e-6) - 1;

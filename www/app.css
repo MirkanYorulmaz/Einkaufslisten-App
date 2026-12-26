@@ -294,3 +294,5 @@ label+.clip{margin-bottom:10px}
 #toast button{flex:none;min-height:40px;padding:0 12px;font-weight:700;color:var(--bg);text-decoration:underline;text-underline-offset:3px}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 @media(max-width:350px){.head h1{font-size:27px}.look span::after{display:none}.add .paste span{display:none}}
+
+.lean{margin-top:12px}.lean b{font-weight:600}.lean .icon:disabled{opacity:.35}
