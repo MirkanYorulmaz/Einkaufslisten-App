@@ -9,8 +9,8 @@ import { isDay } from './week.js';
 let counter = 0;
 export const uid = p => `${p}${Date.now().toString(36)}${(counter++).toString(36)}`;
 
-/** Haltedauer für das Menü im Marktplan in Millisekunden: kürzeste, längste, Schritt */
-export const HOLD = [500, 2000, 250];
+/** Haltedauer für das Menü im Marktplan in Millisekunden: kürzeste, längste, Schritt der Knöpfe */
+export const HOLD = [300, 3000, 250];
 
 export const fresh = () => ({
   v: 1, items: [], recipes: [], onList: table([]), stores: [], storeId: null, trip: false, cook: null,

@@ -184,9 +184,12 @@ test('Gedrückt halten mit dem Finger: Loslassen tippt im Menü nichts an', asyn
 });
 
 test('Haltedauer: eine Sekunde, in den Einstellungen änderbar', async t => {
-  const e = await open(t); const { page, state } = e; const label = () => page.innerText('.stepper.hold b');
+  const e = await open(t); const { page, state } = e; const label = () => page.inputValue('#hold-secs');
   const hold = async ms => { await e.tab('Märkte'); await page.click('text=Einrichten'); const b = await page.locator('#plan [data-seg$="/tk"]').boundingBox(); await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); await page.mouse.down(); await wait(ms); await page.mouse.up(); const on = await e.isOpen(); if (on) await page.click('#sheet [data-do=close]'); await page.click('.bar [data-do=leave]'); await e.tab('Liste'); return on; };
-  assert.equal(await hold(700), false, 'eine Sekunde ist noch nicht um'); await page.click('[data-do=settings]'); assert.equal(await label(), '1 s');
-  await page.click('[aria-label="Kürzer halten"]'); assert.equal(await label(), '0,75 s'); await page.click('[aria-label="Kürzer halten"]'); assert.ok(await page.isDisabled('[aria-label="Kürzer halten"]')); assert.equal((await state()).opts.hold, 500); await page.click('#sheet [data-do=close]');
-  assert.equal(await hold(700), true); await page.click('[data-do=settings]'); for (let i = 0; i < 6; i++) await page.click('[aria-label="Länger halten"]'); assert.equal(await label(), '2 s'); assert.ok(await page.isDisabled('[aria-label="Länger halten"]'));
+  const type = async text => { await page.fill('#hold-secs', text); await page.press('#hold-secs', 'Enter'); return label(); }; const saved = async () => (await state()).opts.hold;
+  assert.equal(await hold(750), false, 'eine Sekunde ist noch nicht um'); await page.click('[data-do=settings]'); assert.equal(await label(), '1');
+  assert.equal(await type('0,65'), '0,65'); assert.equal(await saved(), 650); await page.click('#sheet [data-do=close]'); assert.equal(await hold(850), true); assert.equal(await hold(450), false);
+  await page.click('[data-do=settings]'); assert.equal(await label(), '0,65'); await page.click('[aria-label="Länger halten"]'); assert.equal(await label(), '0,75'); await page.click('[aria-label="Kürzer halten"]'); assert.equal(await label(), '0,5');
+  assert.equal(await type('0.8 s'), '0,8'); assert.equal(await type('9'), '3'); assert.match(await e.toast(), /0,3 bis 3 Sekunden/); assert.ok(await page.isDisabled('[aria-label="Länger halten"]')); assert.equal(await type('0'), '0,3'); assert.ok(await page.isDisabled('[aria-label="Kürzer halten"]'));
+  assert.equal(await type('kurz'), '0,3'); assert.equal(await type(''), '0,3'); await page.fill('#hold-secs', '1,2'); await page.click('#sheet [data-do=close]'); assert.equal(await e.isOpen(), false); assert.equal(await saved(), 1200);
 });

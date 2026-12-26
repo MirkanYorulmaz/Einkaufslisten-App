@@ -614,6 +614,7 @@ function drawSheet() {
   if (sheetName === 'paste') refreshPaste();
   if (sheetName === 'picture') showChosen();
   if (sheetName === 'catEdit') showLook();
+  if (sheetName === 'settings') showHold();
   if (sheet.open) placeToast();
 }
 
@@ -651,6 +652,13 @@ function filterPics() {
 function showChosen() {
   for (const b of sheet.querySelectorAll('[data-do=pic-choose]')) b.setAttribute('aria-pressed', b.dataset.arg === sheetData.chosen);
   $('#pic-ok').innerHTML = `<span class="pic-of">${picture(sheetData.chosen, sheetData.cat)}</span>${sheetData.chosen ? 'Dieses Bild nehmen' : 'Ohne eigenes Bild weiter'}`;
+}
+// Haltedauer im Marktplan: Knöpfe gehen in Viertelsekunden, eintippen lässt sich jede Zeit dazwischen
+const readSecs = text => (/^\s*(\d+([.,]\d*)?|[.,]\d+)\s*s?\s*$/.test(text) ? Math.round(parseFloat(text.trim().replace(',', '.')) * 1000) : null);
+function setHold(ms) { const [min, max] = L.HOLD; S.opts.hold = Math.min(max, Math.max(min, ms)); save(); }
+function showHold() {
+  const [min, max] = L.HOLD; const { hold: ms } = S.opts;
+  $('#hold-secs').value = formatAmount({ n: ms / 1000, u: '' }); $('[aria-label="Kürzer halten"]').disabled = ms <= min; $('[aria-label="Länger halten"]').disabled = ms >= max;
 }
 function showLook() {
   const { id, group, icon } = sheetData;
@@ -820,7 +828,7 @@ const SHEETS = {
   settings: () => ['Einstellungen', `
     <div><h3 style="margin-bottom:10px">Aussehen</h3>${lookGrid()}</div>
     <button class="switch" role="switch" aria-checked="${S.opts.frozenLast}" data-do="frozen"><span><b style="font-weight:600">Tiefkühl zuletzt</b><br><span class="soft small">Gefrorenes kommt kurz vor der Kasse dran, auch wenn der Weg dadurch länger wird.</span></span><i></i></button>
-    <div class="row"><span class="grow"><b style="font-weight:600">Gedrückt halten</b><br><span class="soft small">So lange hältst du im Marktplan ein Regal, bis das Menü aufgeht.</span></span><div class="stepper hold"><button class="icon" data-do="hold-time" data-arg="-1" aria-label="Kürzer halten"${S.opts.hold <= L.HOLD[0] ? ' disabled' : ''}>${ui('minus')}</button><b>${formatAmount({ n: S.opts.hold / 1000, u: '' })} s</b><button class="icon" data-do="hold-time" data-arg="1" aria-label="Länger halten"${S.opts.hold >= L.HOLD[1] ? ' disabled' : ''}>${ui('plus')}</button></div></div>
+    <div class="row"><span class="grow"><b style="font-weight:600">Gedrückt halten</b><br><span class="soft small">So lange hältst du im Marktplan ein Regal, bis das Menü aufgeht.</span></span><div class="stepper hold"><button class="icon" data-do="hold-time" data-arg="-1" aria-label="Kürzer halten">${ui('minus')}</button><label class="secs"><input id="hold-secs" inputmode="decimal" enterkeyhint="done" autocomplete="off" maxlength="5" aria-label="Haltedauer in Sekunden">s</label><button class="icon" data-do="hold-time" data-arg="1" aria-label="Länger halten">${ui('plus')}</button></div></div>
     <div><h3>Sicherung</h3><p class="soft small" style="margin:2px 0 10px">Alles liegt nur auf diesem Gerät. Mit einer Sicherung nimmst du Liste, Inventar, Rezepte, Wochenplan und Märkte auf ein anderes mit.</p><div class="row wrap"><button class="btn line small" data-do="export">Sicherung kopieren</button><button class="btn line small" data-do="import">Sicherung einspielen</button></div></div>
     <div><h3>Selbst Angelegtes</h3><p class="soft small" style="margin:2px 0 10px">Eigene Artikel und Abteilungen ansehen und löschen.</p><button class="btn line small" data-do="mine"${hasOwn() ? '' : ' disabled'}>${hasOwn() ? 'Verwalten' : 'Noch nichts angelegt'}</button></div>
     <button class="btn danger" data-do="wipe">App zurücksetzen</button>`],
@@ -944,7 +952,7 @@ const DO = {
   'cat-pic': icon => { sheetData.icon = icon; showLook(); },
   'drop-cat': id => { undoable(`${L.catInfo(S, id).name} gelöscht`, () => L.dropCat(S, id)); drawSheet(); },
   look: id => { S.opts.theme = id; save(); render(); drawSheet(); },
-  'hold-time': d => { const [min, max, step] = L.HOLD; S.opts.hold = Math.min(max, Math.max(min, S.opts.hold + Number(d) * step)); save(); drawSheet(); },
+  'hold-time': d => { const [,, step] = L.HOLD; const at = S.opts.hold / step; setHold((d > 0 ? Math.floor(at) + 1 : Math.ceil(at) - 1) * step); showHold(); },
   frozen: () => { S.opts.frozenLast = !S.opts.frozenLast; for (const k in order) delete order[k]; save(); render(); drawSheet(); },
   demo: () => { const theme = S.opts.theme; S = demo(); S.opts.theme = theme; save(); render(); },
 
@@ -1188,7 +1196,17 @@ document.addEventListener('pointerdown', e => {
 });
 for (const type of ['pointerup', 'pointercancel']) document.addEventListener(type, stopHold);
 document.addEventListener('contextmenu', e => { if (e.target.closest?.('[data-hold]')) e.preventDefault(); });
+document.addEventListener('change', e => {
+  if (e.target.id !== 'hold-secs') return;
+  const ms = readSecs(e.target.value); const [min, max] = L.HOLD;
+  if (ms === null || ms < min || ms > max) toast(`Möglich sind ${formatAmount({ n: min / 1000, u: '' })} bis ${formatAmount({ n: max / 1000, u: '' })} Sekunden.`);
+  if (ms !== null) setHold(ms);
+  showHold();
+});
+document.addEventListener('keydown', e => { if (e.target.id === 'hold-secs' && e.key === 'Enter') e.target.blur(); });
 document.addEventListener('input', e => {
+  // Gleich merken, falls das Fenster mit „Zurück“ zugeht
+  if (e.target.id === 'hold-secs') { const ms = readSecs(e.target.value); if (ms >= L.HOLD[0] && ms <= L.HOLD[1]) setHold(ms); }
   if (['entry', 'stock-entry'].includes(e.target.id)) say('');
   if (e.target.id === 'entry') refreshChips();
   if (e.target.id === 'stock-entry') { stockText = e.target.value; refreshStock(); }
