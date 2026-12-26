@@ -9,7 +9,7 @@ import { stretched, toLocal, turned } from './shape.js';
 import { dayMonth, dayName, nextDays, plusDays, shortDay, toDay, weekday } from './week.js';
 import { HOUSEHOLD } from './household.js';
 import { PIC_LIST, PICS, pictureFor } from './picture.js';
-import { catIcon, picture, ui } from './icons.js';
+import { catIcon as drawCat, picture as drawPicture, ui } from './icons.js';
 import { mapSvg, mapInner } from './map.js';
 import { check } from './spell.js';
 import { exportMarkets, readMarkets, addMarkets } from './share.js';
@@ -74,6 +74,9 @@ function currentPlan(store = market()) {
 }
 const placeOf = (m, key) => (Object.hasOwn(m.places, key) ? m.places[key] : null);
 const byId = id => S.items.find(i => i.id === id);
+
+const catIcon = id => drawCat(id, L.catInfo(S, id).icon);
+const picture = (id, cat) => drawPicture(id, cat, L.catInfo(S, cat).icon);
 
 // ---------- Ansichten ----------
 function render() {
@@ -440,11 +443,13 @@ function drawEditor(draft) {
   const s = sel();
   const have = new Set(m.shelves.flatMap(r => r.cats));
   const open = [...CATS, ...S.custom].filter(c => !have.has(c.id));
+  const own = s ? S.custom.filter(c => s.cats.includes(c.id)) : [];
   const chip = (c, act, icon) => `<button class="chip" data-do="${act}" data-arg="${esc(c.id)}">${catIcon(c.id)}${esc(c.name)}${ui(icon)}</button>`;
   const warn = bad.size ? '<p class="notice">Gestrichelt umrandete Fächer sind zugebaut. Lass davor mindestens ein Feld frei.</p>' : '';
   $('#panel').innerHTML = s ? `
     <h2>Was steht in diesem Regal?</h2>
     ${warn}<div class="catlist">${s.cats.map(id => chip(L.catInfo(S, id), 'shelf-remove-cat', 'x')).join('')}<button class="btn small" data-do="shelf-cats">${ui('plus')}Abteilung</button></div>
+    ${own.length ? `<div class="catlist">${own.map(c => `<button class="chip from" data-do="cat-edit" data-arg="${esc(c.id)}">${ui('edit')}${esc(c.name)} bearbeiten</button>`).join('')}</div>` : ''}
     ${s.cats.length > 1 ? `<p class="soft small">Die Abteilungen teilen sich das Regal von ${s.w >= s.h ? 'links nach rechts' : 'oben nach unten'}. <button data-do="shelf-reverse" style="text-decoration:underline;min-height:32px;font-weight:600">Reihenfolge umdrehen</button></p>` : ''}
     <div class="tools"><button data-do="shelf-turn">${ui('turn')}Drehen</button><button data-do="shelf-copy">${ui('copy')}Kopieren</button><button data-do="shelf-delete">${ui('trash')}Löschen</button><button data-do="shelf-done">${ui('check')}Fertig</button></div>
     <div class="row lean"><span class="grow"><b>Schräg stellen</b><br><span class="soft small">Oder im Plan am Griff mit dem runden Pfeil drehen. Der Griff gegenüber ändert die Größe.</span></span><div class="stepper"><button class="icon" data-do="shelf-lean" data-arg="-15" aria-label="Nach links neigen"${(s.a || 0) <= -45 ? ' disabled' : ''}>${ui('minus')}</button><b>${s.a || 0}°</b><button class="icon" data-do="shelf-lean" data-arg="15" aria-label="Nach rechts neigen"${(s.a || 0) >= 45 ? ' disabled' : ''}>${ui('plus')}</button></div></div>`
@@ -573,13 +578,14 @@ function openSheet(name, data = null) {
 }
 function closeSheet() {
   if (sheetName === 'pasteCat') return backToPaste();
+  if (sheetName === 'catEdit' && sheetData.from) return openSheet(...sheetData.from);
   const { after } = (sheetName === 'picture' && sheetData) || {};   // auch ohne Auswahl geht es danach weiter
   if (sheet.open) sheet.close();
   after?.();
 }
 function backToPaste() { const { text, top } = sheetData; openSheet('paste', text); sheet.querySelector('.sheet-body').scrollTop = top; }
-sheet.addEventListener('cancel', e => { if (['pasteCat', 'picture'].includes(sheetName)) { e.preventDefault(); closeSheet(); } });
-sheet.addEventListener('close', () => { if (sheet.open) return; document.body.append(toastBox); sheetName = drawn = ''; sheet.innerHTML = ''; });
+sheet.addEventListener('cancel', e => { if (['pasteCat', 'picture', 'catEdit'].includes(sheetName)) { e.preventDefault(); closeSheet(); } });
+sheet.addEventListener('close', () => { if (sheet.open) return; document.body.append(toastBox); sheetName = drawn = ''; sheet.innerHTML = ''; if (editor && !drag) drawEditor(); });   // Plan lag unter dem Fenster, frisch zeichnen
 sheet.addEventListener('click', e => { if (e.target === sheet) closeSheet(); });
 
 let drawn = '';          // zuletzt gezeigtes Fenster, nur dort bleibt die Leseposition
@@ -591,6 +597,7 @@ function drawSheet() {
   sheet.querySelector('.sheet-body').scrollTop = top;
   if (sheetName === 'paste') refreshPaste();
   if (sheetName === 'picture') showChosen();
+  if (sheetName === 'catEdit') showLook();
   if (sheet.open) placeToast();
 }
 
@@ -604,8 +611,9 @@ const AREAS = [
 /** Auswahl der Abteilung: gleiche Symbole und Farben wie auf dem Plan. Das Feld oben filtert und legt Neues an. */
 const catOptions = (isOn, act, note = () => '') => {
   const tile = c => `<button class="cat g-${c.group}" data-do="${act}" data-arg="${esc(c.id)}" data-name="${esc(keyOf(c.name))}" aria-pressed="${isOn(c.id)}"><span class="pic">${catIcon(c.id)}${isOn(c.id) ? `<i>${ui('check')}</i>` : ''}</span>${esc(c.name)}${note(c.id)}</button>`;
+  const mine = c => `<div class="own">${tile(c)}<button class="change" data-do="cat-edit" data-arg="${esc(c.id)}" aria-label="${esc(c.name)} bearbeiten">${ui('edit')}Bearbeiten</button></div>`;
   return `<form data-form="custom" class="row"><input id="custom-name" maxlength="40" placeholder="Suchen oder neu anlegen" aria-label="Abteilung suchen oder neu anlegen" autocomplete="off"><button class="btn small" id="custom-add" disabled>Anlegen</button></form>
-  ${[...AREAS.map(([t, ids]) => [t, ids.map(id => L.catInfo(S, id))]), ['Eigene', S.custom]].filter(([, l]) => l.length).map(([t, l]) => `<section class="area"><h3>${t}</h3><div class="cats">${l.map(tile).join('')}</div></section>`).join('')}`;
+  ${[...AREAS.map(([t, ids]) => [t, ids.map(id => L.catInfo(S, id))]), ['Eigene', S.custom]].filter(([, l]) => l.length).map(([t, l]) => `<section class="area"><h3>${t}</h3><div class="cats">${l.map(t === 'Eigene' ? mine : tile).join('')}</div></section>`).join('')}`;
 };
 const storeBy = id => S.stores.find(m => m.id === id);
 // Jeder Markt hat für denselben Artikel sein eigenes Regal, der gewählte steht oben
@@ -628,12 +636,19 @@ function showChosen() {
   for (const b of sheet.querySelectorAll('[data-do=pic-choose]')) b.setAttribute('aria-pressed', b.dataset.arg === sheetData.chosen);
   $('#pic-ok').innerHTML = `<span class="pic-of">${picture(sheetData.chosen, sheetData.cat)}</span>${sheetData.chosen ? 'Dieses Bild nehmen' : 'Ohne eigenes Bild weiter'}`;
 }
+function showLook() {
+  const { id, group, icon } = sheetData;
+  for (const b of sheet.querySelectorAll('[data-do=cat-color]')) b.setAttribute('aria-pressed', b.dataset.arg === group);
+  for (const b of sheet.querySelectorAll('[data-do=cat-pic]')) b.setAttribute('aria-pressed', b.dataset.arg === icon);
+  $('#cat-look').className = `cat g-${group}`; $('#cat-look .pic').innerHTML = drawCat(id, icon);
+}
 // Kennt die App kein Bild, fragt sie nach der Abteilung gleich danach. after: was nach der Auswahl geschieht
 function askPicture(x, after) { if (picId(x)) { closeSheet(); after(); } else openSheet('picture', { key: x.key, name: x.name, cat: x.cat, after }); }
 function filterCats() {
   const q = keyOf($('#custom-name').value); let same = false;
   for (const b of sheet.querySelectorAll('.cat')) { b.hidden = !!q && !b.dataset.name.includes(q); if (b.dataset.name === q) same = true; }
   for (const a of sheet.querySelectorAll('.area')) a.hidden = ![...a.querySelectorAll('.cat')].some(b => !b.hidden);
+  for (const d of sheet.querySelectorAll('.own')) d.hidden = d.querySelector('.cat').hidden;
   $('#custom-add').disabled = !q; $('#custom-add').textContent = same ? 'Auswählen' : 'Anlegen';
 }
 
@@ -670,6 +685,15 @@ const SHEETS = {
     return [`Welches Bild passt zu ${name}?`, `<input id="pic-find" maxlength="40" placeholder="Suchen, zum Beispiel Flasche" aria-label="Bild suchen" autocomplete="off">
       <button class="option" data-do="pic-choose" data-arg="" aria-pressed="${!now}"><span class="pic-of">${catIcon(cat)}</span><span>${esc(cat ? `Nur das Zeichen für ${L.catInfo(S, cat).name}` : 'Ohne Bild')}</span></button>
       ${order.map(([id, list]) => `<section class="area"><h3>${esc(L.catInfo(S, id).name)}</h3><div class="picks">${list.map(tile).join('')}</div></section>`).join('')}<p class="soft" id="pic-none" hidden>Dazu gibt es kein Bild. Versuche es mit einem anderen Wort.</p>`, '<button class="btn" id="pic-ok" data-do="pic-set"></button>'];
+  },
+  catEdit: () => {
+    const { id, name } = sheetData;
+    const face = p => `<button class="face" data-do="cat-pic" data-arg="${p.id}" data-find="${p.find}" aria-label="${esc(p.name)}">${picture(p.id)}</button>`;
+    return ['Abteilung bearbeiten', `<form data-form="cat" id="cat-form" class="named"><span id="cat-look"><span class="pic"></span></span><div class="grow"><label for="cat-name">Name</label><input id="cat-name" required maxlength="40" value="${esc(name)}" autocomplete="off" enterkeyhint="done"></div></form>
+      <div><h3>Farbe</h3><div class="swatches">${L.COLORS.map(([g, label]) => `<button class="swatch" style="background:var(--g-${g})" data-do="cat-color" data-arg="${g}" aria-label="${label}">${ui('check')}</button>`).join('')}</div></div>
+      <div><h3 style="margin-bottom:8px">Symbol</h3><input id="pic-find" maxlength="40" placeholder="Suchen, zum Beispiel Flasche" aria-label="Symbol suchen" autocomplete="off"></div>
+      <button class="option" data-do="cat-pic" data-arg=""><span class="pic-of">${drawCat(id)}</span><span>Allgemeines Zeichen</span></button>
+      ${CATS.map(c => [c, PIC_LIST.filter(p => p.cat === c.id)]).filter(([, l]) => l.length).map(([c, l]) => `<section class="area"><h3>${esc(c.name)}</h3><div class="picks">${l.map(face).join('')}</div></section>`).join('')}<p class="soft" id="pic-none" hidden>Dazu gibt es kein Symbol. Versuche es mit einem anderen Wort.</p>`, '<button class="btn" form="cat-form">Speichern</button>'];
   },
   itemCat: () => { const i = byId(sheetData); return [`Wo gehört ${i.name} hin?`, `${hintsFor(i)}<p class="soft">Die App merkt sich deine Wahl für das nächste Mal.</p>${catOptions(id => id === i.cat, 'set-cat')}`]; },
   stockItem: () => {
@@ -773,11 +797,11 @@ const SHEETS = {
     <div><h3>Selbst Angelegtes</h3><p class="soft small" style="margin:2px 0 10px">Eigene Artikel und Abteilungen ansehen und löschen.</p><button class="btn line small" data-do="mine"${hasOwn() ? '' : ' disabled'}>${hasOwn() ? 'Verwalten' : 'Noch nichts angelegt'}</button></div>
     <button class="btn danger" data-do="wipe">App zurücksetzen</button>`],
   mine: () => {
-    const row = (act, id, name, sign, note) => `<li>${sign}<span class="grow"><b>${esc(name)}</b>${note ? `<span class="note">${note}</span>` : ''}</span><button class="icon" data-do="${act}" data-arg="${esc(id)}" aria-label="${esc(name)} löschen">${ui('trash')}</button></li>`;
+    const row = (act, id, name, sign, note, edit = '') => `<li>${sign}<span class="grow"><b>${esc(name)}</b>${note ? `<span class="note">${note}</span>` : ''}</span>${edit}<button class="icon" data-do="${act}" data-arg="${esc(id)}" aria-label="${esc(name)} löschen">${ui('trash')}</button></li>`;
     const names = L.ownNames(S); const where = key => [S.items.some(i => i.key === key) && 'auf der Liste', L.stockBy(S, key) && 'im Inventar'].filter(Boolean).join(' und ');
     const part = (title, text, rows) => (rows.length ? `<div><h3>${title}</h3><p class="soft small" style="margin:2px 0 6px">${text}</p><ul class="mine">${rows.join('')}</ul></div>` : '');
     return ['Selbst Angelegtes', (part('Artikel', 'Löschen entfernt sie überall, auch von der Liste und aus dem Inventar.', names.map(n => row('forget', n.key, n.name, pic(n), where(n.key) ? `Steht ${where(n.key)}` : 'Steht nirgends mehr, die App kennt es nur noch')))
-      + part('Abteilungen', 'Artikel darin sortiert die App danach wieder selbst ein.', S.custom.map(c => row('drop-cat', c.id, c.name, `<span class="pic-of">${catIcon(c.id)}</span>`, '')))) || '<p>Du hast noch nichts Eigenes angelegt. Artikel, die die App nicht kennt, und eigene Abteilungen erscheinen hier.</p>', '<button class="btn" data-do="close">Fertig</button>'];
+      + part('Abteilungen', 'Artikel darin sortiert die App danach wieder selbst ein.', S.custom.map(c => row('drop-cat', c.id, c.name, `<span class="pic-of" style="background:var(--g-${c.group})">${catIcon(c.id)}</span>`, '', `<button class="icon" data-do="cat-edit" data-arg="${esc(c.id)}" aria-label="${esc(c.name)} bearbeiten">${ui('edit')}</button>`)))) || '<p>Du hast noch nichts Eigenes angelegt. Artikel, die die App nicht kennt, und eigene Abteilungen erscheinen hier.</p>', '<button class="btn" data-do="close">Fertig</button>'];
   },
   export: () => ['Sicherung', `<p>Kopiere den Text und bewahre ihn auf, zum Beispiel in einer Notiz.</p><textarea id="backup" readonly aria-label="Sicherung">${esc(JSON.stringify(S))}</textarea>`, '<button class="btn" data-do="copy-backup">Text kopieren</button>'],
   import: () => ['Sicherung einspielen', `<p>Füge den kopierten Text ein. Deine jetzigen Daten werden dabei ersetzt.</p>${clipButton('backup')}<textarea id="backup" aria-label="Sicherung"></textarea>`, '<button class="btn" data-do="import-run">Daten ersetzen</button>'],
@@ -871,7 +895,7 @@ function applyItem() {
 function newCat(text) {
   const name = text.trim(); if (!keyOf(name)) return null;
   const known = [...CATS, ...S.custom].find(c => keyOf(c.name) === keyOf(name)); if (known) return known.id;
-  const c = { id: L.uid('x'), name, short: name.slice(0, 10), group: 'eigen' }; S.custom.push(c);
+  const c = L.ownCat({ id: L.uid('x'), name }); S.custom.push(c);
   return c.id;
 }
 const recipeBy = id => S.recipes.find(r => r.id === id);
@@ -887,6 +911,9 @@ const DO = {
   looks: () => openSheet('looks'),
   mine: () => { clearToast(); openSheet('mine'); },
   forget: key => { const { name } = L.ownNames(S).find(n => n.key === key); undoable(`${name} gelöscht`, () => L.forget(S, key)); drawSheet(); },
+  'cat-edit': id => { const { name, group, icon } = L.catInfo(S, id); clearToast(); openSheet('catEdit', { id, name, group, icon, from: sheet.open ? [sheetName, sheetData] : null }); },
+  'cat-color': group => { sheetData.group = group; showLook(); },
+  'cat-pic': icon => { sheetData.icon = icon; showLook(); },
   'drop-cat': id => { undoable(`${L.catInfo(S, id).name} gelöscht`, () => L.dropCat(S, id)); drawSheet(); },
   look: id => { S.opts.theme = id; save(); render(); drawSheet(); },
   frozen: () => { S.opts.frozenLast = !S.opts.frozenLast; for (const k in order) delete order[k]; save(); render(); drawSheet(); },
@@ -1044,7 +1071,7 @@ const DO = {
   undo: () => travel(editor.undo, editor.redo),
   redo: () => travel(editor.redo, editor.undo),
   'shelf-cats': () => openSheet('cats'),
-  'shelf-toggle-cat': id => { const s = sel(); remember(); if (s.cats.includes(id)) s.cats = s.cats.filter(c => c !== id); else if (s.cats.length < 8) s.cats.push(id); commit(); drawSheet(); drawEditor(); },
+  'shelf-toggle-cat': id => { const s = sel(); remember(); if (s.cats.includes(id)) s.cats = s.cats.filter(c => c !== id); else if (s.cats.length < 8) s.cats.push(id); else toast('In ein Regal passen höchstens 8 Abteilungen.'); commit(); drawSheet(); drawEditor(); },
   'shelf-remove-cat': id => { const s = sel(); remember(); s.cats = s.cats.filter(c => c !== id); commit(); drawEditor(); },
   'shelf-reverse': () => { remember(); sel().cats.reverse(); commit(); drawEditor(); },
   'shelf-turn': () => {
@@ -1176,7 +1203,13 @@ document.addEventListener('submit', e => {
     S.stores.push(m); S.storeId = m.id; save(); closeSheet(); DO['edit-market'](m.id);
   }
   if (kind === 'rename') { remember(); editor.store.name = $('#m-rename').value.trim() || editor.store.name; editor.store.sample = false; save(); closeSheet(); renderEditor(); }
-  if (kind === 'custom') { const id = newCat($('#custom-name').value); if (id) DO[{ cats: 'shelf-toggle-cat', pasteCat: 'paste-cat', stockCat: 'stock-set-cat', stockNew: 'stock-new-set' }[sheetName] || 'set-cat'](id); }
+  if (kind === 'cat') {
+    const { id, group, icon } = sheetData; const name = $('#cat-name').value.trim(); const key = keyOf(name);
+    if (!key) return toast('Gib der Abteilung einen Namen.');
+    if ([...CATS, ...S.custom].some(c => c.id !== id && keyOf(c.name) === key)) return toast(`${name} gibt es schon.`);
+    L.editCat(S, id, { name, group, icon }); save(); if (editor) drawEditor(); else render(); closeSheet(); toast(`${name} gespeichert`);
+  }
+  if (kind === 'custom') { const had = S.custom.length; const id = newCat($('#custom-name').value); const plan = sheetName === 'cats'; if (plan && sel().cats.includes(id)) return drawSheet(); if (id) DO[{ cats: 'shelf-toggle-cat', pasteCat: 'paste-cat', stockCat: 'stock-set-cat', stockNew: 'stock-new-set' }[sheetName] || 'set-cat'](id); if (plan && S.custom.length > had) DO['cat-edit'](id); }
 });
 
 native?.App?.addListener?.('backButton', () => {

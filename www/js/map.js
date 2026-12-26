@@ -1,11 +1,13 @@
 // Zeichnet den Marktplan als SVG. Ein Rasterfeld ist 10 Einheiten groß.
 import { segments } from './route.js';
 import { catInfo } from './list.js';
-import { iconBody, uiPath } from './icons.js';
+import { catSign, uiPath } from './icons.js';
 import { corners } from './shape.js';
 
 const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const r1 = n => Math.round(n * 10) / 10;
+
+const READABLE = 4.5;   // Kleinere Schrift ist auf dem Handy nicht zu lesen, dann steht das Zeichen der Abteilung da
 
 function shelfSvg(state, shelf, { active, selected, bad, mini, next }) {
   const wide = shelf.w >= shelf.h; const a = shelf.a || 0;
@@ -16,13 +18,14 @@ function shelfSvg(state, shelf, { active, selected, bad, mini, next }) {
     const len = wide ? w : h; const thick = wide ? h : w;
     const fs = r1(Math.min(thick * 0.5, 9.5, (len * 0.92) / (c.short.length * 0.56 || 1)));
     const cx = r1(x + w / 2); const cy = r1(y + h / 2);
+    const symbol = z => { const [size, body] = catSign(s.cat, c.icon); return `<svg x="${r1(cx - z / 2)}" y="${r1(cy - z / 2)}" width="${r1(z)}" height="${r1(z)}" viewBox="0 0 ${size} ${size}">${body}</svg>`; };
     // Übersicht: nur Regale, die noch gebraucht werden, bekommen Farbe und Symbol
     if (mini) {
       const on = active?.has(s.id); const z = Math.min(18, len, thick);
-      return `<g class="seg ${on ? `g-${c.group}` : 'off'}${next === s.id ? ' goal' : ''}"><rect x="${x + 0.4}" y="${y + 0.4}" width="${w - 0.8}" height="${h - 0.8}" rx="2"/>${on && mini === 'names' ? `<text x="${cx}" y="${cy}" font-size="${r1(Math.min(fs * 1.12, (len * 0.96) / (c.short.length * 0.56 || 1)))}"${wide ? '' : ` transform="rotate(${stand} ${cx} ${cy})"`}>${esc(c.short)}</text>` : on ? `<svg x="${r1(cx - z / 2)}" y="${r1(cy - z / 2)}" width="${z}" height="${z}" viewBox="0 0 24 24">${iconBody(s.cat)}</svg>` : ''}</g>`;
+      return `<g class="seg ${on ? `g-${c.group}` : 'off'}${next === s.id ? ' goal' : ''}"><rect x="${x + 0.4}" y="${y + 0.4}" width="${w - 0.8}" height="${h - 0.8}" rx="2"/>${on && mini === 'names' ? `<text x="${cx}" y="${cy}" font-size="${r1(Math.min(fs * 1.12, (len * 0.96) / (c.short.length * 0.56 || 1)))}"${wide ? '' : ` transform="rotate(${stand} ${cx} ${cy})"`}>${esc(c.short)}</text>` : on ? `${symbol(z)}` : ''}</g>`;
     }
     const dim = active && !active.has(s.id) ? ' dim' : '';
-    return `<g class="seg g-${c.group}${dim}${bad?.has(s.id) ? ' bad' : ''}" data-seg="${esc(s.id)}"><rect x="${x + 0.4}" y="${y + 0.4}" width="${w - 0.8}" height="${h - 0.8}" rx="2"/>${c.short ? `<text x="${cx}" y="${cy}" font-size="${fs}"${wide ? '' : ` transform="rotate(${stand} ${cx} ${cy})"`}>${esc(c.short)}</text>` : ''}</g>`;
+    return `<g class="seg g-${c.group}${dim}${bad?.has(s.id) ? ' bad' : ''}" data-seg="${esc(s.id)}"><rect x="${x + 0.4}" y="${y + 0.4}" width="${w - 0.8}" height="${h - 0.8}" rx="2"/>${c.short && fs < READABLE ? symbol(Math.min(len, thick, 14) * 0.8) : c.short ? `<text x="${cx}" y="${cy}" font-size="${fs}"${wide ? '' : ` transform="rotate(${stand} ${cx} ${cy})"`}>${esc(c.short)}</text>` : ''}</g>`;
   }).join('');
   const frame = selected ? `<rect class="sel" x="${shelf.x * 10}" y="${shelf.y * 10}" width="${shelf.w * 10}" height="${shelf.h * 10}" rx="3"/>` : '';
   const spin = a ? ` transform="rotate(${a} ${r1((shelf.x + shelf.w / 2) * 10)} ${r1((shelf.y + shelf.h / 2) * 10)})"` : '';

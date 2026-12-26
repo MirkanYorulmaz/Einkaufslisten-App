@@ -33,11 +33,13 @@ const P = {
   eigen: '<path fill="#8a93a0" d="M4 4h16v4H4zM4 10h16v4H4zM4 16h16v4H4z"/>',
   '': '<circle cx="12" cy="12" r="9.5" fill="#a9a2ad"/><path fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" d="M9.3 9.5c0-3.5 5.4-3.4 5.4-.2 0 2.2-2.7 2.2-2.7 4.5"/><circle cx="12" cy="17" r="1.3" fill="#fff"/>',
 };
-export const iconBody = id => (Object.hasOwn(P, id || '') && P[id]) || (id ? P.eigen : P['']);
-export const catIcon = id => `<svg class="ci" viewBox="0 0 24 24" aria-hidden="true">${iconBody(id)}</svg>`;
+const iconBody = id => (Object.hasOwn(P, id || '') && P[id]) || (id ? P.eigen : P['']);
+/** Zeichen einer Abteilung als [Maß, Inhalt]. own: selbst gewähltes Bild einer eigenen Abteilung */
+export const catSign = (id, own = '') => (Object.hasOwn(PICS, own) ? [32, PICS[own].svg] : [24, iconBody(id)]);
+export const catIcon = (id, own) => { const [size, body] = catSign(id, own); return `<svg class="ci" viewBox="0 0 ${size} ${size}" aria-hidden="true">${body}</svg>`; };
 
 /** Bild eines Artikels, ohne eigenes Bild das seiner Abteilung */
-export const picture = (id, cat) => (Object.hasOwn(PICS, id || '') ? `<svg class="ci" viewBox="0 0 32 32" aria-hidden="true">${PICS[id].svg}</svg>` : catIcon(cat));
+export const picture = (id, cat, own) => (Object.hasOwn(PICS, id || '') ? `<svg class="ci" viewBox="0 0 32 32" aria-hidden="true">${PICS[id].svg}</svg>` : catIcon(cat, own));
 
 const U = {
   plus: 'M12 5v14M5 12h14', minus: 'M5 12h14', x: 'M6 6l12 12M18 6L6 18', check: 'M5 12.5l4.5 4.5L19 7.5', back: 'M15 5l-7 7 7 7',
