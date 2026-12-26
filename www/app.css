@@ -83,9 +83,11 @@ label{display:block;font-weight:600;margin-bottom:6px}
 /* ---------- Liste ---------- */
 .add{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;color:var(--ink);margin-top:14px}
 .add .field{position:relative}
-.add input{border-color:transparent;min-height:52px;padding-right:54px;font-size:18px}
+.add input{border-color:transparent;min-height:52px;padding-right:100px;font-size:18px}
 .add .field .icon{position:absolute;right:4px;top:4px;background:var(--act);color:var(--on-act);border-radius:10px}
-.add input:not(:placeholder-shown)~.mic,.add input:placeholder-shown:has(~.mic)+.icon{display:none}
+.head .say{margin-top:12px;font-weight:550;line-height:1.35}
+.add .field .mic{right:52px;background:none;color:var(--act)}
+.mine li{display:flex;align-items:center;gap:12px;padding:6px 0;border-top:1px solid var(--line)}.mine b{font-weight:600;overflow-wrap:anywhere}.mine .icon{color:var(--soft)}
 .add .paste{min-height:52px;padding:0 14px;background:var(--act);color:var(--on-act);border-radius:12px;font-weight:650;display:flex;align-items:center;gap:6px}
 [data-look=garten] .add .paste{background:var(--stripe);color:var(--ink)}
 .dept+.dept{margin-top:18px}

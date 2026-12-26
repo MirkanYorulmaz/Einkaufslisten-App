@@ -1,5 +1,5 @@
 // Zustand der App und alles, was ihn verändert. Kein Zugriff auf die Oberfläche.
-import { CAT, classify, keyOf, table } from './catalog.js';
+import { CAT, classify, isKnown, keyOf, table } from './catalog.js';
 import { check } from './spell.js';
 import { parseIngredients, stepAmount, sumAmounts, UNIT_NAMES } from './parse.js';
 import { segments } from './route.js';
@@ -104,8 +104,31 @@ export function stepItem(state, item, dir) {
 }
 
 export function removeItem(state, id) {
-  state.items = state.items.filter(i => i.id !== id);
+  const gone = state.items.find(i => i.id === id);
+  state.items = state.items.filter(i => i !== gone);
   tidyRecipes(state);
+  // Einmal vertippt und gleich wieder entfernt: nicht mehr vorschlagen
+  if (gone && !gone.done && state.freq[gone.key]?.c <= 1 && !isKnown(gone.name) && !stockBy(state, gone.key)) delete state.freq[gone.key];
+}
+
+// ---------- Selbst Angelegtes ----------
+/** Namen, die nicht aus dem Katalog stammen, alphabetisch */
+export function ownNames(state) {
+  const all = new Map([...Object.entries(state.freq).map(([key, f]) => [key, f.name]), ...[...state.stock, ...state.items].map(x => [x.key, x.name])]);
+  return [...all].filter(([, name]) => !isKnown(name)).map(([key, name]) => ({ key, name })).sort((a, b) => a.name.localeCompare(b.name, 'de'));
+}
+/** Vergisst einen Artikel ganz: Liste, Inventar, Vorschläge, Abteilung, Bild und Platz im Markt */
+export function forget(state, key) {
+  state.items = state.items.filter(i => i.key !== key); state.stock = state.stock.filter(v => v.key !== key);
+  for (const t of [state.freq, state.learned, state.icons, ...state.stores.map(m => m.places)]) delete t[key];
+  tidyRecipes(state);
+}
+/** Löscht eine eigene Abteilung. Was darin war, sortiert die App wieder selbst ein. */
+export function dropCat(state, id) {
+  state.custom = state.custom.filter(c => c.id !== id);
+  for (const [k, v] of Object.entries(state.learned)) if (v === id) delete state.learned[k];
+  for (const x of [...state.items, ...state.stock]) if (x.cat === id) x.cat = guess(state, x.name);
+  for (const m of state.stores) { for (const s of m.shelves) s.cats = s.cats.filter(c => c !== id); dropStalePlaces(m); }
 }
 
 /** Nimmt alles herunter, was aus dieser Quelle stammt. Was schon im Wagen liegt, bleibt. */

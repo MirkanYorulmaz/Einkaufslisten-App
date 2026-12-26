@@ -95,8 +95,8 @@ const viewList = () => `
     <div class="row"><div class="grow"><h1>Einkaufsliste</h1><p id="count"></p></div><button class="icon" data-do="looks" aria-label="Aussehen wählen">${ui('palette')}</button><button class="icon" data-do="settings" aria-label="Einstellungen">${ui('gear')}</button></div>
     <form class="add" data-form="add">
       <div class="field"><input id="entry" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" placeholder="2 Milch, Brot" aria-label="Artikel hinzufügen"><button class="icon" aria-label="Hinzufügen">${ui('plus')}</button>${micButton('liste')}</div>
-      <button type="button" class="paste" data-do="paste">${ui('paste')}<span>Einfügen</span></button>
-    </form>
+      <button type="button" class="paste" data-do="paste" aria-label="Ganze Liste einfügen">${ui('paste')}</button>
+    </form><p class="say" id="say" role="status" hidden></p>
   </header>
   <main class="main"><div class="chips" id="chips"></div><div id="items"></div></main>
   <div class="start" id="start"></div>`;
@@ -154,8 +154,10 @@ function refreshChips() {
 }
 
 // ---------- Spracheingabe ----------
-let hears = false;       // Handy hat eine Spracherkennung. Steht im leeren Feld an der Stelle des Plus.
-const micButton = to => (hears ? `<button type="button" class="icon mic" data-do="speak" data-arg="${to}" aria-label="Sprechen statt tippen">${ui('mic')}</button>` : '');
+let hears = false;       // Handy hat eine Spracherkennung. Sonst hilft das Mikrofon der Tastatur.
+const micButton = to => `<button type="button" class="icon mic" data-do="speak" data-arg="${to}" aria-label="Sprechen statt tippen">${ui('mic')}</button>`;
+// Hinweis direkt unter dem Feld, denn unten läge er hinter der Tastatur
+function say(text) { const p = $('#say'); p.textContent = text; p.hidden = !text; }
 async function listen() {
   const ear = native.SpeechRecognition;
   try {
@@ -175,14 +177,15 @@ const pic = x => `<span class="pic-of">${picture(picId(x), x.cat ?? L.stockBy(S,
 let stockText = '';      // Eingabe im Inventar: sucht und ergänzt zugleich
 const stockById = id => S.stock.find(v => v.id === id);
 
+const ownCount = () => L.ownNames(S).length + S.custom.length;
 const viewStock = () => `
   <header class="head"><h1>Inventar</h1><p id="stock-count"></p>
     <form class="add" data-form="stock-add">
-      <div class="field"><input id="stock-entry" value="${esc(stockText)}" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" placeholder="Suchen oder ergänzen" aria-label="Inventar durchsuchen oder ergänzen"><button class="icon" aria-label="Ins Inventar aufnehmen">${ui('plus')}</button>${micButton('inventar')}</div>
+      <div class="field"><input id="stock-entry" value="${esc(stockText)}" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" placeholder="Suchen oder neu" aria-label="Inventar durchsuchen oder ergänzen"><button class="icon" aria-label="Ins Inventar aufnehmen">${ui('plus')}</button>${micButton('inventar')}</div>
       <button type="button" class="paste" data-do="paste" data-arg="inventar" aria-label="Ganze Liste einfügen">${ui('paste')}</button>
-    </form>
+    </form><p class="say" id="say" role="status" hidden></p>
   </header>
-  <main class="main"><div id="stock-new"></div><div class="chips" id="stock-chips"></div><div id="stock"></div><button class="btn line wide" data-do="stock-pick">${ui('list')}Typisches auswählen</button></main>`;
+  <main class="main"><div id="stock-new"></div><div class="chips" id="stock-chips"></div><div id="stock"></div><button class="btn line wide" data-do="stock-pick">${ui('list')}Typisches auswählen</button>${ownCount() ? `<button class="btn line wide" style="margin-top:10px" data-do="mine">${ui('edit')}Selbst Angelegtes verwalten</button>` : ''}</main>`;
 
 function stockRow(v) {
   const i = S.items.find(x => x.key === v.key); const on = i && !i.done; const size = formatAmount(v);
@@ -728,7 +731,15 @@ const SHEETS = {
     <div><h3 style="margin-bottom:10px">Aussehen</h3>${lookGrid()}</div>
     <button class="switch" role="switch" aria-checked="${S.opts.frozenLast}" data-do="frozen"><span><b style="font-weight:600">Tiefkühl zuletzt</b><br><span class="soft small">Gefrorenes kommt kurz vor der Kasse dran, auch wenn der Weg dadurch länger wird.</span></span><i></i></button>
     <div><h3>Sicherung</h3><p class="soft small" style="margin:2px 0 10px">Alles liegt nur auf diesem Gerät. Mit einer Sicherung nimmst du Liste, Inventar, Rezepte, Wochenplan und Märkte auf ein anderes mit.</p><div class="row wrap"><button class="btn line small" data-do="export">Sicherung kopieren</button><button class="btn line small" data-do="import">Sicherung einspielen</button></div></div>
+    <div><h3>Selbst Angelegtes</h3><p class="soft small" style="margin:2px 0 10px">Eigene Artikel und Abteilungen ansehen und löschen.</p><button class="btn line small" data-do="mine">Verwalten</button></div>
     <button class="btn danger" data-do="wipe">Alles löschen</button>`],
+  mine: () => {
+    const row = (act, id, name, sign, note) => `<li>${sign}<span class="grow"><b>${esc(name)}</b>${note ? `<span class="note">${note}</span>` : ''}</span><button class="icon" data-do="${act}" data-arg="${esc(id)}" aria-label="${esc(name)} löschen">${ui('trash')}</button></li>`;
+    const names = L.ownNames(S); const where = key => [S.items.some(i => i.key === key) && 'auf der Liste', L.stockBy(S, key) && 'im Inventar'].filter(Boolean).join(' und ');
+    const part = (title, text, rows) => (rows.length ? `<div><h3>${title}</h3><p class="soft small" style="margin:2px 0 6px">${text}</p><ul class="mine">${rows.join('')}</ul></div>` : '');
+    return ['Selbst Angelegtes', (part('Artikel', 'Löschen entfernt sie überall, auch von der Liste und aus dem Inventar.', names.map(n => row('forget', n.key, n.name, pic(n), where(n.key) && `Steht ${where(n.key)}`)))
+      + part('Abteilungen', 'Artikel darin sortiert die App danach wieder selbst ein.', S.custom.map(c => row('drop-cat', c.id, c.name, `<span class="pic-of">${catIcon(c.id)}</span>`, '')))) || '<p>Du hast noch nichts Eigenes angelegt. Artikel, die die App nicht kennt, und eigene Abteilungen erscheinen hier.</p>', '<button class="btn" data-do="close">Fertig</button>'];
+  },
   export: () => ['Sicherung', `<p>Kopiere den Text und bewahre ihn auf, zum Beispiel in einer Notiz.</p><textarea id="backup" readonly aria-label="Sicherung">${esc(JSON.stringify(S))}</textarea>`, '<button class="btn" data-do="copy-backup">Text kopieren</button>'],
   import: () => ['Sicherung einspielen', `<p>Füge den kopierten Text ein. Deine jetzigen Daten werden dabei ersetzt.</p>${clipButton('backup')}<textarea id="backup" aria-label="Sicherung"></textarea>`, '<button class="btn" data-do="import-run">Daten ersetzen</button>'],
   damaged: () => ['Daten nicht lesbar', `<p>Deine gespeicherten Daten sind beschädigt, deshalb startet die App leer. Kopiere diesen Text und bewahre ihn auf, damit sich vielleicht noch etwas retten lässt.</p><textarea id="backup" readonly aria-label="Beschädigte Daten">${esc(damaged)}</textarea>`, '<button class="btn line" data-do="close">Leer beginnen</button><button class="btn" data-do="copy-backup" data-arg="Text kopiert">Text kopieren</button>'],
@@ -781,7 +792,7 @@ function clearToast() { clearTimeout(toastTimer); toastBox.innerHTML = ''; undoF
 function undoable(text, change) {
   const before = JSON.stringify(S);
   change(); save(); render();
-  toast(text, () => { S = L.clean(JSON.parse(before)); save(); render(); });
+  toast(text, () => { S = L.clean(JSON.parse(before)); save(); render(); if (sheetName === 'mine') drawSheet(); });
 }
 function added(items, text) {
   flash = new Set(items.map(i => i.id)); save(); render();
@@ -835,12 +846,16 @@ const DO = {
   close: closeSheet,
   settings: () => openSheet('settings'),
   looks: () => openSheet('looks'),
+  mine: () => openSheet('mine'),
+  forget: key => { const { name } = L.ownNames(S).find(n => n.key === key); undoable(`${name} gelöscht`, () => L.forget(S, key)); drawSheet(); },
+  'drop-cat': id => { undoable(`${L.catInfo(S, id).name} gelöscht`, () => L.dropCat(S, id)); drawSheet(); },
   look: id => { S.opts.theme = id; save(); render(); drawSheet(); },
   frozen: () => { S.opts.frozenLast = !S.opts.frozenLast; for (const k in order) delete order[k]; save(); render(); drawSheet(); },
   demo: () => { const theme = S.opts.theme; S = demo(); S.opts.theme = theme; save(); render(); },
 
   speak: async to => {
-    clearToast(); const heard = await listen(); if (!heard) return;
+    clearToast(); if (!hears) { $(to === 'inventar' ? '#stock-entry' : '#entry').focus(); return say('Tippe jetzt auf das Mikrofon deiner Tastatur und sprich, zum Beispiel „Milch Brot Käse“. Danach auf Plus.'); }
+    const heard = await listen(); if (!heard) return;
     const text = splitWords(heard.replace(/[,.;]+(?!\d)/g, ' und '), { spoken: true, own: ownNames() }).join('\n'); const entries = recognise(text, S);
     if (!entries.length) return toast(`„${heard.slice(0, 60)}“ habe ich nicht verstanden.`);
     // Ist etwas unsicher, zeigt das Einfügen-Fenster erst, was angekommen ist
@@ -1058,6 +1073,7 @@ document.addEventListener('pointerdown', e => {
 for (const type of ['pointerup', 'pointercancel']) document.addEventListener(type, stopHold);
 document.addEventListener('contextmenu', e => { if (e.target.closest?.('[data-hold]')) e.preventDefault(); });
 document.addEventListener('input', e => {
+  if (['entry', 'stock-entry'].includes(e.target.id)) say('');
   if (e.target.id === 'entry') refreshChips();
   if (e.target.id === 'stock-entry') { stockText = e.target.value; refreshStock(); }
   if (e.target.id === 'custom-name') filterCats();
@@ -1071,9 +1087,12 @@ document.addEventListener('paste', e => {
   const text = e.clipboardData?.getData('text') || '';
   if (['entry', 'stock-entry'].includes(e.target.id) && /\n/.test(text.trim())) { e.preventDefault(); DO.paste(e.target.id === 'entry' ? 'liste' : 'inventar'); openSheet('paste', text); }
 });
+// Knöpfe im Feld lassen die Tastatur offen. Sonst klappt sie beim Antippen zu, alles verrutscht und der Tipp geht daneben.
+document.addEventListener('mousedown', e => { if (e.target.closest?.('.field .icon')) e.preventDefault(); });
 document.addEventListener('submit', e => {
   e.preventDefault();
   const kind = e.target.dataset.form;
+  if (['add', 'stock-add'].includes(kind) && !e.target.querySelector('input').value.trim()) { e.target.querySelector('input').focus(); return say('Schreib oder sprich zuerst, was du brauchst. Plus trägt es dann ein.'); }
   if (kind === 'add') { const input = $('#entry'); const items = addText(input.value); if (items.length) { input.value = ''; addedKeep(items); input.focus(); } }
   if (kind === 'stock-add' && addStock($('#stock-entry').value) && !sheet.open) $('#stock-entry').focus({ preventScroll: true });
   if (kind === 'stock') { if (applyStock()) { save(); render(); closeSheet(); } }
@@ -1117,5 +1136,5 @@ if (saved?.cook && !saved.cook.done.length) saved.cook = null;
 S = saved || (document.documentElement.dataset.demo != null ? demo() : L.fresh());
 render();
 if (damaged) openSheet('damaged');
-native?.SpeechRecognition?.available?.().then(r => { if (r.available) { hears = true; if (!sheet.open) render(); } }).catch(() => {});
+native?.SpeechRecognition?.available?.().then(r => { hears = r.available; }).catch(() => {});
 if (locked) toast('Deine Daten ließen sich nicht lesen. Schließe die App und öffne sie neu, bis dahin wird nichts gespeichert.');
