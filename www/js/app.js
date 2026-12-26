@@ -177,6 +177,7 @@ const pic = x => `<span class="pic-of">${picture(picId(x), x.cat ?? L.stockBy(S,
 let stockText = '';      // Eingabe im Inventar: sucht und ergänzt zugleich
 const stockById = id => S.stock.find(v => v.id === id);
 
+const hasOwn = () => S.custom.length > 0 || L.ownNames(S).length > 0;
 const viewStock = () => `
   <header class="head"><h1>Inventar</h1><p id="stock-count"></p>
     <form class="add" data-form="stock-add">
@@ -184,7 +185,7 @@ const viewStock = () => `
       <button type="button" class="paste" data-do="paste" data-arg="inventar" aria-label="Ganze Liste einfügen">${ui('paste')}</button>
     </form><p class="say" id="say" role="status" hidden></p>
   </header>
-  <main class="main"><button class="btn line wide" id="stock-mine" data-do="mine">${ui('edit')}Selbst Angelegtes verwalten</button><div id="stock-new"></div><div class="chips" id="stock-chips"></div><div id="stock"></div><button class="btn line wide" data-do="stock-pick">${ui('list')}Typisches auswählen</button></main>`;
+  <main class="main"><button class="btn line wide" id="stock-mine" data-do="mine"${hasOwn() ? '' : ' disabled'}>${ui('edit')}${hasOwn() ? 'Selbst Angelegtes verwalten' : 'Noch nichts selbst angelegt'}</button><div id="stock-new"></div><div class="chips" id="stock-chips"></div><div id="stock"></div><button class="btn line wide" data-do="stock-pick">${ui('list')}Typisches auswählen</button></main>`;
 
 function stockRow(v) {
   const i = S.items.find(x => x.key === v.key); const on = i && !i.done; const size = formatAmount(v);
@@ -745,7 +746,7 @@ const SHEETS = {
     <div><h3 style="margin-bottom:10px">Aussehen</h3>${lookGrid()}</div>
     <button class="switch" role="switch" aria-checked="${S.opts.frozenLast}" data-do="frozen"><span><b style="font-weight:600">Tiefkühl zuletzt</b><br><span class="soft small">Gefrorenes kommt kurz vor der Kasse dran, auch wenn der Weg dadurch länger wird.</span></span><i></i></button>
     <div><h3>Sicherung</h3><p class="soft small" style="margin:2px 0 10px">Alles liegt nur auf diesem Gerät. Mit einer Sicherung nimmst du Liste, Inventar, Rezepte, Wochenplan und Märkte auf ein anderes mit.</p><div class="row wrap"><button class="btn line small" data-do="export">Sicherung kopieren</button><button class="btn line small" data-do="import">Sicherung einspielen</button></div></div>
-    <div><h3>Selbst Angelegtes</h3><p class="soft small" style="margin:2px 0 10px">Eigene Artikel und Abteilungen ansehen und löschen.</p><button class="btn line small" data-do="mine">Verwalten</button></div>
+    <div><h3>Selbst Angelegtes</h3><p class="soft small" style="margin:2px 0 10px">Eigene Artikel und Abteilungen ansehen und löschen.</p><button class="btn line small" data-do="mine"${hasOwn() ? '' : ' disabled'}>${hasOwn() ? 'Verwalten' : 'Noch nichts angelegt'}</button></div>
     <button class="btn danger" data-do="wipe">Alles löschen</button>`],
   mine: () => {
     const row = (act, id, name, sign, note) => `<li>${sign}<span class="grow"><b>${esc(name)}</b>${note ? `<span class="note">${note}</span>` : ''}</span><button class="icon" data-do="${act}" data-arg="${esc(id)}" aria-label="${esc(name)} löschen">${ui('trash')}</button></li>`;
