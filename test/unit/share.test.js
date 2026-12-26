@@ -8,7 +8,7 @@ import { TEMPLATES } from '../../www/js/templates.js';
 const plan = m => ({ ...m, id: 0, name: 0, places: Object.entries(m.places).map(([k, v]) => { const [s, c] = v.split('/'); return [k, m.shelves.findIndex(x => x.id === s), c]; }), shelves: m.shelves.map(s => ({ ...s, id: 0 })) });
 const full = () => {
   const s = demo(); s.stores.push(newStore('Größter Döner-Markt 🥙', TEMPLATES[1]));
-  s.custom.push({ id: 'xasia', name: 'Asia', short: 'Asia', group: 'eigen' });
+  s.custom.push({ id: 'xasia', name: 'Asia', short: 'Asia', group: 'suess', icon: 'banane' });
   s.stores[1].shelves[2].cats.push('xasia'); s.stores[1].places.kimchi = `${s.stores[1].shelves[2].id}/xasia`;
   return s;
 };
@@ -21,6 +21,7 @@ test('Märkte kommen auf einem anderen Gerät vollständig an, Liste und Rezepte
   assert.deepEqual(b.stores.map(m => m.name), a.stores.map(m => m.name));
   const asia = b.custom[0].id; const back = JSON.parse(JSON.stringify(plan(b.stores[1])).replaceAll(asia, 'xasia'));
   assert.deepEqual(plan(b.stores[0]), plan(a.stores[0])); assert.deepEqual(back, plan(a.stores[1]));
+  assert.deepEqual([b.custom[0].group, b.custom[0].icon], ['suess', 'banane']);
   assert.equal(b.items.length + b.recipes.length, 0); assert.equal(b.storeId, b.stores[0].id);
 });
 

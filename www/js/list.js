@@ -14,6 +14,11 @@ export const fresh = () => ({
   learned: table([]), freq: table([]), custom: [], stock: [], plan: [], icons: table([]), opts: { theme: 'markthalle', frozenLast: false, bigMap: true },
 });
 
+/** Farben für eigene Abteilungen. Es sind die der vorhandenen, damit sie in jedem Aussehen passen. */
+export const COLORS = [['eigen', 'Grau'], ['frisch', 'Grün'], ['getraenk', 'Türkis'], ['eis', 'Hellblau'], ['kuehl', 'Blau'], ['haushalt', 'Lila'], ['suess', 'Rosa'], ['fleisch', 'Rot'], ['brot', 'Orange'], ['trocken', 'Gelb']];
+/** Eigene Abteilung. icon: Kennung eines Bildes, leer für das allgemeine Zeichen */
+export const ownCat = ({ id, name, group, icon }) => ({ id, name, short: name.slice(0, 12), group: COLORS.some(([g]) => g === group) ? group : 'eigen', icon: icon || '' });
+
 export const catInfo = (state, id) => CAT[id] || state.custom.find(c => c.id === id) || { id: '', name: 'Noch ohne Abteilung', short: '?', group: 'eigen' };
 
 /** Abteilung eines Namens; Tippfehler werden dafür berichtigt, der Name bleibt aber stehen */
@@ -127,6 +132,9 @@ export function forget(state, key) {
   for (const t of [state.freq, state.learned, state.icons, ...state.stores.map(m => m.places)]) delete t[key];
   tidyRecipes(state);
 }
+/** Ändert Name, Farbe und Bild einer eigenen Abteilung. Die Kennung bleibt, damit Regale und Artikel zugeordnet bleiben. */
+export function editCat(state, id, change) { state.custom = state.custom.map(c => (c.id === id ? ownCat({ ...c, ...change }) : c)); }
+
 /** Löscht eine eigene Abteilung. Was darin war, sortiert die App wieder selbst ein. */
 export function dropCat(state, id) {
   state.custom = state.custom.filter(c => c.id !== id);
@@ -341,7 +349,7 @@ export function clean(raw) {
   raw = obj(raw);
   if (raw.v !== 1) throw new Error('Das ist keine Laufliste-Sicherung.');
   const s = fresh(); const [item, recipe, market] = [once('i'), once('r'), once('m')];
-  s.custom = arr(raw.custom).slice(0, 200).map(c => ({ id: ident(c?.id), name: str(c?.name, 40), short: str(c?.name, 12), group: 'eigen' })).filter(c => c.id && c.name && !CAT[c.id]);
+  s.custom = arr(raw.custom).slice(0, 200).map(c => ownCat({ id: ident(c?.id), name: str(c?.name, 40), group: c?.group, icon: ident(c?.icon) })).filter(c => c.id && c.name && !CAT[c.id]);
   s.items = arr(raw.items).map(i => ({
     id: item(i?.id), name: str(i?.name), key: keyOf(str(i?.name)), cat: ident(i?.cat) || null,
     parts: arr(i?.parts).map(p => ({ src: str(p?.src) || 'hand', ...amount(obj(p)) })), done: int(i?.done, 0, 1e15, 0),

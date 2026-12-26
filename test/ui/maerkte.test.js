@@ -30,7 +30,7 @@ test('Regal verschieben, stößt an Nachbarn, Größe ziehen', async t => {
 test('Regal aufziehen, füllen, drehen, kopieren, löschen', async t => {
   const e = await enter(t); const { page } = e; const n = (await e.market()).shelves.length;
   await e.drag([10, 26], [13, 27]); await page.click('.cat[data-arg=fisch]'); await page.click('.cat[data-arg=obst]'); await page.click('.cat[data-arg=obst]'); await page.click('.cat[data-arg=tier]');
-  await page.fill('#custom-name', 'Asia'); await page.click('#custom-add'); await e.foot();
+  await page.fill('#custom-name', 'Asia'); await page.click('#custom-add'); await e.foot(); await e.foot();
   let s = (await e.market()).shelves.at(-1); assert.deepEqual([s.x, s.y, s.w, s.h, s.cats.length], [10, 26, 4, 2, 3]);
   await page.click('text=Reihenfolge umdrehen'); assert.equal((await e.market()).shelves.at(-1).cats[2], 'fisch');
   await page.click('[data-do=shelf-remove-cat] >> nth=0'); assert.equal((await e.market()).shelves.at(-1).cats.length, 2);
@@ -144,4 +144,16 @@ test('Am Regal selbst drehen und vergrößern', async t => {
   const spin = async deg => { const s = await shelf(); const r = await page.evaluate(() => { const b = document.querySelector('#plan').getBoundingClientRect(); return [b.left, b.top]; }); const c = [r[0] + (s.x + s.w / 2) * cell, r[1] + (s.y + s.h / 2) * cell]; [x, y] = await spot('turn'); const R = Math.hypot(x - c[0], y - c[1]); const a0 = Math.atan2(y - c[1], x - c[0]); await page.mouse.move(x, y); await page.mouse.down(); for (let i = 1; i <= 6; i++) { const a = a0 + deg * i / 6 * Math.PI / 180; await page.mouse.move(c[0] + R * Math.cos(a), c[1] + R * Math.sin(a)); } const label = await page.locator('.tilt text').textContent({ timeout: 500 }).catch(() => ''); await page.mouse.up(); return label; };
   assert.equal(await spin(30), '30°'); let s = await shelf(); assert.deepEqual([s.w, s.h, s.a], [2, 8, 30]); assert.equal(await page.locator('.tilt').count(), 0, 'Anzeige nur beim Drehen'); assert.match(await page.innerText('.lean'), /30°/);
   await spin(60); s = await shelf(); assert.deepEqual([s.w, s.h, s.a], [8, 2, undefined]); assert.ok(Number.isInteger(s.x) && Number.isInteger(s.y)); await page.click('#undo'); assert.equal((await shelf()).a, 30); await page.click('#undo'); assert.equal((await shelf()).a, undefined);
+});
+
+test('Eigene Abteilung: Farbe, Symbol und Name beim Anlegen und danach', async t => {
+  const e = await enter(t); const { page } = e; const own = async () => (await e.state()).custom[0];
+  await e.drag([10, 26], [11, 27]); await page.fill('#custom-name', 'Haarpflege'); await page.click('#custom-add'); assert.equal(await page.innerText('#sheet-title'), 'Abteilung bearbeiten');
+  await page.click('[aria-label=Rosa]'); await page.fill('#pic-find', 'flasche'); await page.click('.face:visible >> nth=0'); const icon = await page.getAttribute('.face[aria-pressed=true]', 'data-arg'); await e.foot();
+  assert.deepEqual([(await own()).group, (await own()).icon], ['suess', icon]); assert.equal(await page.innerText('#sheet-title'), 'Was steht hier?'); assert.equal(await page.locator('.cat.g-suess[aria-pressed=true]').count(), 1);
+  await page.fill('#custom-name', 'Haarpflege'); await page.click('#custom-add'); assert.equal((await e.market()).shelves.at(-1).cats.length, 1, 'bleibt im Regal'); await e.foot();
+  const seg = page.locator('#plan .seg.g-suess[data-seg$="/' + (await own()).id + '"]'); assert.equal(await seg.locator('svg').count(), 1, 'zu klein für Schrift, deshalb das Zeichen');
+  await page.click('text=Haarpflege bearbeiten'); await page.fill('#cat-name', 'Obst'); await e.foot(); assert.match(await e.toast(), /gibt es schon/); await page.fill('#cat-name', 'Haar'); await page.click('[aria-label=Blau]'); await e.foot(); assert.equal(await e.isOpen(), false);
+  assert.deepEqual([(await own()).name, (await own()).group, (await own()).icon], ['Haar', 'kuehl', icon]); assert.equal(await page.locator('#plan .seg.g-kuehl text:text-is("Haar")').count(), 1);
+  await page.click('text=Haar bearbeiten'); await page.click('[aria-label=Gelb]'); await page.click('#sheet [data-do=close]'); assert.equal((await own()).group, 'kuehl', 'X verwirft');
 });

@@ -1,6 +1,6 @@
 // Märkte als Text weitergeben. Der Code enthält nur den Plan, nie Liste oder Rezepte.
 import { CAT, keyOf } from './catalog.js';
-import { clean, fits, uid } from './list.js';
+import { clean, fits, ownCat, uid } from './list.js';
 import { segments } from './route.js';
 
 const encode = data => btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(data))));
@@ -13,7 +13,7 @@ export function exportMarket(state, m) {
     return i < 0 ? null : [key, i, id.slice(m.shelves[i].id.length + 1)];
   }).filter(Boolean);
   const used = new Set(m.shelves.flatMap(s => s.cats));
-  const own = state.custom.filter(c => used.has(c.id)).map(c => [c.id, c.name]);
+  const own = state.custom.filter(c => used.has(c.id)).map(c => [c.id, c.name, c.group, c.icon]);
   const shelves = m.shelves.map(s => [s.x, s.y, s.w, s.h, s.cats.join(' '), ...(s.a ? [s.a] : [])]);
   return `Marktplan „${m.name}“ für die App Laufliste\nLL1:${encode([m.name, m.w, m.h, m.entry.x, m.entry.y, m.exit.x, m.exit.y, shelves, place, own, m.sample ? 1 : 0])}.`;
 }
@@ -28,9 +28,9 @@ export function readMarkets(state, text) {
       const [name, w, h, ex, ey, kx, ky, shelves, places, own, sample] = decode(code[1].replace(/\s/g, ''));
       // Eigene Abteilungen: gleichnamige zusammenführen, neue unter neuer Kennung anlegen
       const custom = []; const ids = new Map();
-      for (const [id, label] of own.slice(0, 30)) {
+      for (const [id, label, group, icon] of own.slice(0, 30)) {
         const known = [...state.custom, ...found.flatMap(f => f.custom)].find(c => keyOf(c.name) === keyOf(String(label)));
-        const c = known || { id: uid('x'), name: String(label), short: String(label).slice(0, 10), group: 'eigen' };
+        const c = known || ownCat({ id: uid('x'), name: String(label), group, icon });
         if (!known) custom.push(c);
         ids.set(id, c.id);
       }
