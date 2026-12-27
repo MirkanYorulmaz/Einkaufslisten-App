@@ -138,6 +138,9 @@ export function forget(state, key) {
 /** Ändert Name, Farbe und Bild einer eigenen Abteilung. Die Kennung bleibt, damit Regale und Artikel zugeordnet bleiben. */
 export function editCat(state, id, change) { state.custom = state.custom.map(c => (c.id === id ? ownCat({ ...c, ...change }) : c)); }
 
+/** Steckt in dieser Abteilung noch ein Artikel, oder steht sie in einem Regal? */
+export const catInUse = (state, id) => [...state.items, ...state.stock].some(x => x.cat === id) || Object.values(state.learned).includes(id) || state.stores.some(m => m.shelves.some(s => s.cats.includes(id)));
+
 /** Löscht eine eigene Abteilung. Was darin war, sortiert die App wieder selbst ein. */
 export function dropCat(state, id) {
   state.custom = state.custom.filter(c => c.id !== id);

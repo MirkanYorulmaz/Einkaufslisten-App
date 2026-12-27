@@ -13,6 +13,7 @@ import { catIcon as drawCat, picture as drawPicture, ui } from './icons.js';
 import { mapSvg, mapInner } from './map.js';
 import { check } from './spell.js';
 import { exportMarkets, readMarkets, addMarkets, twinOf, toFile, fileName, toShare, exportList, readList, compare, mergeList } from './share.js';
+import { changes, replay } from './history.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -296,6 +297,7 @@ const viewMarkets = () => `
       || '<div class="empty"><h2>Lege deinen Markt an</h2><p>Starte mit einer typischen Aufteilung und schiebe die Regale so hin, wie sie bei dir stehen.</p></div>'}
     <button class="btn ${S.stores.length ? 'line' : ''} wide" data-do="new-market">${ui('plus')}Neuer Markt</button>
     <button class="btn line wide" data-do="load-market">${ui('load')}Markt importieren</button>
+    ${lastImport('maerkte')}
     ${S.stores.length > 1 ? `<button class="btn line wide" data-do="share-market">${ui('share')}Alle Märkte teilen</button>` : ''}
   </main>`;
 
@@ -805,7 +807,7 @@ const SHEETS = {
   },
   share: () => {
     const { heading, info, text, none, kind } = parcel();
-    const bring = kind ? `<div class="bring"><h3>Hast du etwas bekommen?</h3><p class="soft small">Tippe die Datei in WhatsApp an oder wähle sie hier aus.</p><button class="btn line wide" data-do="load-list" data-arg="${kind}">${ui('load')}${kind === 'liste' ? 'Liste' : 'Inventar'} importieren</button></div>` : '';
+    const bring = kind ? `<div class="bring"><h3>Hast du etwas bekommen?</h3><p class="soft small">Tippe die Datei in WhatsApp an oder wähle sie hier aus.</p><button class="btn line wide" data-do="load-list" data-arg="${kind}">${ui('load')}${kind === 'liste' ? 'Liste' : 'Inventar'} importieren</button>${lastImport(kind)}</div>` : '';
     if (none) return [heading, `<p>${none}</p>${bring}`];
     const row = (act, icon, title, note) => `<button class="option" data-do="${act}"><span class="tile">${ui(icon)}</span><span><b style="font-weight:600">${title}</b><br><span class="soft small">${note}</span></span></button>`;
     return [heading, `<p>${info}</p>
@@ -921,6 +923,31 @@ function receive(text) {
   if (editor) { editor = null; render(); }   // sonst arbeitet der Plan an einem Markt weiter, den der Import ersetzt
   clearToast(); loaded = found; replacing = new Set(); openSheet('gotMarkets'); showLoaded();
   if (broken) toast(`${plural(broken, 'Marktplan ist', 'Marktpläne sind')} beschädigt und fehlt hier.`);
+}
+// Letzter Import je Bereich, bleibt auch nach dem Schließen der App erhalten: { at, list, undone }
+let imports = {};
+const saveImports = () => { if (!locked) write(`${KEY}.import`, JSON.stringify(imports)).catch(() => {}); };
+async function loadImports() { try { imports = JSON.parse(await read(`${KEY}.import`)) || {}; } catch { imports = {}; } }
+function forgetImports() { imports = {}; saveImports(); }
+function runImport(kind, text, change) {
+  const before = L.clean(JSON.parse(JSON.stringify(S))); const said = change() || text;
+  S = L.clean(JSON.parse(JSON.stringify(S))); for (const k in order) delete order[k];
+  imports[kind] = { at: Date.now(), list: changes(before, S), undone: false }; saveImports(); save(); render();
+  toast(said, () => turnImport(kind));
+}
+/** Nimmt den letzten Import zurück oder wiederholt ihn. Was inzwischen geändert wurde, bleibt, wie es ist. */
+function turnImport(kind) {
+  const last = imports[kind]; const back = !last.undone; const { done, kept } = replay(S, last.list, back);
+  S = L.clean(JSON.parse(JSON.stringify(S))); for (const k in order) delete order[k];
+  last.undone = back; saveImports(); save(); render(); if (sheet.open) drawSheet();
+  const what = n => plural(n, ...(kind === 'maerkte' ? ['Markt', 'Märkte'] : ['Artikel', 'Artikel']));
+  const rest = kept ? ` ${what(kept)} hast du inzwischen geändert, das bleibt so.` : '';
+  toast(`${!done ? 'Hier gibt es nichts mehr zu ändern.' : back ? 'Import rückgängig gemacht.' : 'Import wiederholt.'}${rest}`, done ? () => turnImport(kind) : null, back ? 'Wiederholen' : 'Rückgängig');
+}
+function lastImport(kind) {
+  const last = imports[kind]; if (!last) return '';
+  const when = new Date(last.at); const day = dayName(toDay(when), today()); const n = last.list.filter(([part]) => part === (kind === 'maerkte' ? 'stores' : kind === 'liste' ? 'items' : 'stock')).length;
+  return `<div class="last"><span><b>${last.undone ? 'Import zurückgenommen' : 'Letzter Import'}</b><span class="note">${plural(n, ...(kind === 'maerkte' ? ['Markt', 'Märkte'] : ['Artikel', 'Artikel']))}, ${toDay(when) < today() ? dayMonth(toDay(when)) : day}, ${when.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr</span></span><button class="btn line small" data-do="import-turn" data-arg="${kind}">${ui(last.undone ? 'redo' : 'undo')}${last.undone ? 'Wiederholen' : 'Rückgängig'}</button></div>`;
 }
 async function takeIncoming() {
   const { text, failed: unread } = await native.Datei.take();
@@ -1185,6 +1212,7 @@ const DO = {
     const p = parcel(); try { if (await saveFile(p)) toast(`${p.file} gespeichert`); } catch { toast('Speichern hat nicht geklappt.'); }
   },
   'pick-file': pickFile,
+  'import-turn': kind => turnImport(kind),
   'market-twin': arg => { const i = Number(arg.slice(1)); if (arg[0] === '1') replacing.add(i); else replacing.delete(i); showLoaded(); },
   'load-market': () => openSheet('load', { kind: 'maerkte' }),
   'load-list': kind => openSheet('load', { kind }),
@@ -1194,12 +1222,11 @@ const DO = {
   'gift-all': all => { gift.take = new Set(all ? gift.items.map(x => x.key) : []); drawSheet(); },
   'gift-run': () => {
     const now = gift; closeSheet(); if (!shopping) view = now.kind; stockText = '';
-    let n; undoable('', () => { const got = mergeList(S, now, now); n = got.length; flash = new Set(got.map(x => x.id)); });
-    toastBox.querySelector('span').textContent = `${n} Artikel ${now.kind === 'liste' ? 'auf deine Liste' : 'ins Inventar'} übernommen`;
+    runImport(now.kind, '', () => { const got = mergeList(S, now, now); flash = new Set(got.map(x => x.id)); return `${got.length} Artikel ${now.kind === 'liste' ? 'auf deine Liste' : 'ins Inventar'} übernommen`; });
   },
   'load-run': () => {
     const add = loaded; const swap = replacing; const n = add.length; const { name } = add[0].store; closeSheet(); if (!shopping) view = 'maerkte';
-    undoable(n > 1 ? `${n} Märkte übernommen` : `${name} ${swap.size ? 'ersetzt' : 'hinzugefügt'}`, () => { addMarkets(S, add, swap); for (const k in order) delete order[k]; });
+    runImport('maerkte', n > 1 ? `${n} Märkte übernommen` : `${name} ${swap.size ? 'ersetzt' : 'hinzugefügt'}`, () => addMarkets(S, add, swap));
   },
   'pick-template': id => { sheetData = { pick: id, name: $('#m-name').value }; drawSheet(); },
   'edit-market': id => { clearToast(); editor = { store: S.stores.find(m => m.id === id), sel: null, undo: [], redo: [] }; render(); window.scrollTo(0, 0); },
@@ -1218,7 +1245,7 @@ const DO = {
       <div><h3>Das bleibt</h3><ul class="plain"><li>Dein gewähltes Aussehen</li></ul></div>
       <p class="notice">Das lässt sich nicht rückgängig machen. Mit einer Sicherung kannst du deine Daten später wieder einspielen.</p>
       <button class="btn line" data-do="export">Erst Sicherung kopieren</button>`,
-    run: () => { const theme = S.opts.theme; S = L.fresh(); S.opts.theme = theme; view = 'liste'; save(); render(); } }),
+    run: () => { const theme = S.opts.theme; S = L.fresh(); S.opts.theme = theme; view = 'liste'; forgetImports(); save(); render(); } }),
   'confirm-yes': () => { const { run } = sheetData; closeSheet(); run(); },
 
   undo: () => travel(editor.undo, editor.redo),
@@ -1274,7 +1301,7 @@ const DO = {
   'copy-backup': async (text = 'Sicherung kopiert') => { const t = $('#backup'); t.select(); try { await navigator.clipboard.writeText(t.value); toast(text); } catch { toast('Halte den Text gedrückt und wähle Kopieren.'); } },
   'import-run': () => {
     let next; try { next = L.clean(JSON.parse($('#backup').value)); } catch { return toast('Das ist keine vollständige Sicherung. Kopiere den ganzen Text.'); }
-    closeSheet(); undoable('Sicherung eingespielt', () => { S = next; for (const k in order) delete order[k]; });
+    closeSheet(); undoable('Sicherung eingespielt', () => { S = next; for (const k in order) delete order[k]; }); forgetImports();
   },
   'toast-undo': () => { const f = undoFn; clearToast(); f?.(); },
 };
@@ -1387,7 +1414,7 @@ native?.App?.addListener?.('backButton', () => {
   else native.App.minimizeApp?.();
 });
 
-const saved = await load();
+const saved = await load(); await loadImports();
 // In der Vorschau bekommen schon gespeicherte Beispielrezepte ihre Zubereitung nachgereicht
 if (saved && document.documentElement.dataset.demo != null) for (const x of saved.recipes) if (!x.steps.length && DEMO_STEPS[x.name]) x.steps = L.parseSteps(DEMO_STEPS[x.name]);
 if (saved?.cook && !saved.cook.done.length) saved.cook = null;

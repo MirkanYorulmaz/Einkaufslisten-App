@@ -79,3 +79,21 @@ test('Marktplan im Listen-Fenster, offener Plan und schmaler Bildschirm', async 
   await tab('Inventar'); assert.ok(await wide()); await page.click('[data-do=transfer]'); await page.click('[data-do=load-list]'); await page.fill('#load-text', plan); assert.equal(await page.innerText('#sheet-title'), 'Markt importieren'); await page.click('text=Abbrechen');
   const b = await open(t, { native: true }); await b.tab('Märkte'); await b.page.click('[data-do=edit-market]'); await b.page.evaluate(x => window.openFile({ text: x }), text); assert.equal(await b.page.locator('#plan').count(), 0); assert.ok(await b.page.locator('.twins li').count() > 5);
 });
+
+test('Import später zurücknehmen und wiederholen, auch nach einem Neustart', async t => {
+  const { text } = await sendFrom(t, 'liste'); const e = await open(t, { native: true, demo: false }); const { page, toast, add, names, tab } = e; const turn = () => page.locator('[data-do=import-turn]').evaluate(x => x.click());   // die Meldung kann darüber liegen
+  await page.evaluate(x => window.openFile({ text: x }), text); await page.click('[data-do=gift-run]');
+  await page.click('[data-do=toast-undo]'); assert.deepEqual(await names(), []); assert.match(await toast(), /rückgängig gemacht/); await page.click('[data-do=toast-undo]'); assert.match(await toast(), /wiederholt/); assert.equal((await names()).length, 3);
+  await add('Eier'); await page.click('.items [data-do=more-of][aria-label^="Milch"]'); await page.reload(); await page.waitForSelector('h1'); await page.click('[data-do=transfer]'); assert.match(await page.innerText('.last'), /Letzter Import\s+3 Artikel, Heute/);
+  await turn(); assert.match(await toast(), /1 Artikel hast du inzwischen geändert/); assert.deepEqual(await names(), ['Eier', 'Milch']); assert.match(await page.innerText('.last'), /zurückgenommen/); await turn(); assert.equal((await names()).length, 4);
+  await page.evaluate(() => { const k = 'laufliste.v1.import'; const x = JSON.parse(localStorage.getItem(k)); x.liste.at -= 3 * 864e5; localStorage.setItem(k, JSON.stringify(x)); }); await page.reload(); await page.waitForSelector('h1'); await page.click('[data-do=transfer]'); assert.doesNotMatch(await page.innerText('.last'), /Heute/);
+  await page.click('#sheet [data-do=close]'); for (const n of await names()) { await page.click(`.items .name:has-text("${n}")`); await page.click('[data-do=remove]'); }
+  await page.click('[data-do=transfer]'); await turn(); assert.match(await toast(), /nichts mehr zu ändern/); await page.click('#sheet [data-do=close]');
+  await tab('Märkte'); assert.equal(await page.locator('.last').count(), 0);
+});
+
+test('Markt-Import steht unter Märkte zum Zurücknehmen bereit, Zurücksetzen vergisst ihn', async t => {
+  const { page, tab, foot, state } = await open(t, { native: true }); await tab('Märkte'); await page.click('[data-do=share-market]'); await foot(); const { text } = await page.evaluate(() => window.calls.find(c => c[0] === 'send')[1]); await page.click('#sheet [data-do=close]');
+  await page.evaluate(x => window.openFile({ text: x }), text); await button(page, 'Meinen ersetzen').click(); await foot(); const turn = () => page.locator('[data-do=import-turn]').evaluate(b => b.click()); await turn(); assert.match(await page.innerText('.last'), /zurückgenommen/); await turn(); assert.equal((await state()).stores.length, 1);
+  await tab('Liste'); await page.click('[data-do=settings]'); await page.click('[data-do=wipe]'); await page.click('[data-do=confirm-yes]'); await tab('Märkte'); assert.equal(await page.locator('.last').count(), 0);
+});
