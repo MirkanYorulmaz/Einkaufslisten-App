@@ -30,6 +30,7 @@ test('Datei antippen öffnet die App mit dem Markt: beide behalten oder ersetzen
 test('Im Browser: Datei herunterladen und auswählen', async t => {
   const { page, tab, foot, state, toast } = await open(t); await tab('Märkte'); await page.click('[data-do=share-market]'); await foot(); assert.match(await toast(), /installierten App/);
   const [down] = await Promise.all([page.waitForEvent('download'), page.click('[data-do=save-file]')]); assert.equal(down.suggestedFilename(), 'Laufliste-Markt-Lidl-Neukoelln.json'); const buffer = await readFile(await down.path());
+  await page.evaluate(() => { document.documentElement.dataset.demo = ''; }); await page.click('[data-do=save-file]'); assert.match(await toast(), /Speichern geht erst/);
   await page.click('[data-do=close]'); await page.click('text=Markt importieren');
   const pick = async file => { const [c] = await Promise.all([page.waitForEvent('filechooser'), page.click('[data-do=pick-file]')]); await c.setFiles(file); await wait(80); };
   await pick([]); await pick({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.alloc(2100000, 'a') }); assert.match(await toast(), /nichts, was/);

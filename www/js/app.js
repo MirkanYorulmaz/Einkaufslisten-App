@@ -809,7 +809,7 @@ const SHEETS = {
     if (none) return [heading, `<p>${none}</p>${bring}`];
     const row = (act, icon, title, note) => `<button class="option" data-do="${act}"><span class="tile">${ui(icon)}</span><span><b style="font-weight:600">${title}</b><br><span class="soft small">${note}</span></span></button>`;
     return [heading, `<p>${info}</p>
-      ${native ? '' : '<p class="notice">Senden geht erst in der installierten App. Zum Ausprobieren kopiere hier den Text.</p>'}
+      ${native ? '' : '<p class="notice">Senden und Speichern gehen erst in der installierten App. Zum Ausprobieren kopiere hier den Text.</p>'}
       <div class="options">${row('send-file', 'share', 'Andere App wählen', 'Zum Beispiel Mail oder Bluetooth')}${row('save-file', 'load', 'Auf dem Handy speichern', 'Du wählst den Ordner')}</div>
       <details class="astext"${native ? '' : ' open'}><summary>Lieber als Text kopieren</summary><textarea id="backup" readonly aria-label="Text zum Kopieren">${esc(text)}</textarea><button class="btn line small" data-do="copy-backup" data-arg="Text kopiert">Text kopieren</button></details>${bring}`,
       `<button class="btn" data-do="send-file" data-arg="whatsapp">${ui('share')}Mit WhatsApp senden</button>`];
@@ -1180,7 +1180,10 @@ const DO = {
     const { file, text } = parcel();
     try { await native.Datei.send({ name: file, text: toFile(text), whatsapp: app === 'whatsapp' }); } catch { toast('Senden hat nicht geklappt. Speichere die Datei und schicke sie von Hand.'); }
   },
-  'save-file': async () => { const p = parcel(); try { if (await saveFile(p)) toast(`${p.file} gespeichert`); } catch { toast('Speichern hat nicht geklappt.'); } },
+  'save-file': async () => {
+    if (document.documentElement.dataset.demo != null) return toast('Speichern geht erst in der installierten App.');   // die Vorschau darf nichts herunterladen
+    const p = parcel(); try { if (await saveFile(p)) toast(`${p.file} gespeichert`); } catch { toast('Speichern hat nicht geklappt.'); }
+  },
   'pick-file': pickFile,
   'market-twin': arg => { const i = Number(arg.slice(1)); if (arg[0] === '1') replacing.add(i); else replacing.delete(i); showLoaded(); },
   'load-market': () => openSheet('load', { kind: 'maerkte' }),
