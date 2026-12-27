@@ -1,6 +1,8 @@
 import test from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { open, assert, wait } from './helper.js';
+import { newStore } from '../../www/js/demo.js';
+import { TEMPLATES } from '../../www/js/templates.js';
 
 const button = (page, text) => page.locator(`.choice button:text-is("${text}")`);
 
@@ -32,4 +34,47 @@ test('Im Browser: Datei herunterladen und auswählen', async t => {
   const pick = async file => { const [c] = await Promise.all([page.waitForEvent('filechooser'), page.click('[data-do=pick-file]')]); await c.setFiles(file); await wait(80); };
   await pick([]); await pick({ name: 'x.json', mimeType: 'application/json', buffer: Buffer.alloc(2100000, 'a') }); assert.match(await toast(), /nichts, was/);
   await pick({ name: 'x.json', mimeType: 'application/json', buffer }); await foot(); assert.equal((await state()).stores.length, 2);
+});
+
+const TWO = { v: 1, items: [{ name: 'Milch', cat: 'milch', parts: [{ src: 'hand', n: 2, u: '' }] }, { name: 'Brot', cat: 'brot', parts: [{ src: 'hand', n: null, u: '' }] }, { name: 'Zorbfix', cat: 'x9', parts: [{ src: 'hand', n: null, u: '' }] }, { name: 'Käse', cat: 'kaese', done: 3, parts: [{ src: 'hand', n: null, u: '' }] }], custom: [{ id: 'x9', name: 'Asia', group: 'suess', icon: '' }],
+  stock: [{ name: 'Reis', cat: 'pasta', n: 2, u: '' }, { name: 'Salz', cat: 'gewuerze' }, { name: 'Kaffee', cat: 'haushalt' }, { name: 'Batterien', cat: 'haushalt' }] };
+const sendFrom = async (t, kind) => { const a = await open(t, { native: true, state: TWO }); if (kind === 'inventar') await a.tab('Inventar'); await a.page.click('[data-do=transfer]'); await a.foot(); return (await a.calls('send'))[0][1]; };
+
+test('Einkaufsliste teilen: fehlende Sachen kommen an, bei Doppeltem wird gefragt', async t => {
+  const { name, text, whatsapp } = await sendFrom(t, 'liste'); assert.match(name, /^Laufliste-Einkaufsliste-\d{4}-\d\d-\d\d\.json$/); assert.equal(whatsapp, true);
+  const mine = { v: 1, stores: [newStore('Edeka', TEMPLATES[0])], items: [TWO.items[0], { ...TWO.items[1], done: 4 }] }; const { page, state, toast } = await open(t, { native: true, state: mine, file: { text } }); await page.waitForSelector('.twins'); const sheet = () => page.innerText('#sheet');
+  assert.match(await sheet(), /Schon auf deiner Liste \(2\)/); assert.match(await sheet(), /Liegt schon im Wagen/); assert.match(await sheet(), /neu dazu \(1\)/); assert.doesNotMatch(await sheet(), /Käse/);
+  await page.click('[data-do=gift-new]'); assert.equal(await page.locator('[data-do=gift-run]').count(), 0); await page.click('[data-do=gift-new]');
+  await page.click('text=Alle addieren'); assert.equal(await page.innerText('[data-do=gift-run]'), '3 übernehmen'); await page.click('text=Alle so lassen'); await button(page, 'Addieren: 4').click(); await button(page, 'So lassen: 2').click(); await button(page, 'Addieren: 4').click();
+  await page.click('[data-do=gift-run]'); assert.match(await toast(), /^2 Artikel auf deine Liste/);
+  const s = await state(); assert.deepEqual(s.items.map(i => [i.name, i.parts.reduce((n, p) => n + p.n, 0), !!i.done]), [['Milch', 4, false], ['Brot', 0, true], ['Zorbfix', 0, false]]); assert.equal(s.custom[0].name, 'Asia');
+  await page.click('[data-do=toast-undo]'); assert.equal((await state()).items.length, 2);
+  await page.click('text=Fortsetzen'); await page.evaluate(x => window.openFile({ text: x }), text); await button(page, 'Noch einmal kaufen').click(); await page.click('[data-do=gift-run]'); assert.equal(await page.locator('.dock').count(), 1, 'der Einkauf läuft weiter'); assert.equal((await state()).items.filter(i => !i.done).length, 3);
+});
+
+test('Inventar teilen: Unterschiede entscheidet die Person', async t => {
+  const { name, text } = await sendFrom(t, 'inventar'); assert.match(name, /^Laufliste-Inventar-/);
+  const mine = { v: 1, stock: [{ name: 'Reis', cat: 'pasta' }, { name: 'Salz', cat: 'gewuerze' }, { name: 'Kaffee', cat: 'kaffee' }] }; const { page, state, tab, isOpen } = await open(t, { native: true, state: mine, file: { text } }); await page.waitForSelector('.twins');
+  assert.match(await page.innerText('#sheet'), /Schon genau so vorhanden: Salz/); assert.ok(await button(page, 'Meins: ohne Menge').count()); assert.equal(await page.locator('.choice button', { hasText: 'Meins: Kaffee' }).count(), 1);
+  await button(page, 'Neu: 2').click(); await page.click('[data-do=gift-run]'); assert.equal(await page.innerText('h1'), 'Inventar'); assert.deepEqual((await state()).stock.map(v => [v.name, v.n, v.cat]), [['Reis', 2, 'pasta'], ['Salz', null, 'gewuerze'], ['Kaffee', null, 'kaffee'], ['Batterien', null, 'haushalt']]);
+  await page.evaluate(x => window.openFile({ text: x }), text); await page.locator('.choice button', { hasText: 'Neu:' }).click(); await page.click('[data-do=gift-run]'); assert.equal((await state()).stock[2].cat, 'haushalt');
+  await page.evaluate(x => window.openFile({ text: x }), text); assert.match(await page.innerText('#sheet'), /Alles davon hast du schon/); await page.click('text=Nichts übernehmen'); assert.equal(await isOpen(), false); await tab('Liste');
+});
+
+test('Importieren aus dem Fenster: Datei, Text und falscher Text', async t => {
+  const { text } = await sendFrom(t, 'liste'); const { page, tab, toast, isOpen } = await open(t, { demo: false });
+  await page.click('[data-do=transfer]'); assert.match(await page.innerText('#sheet'), /fehlt gerade nichts/); await page.click('[data-do=load-list]'); const out = () => page.innerText('#load-out');
+  await page.fill('#load-text', 'Milch'); assert.match(await out(), /beim Teilen erstellt/); await page.fill('#load-text', text.slice(0, -30)); assert.match(await out(), /unvollständig/); await page.fill('#load-text', ''); assert.equal(await out(), '');
+  await page.fill('#load-text', text); assert.match(await page.innerText('#sheet'), /neu dazu \(3\)/); await page.click('[data-do=gift-run]'); await page.click('[data-do=transfer]'); const none = await page.inputValue('#backup'); assert.match(none, /Zorbfix/); await page.click('#sheet [data-do=close]');
+  await tab('Inventar'); await page.click('[data-do=transfer]'); assert.match(await page.innerText('#sheet'), /noch leer/); await page.click('[data-do=load-list]');
+  const pick = async body => { const [c] = await Promise.all([page.waitForEvent('filechooser'), page.click('[data-do=pick-file]')]); await c.setFiles({ name: 'x', mimeType: 'text/plain', buffer: Buffer.from(body) }); await wait(80); };
+  await pick('LL2:abc.'); assert.match(await toast(), /beschädigt/); await pick(`LL2:${btoa('["L",[],[]]')}.`); assert.match(await toast(), /kein Artikel/); await page.click('#sheet [data-do=close]');
+  await tab('Märkte'); await page.click('[data-do=load-market]'); await page.fill('#load-text', text); assert.equal(await page.innerText('#sheet-title'), 'Einkaufsliste importieren'); await page.click('text=Nichts übernehmen'); assert.equal(await isOpen(), false);
+});
+
+test('Marktplan im Listen-Fenster, offener Plan und schmaler Bildschirm', async t => {
+  const a = await open(t, { width: 320 }); const { page, tab } = a; const wide = () => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.head .icon')].every(b => b.getBoundingClientRect().right <= innerWidth)); assert.ok(await wide());
+  await page.click('[data-do=transfer]'); const text = await page.inputValue('#backup'); await page.click('#sheet [data-do=close]'); await tab('Märkte'); await page.click('[data-do=share-market]'); const plan = await page.inputValue('#backup'); await page.click('#sheet [data-do=close]');
+  await tab('Inventar'); assert.ok(await wide()); await page.click('[data-do=transfer]'); await page.click('[data-do=load-list]'); await page.fill('#load-text', plan); assert.equal(await page.innerText('#sheet-title'), 'Markt importieren'); await page.click('text=Abbrechen');
+  const b = await open(t, { native: true }); await b.tab('Märkte'); await b.page.click('[data-do=edit-market]'); await b.page.evaluate(x => window.openFile({ text: x }), text); assert.equal(await b.page.locator('#plan').count(), 0); assert.ok(await b.page.locator('.twins li').count() > 5);
 });
