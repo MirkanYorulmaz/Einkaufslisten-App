@@ -1,4 +1,4 @@
-// Märkte als Text weitergeben. Der Code enthält nur den Plan, nie Liste oder Rezepte.
+// Märkte weitergeben, als Text oder als Datei. Der Code enthält nur den Plan, nie Liste oder Rezepte.
 import { CAT, keyOf } from './catalog.js';
 import { clean, fits, ownCat, uid } from './list.js';
 import { segments } from './route.js';
@@ -18,6 +18,12 @@ export function exportMarket(state, m) {
   return `Marktplan „${m.name}“ für die App Laufliste\nLL1:${encode([m.name, m.w, m.h, m.entry.x, m.entry.y, m.exit.x, m.exit.y, shelves, place, own, m.sample ? 1 : 0])}.`;
 }
 export const exportMarkets = (state, stores) => stores.map(m => exportMarket(state, m)).join('\n\n');
+
+/** Datei zum Verschicken. Der Text steckt unverändert darin, deshalb liest ihn dieselbe Funktion wie eine kopierte Nachricht. */
+export const toFile = text => JSON.stringify({ app: 'Laufliste', hinweis: 'Diese Datei mit der App Laufliste öffnen.', inhalt: text }, null, 1);
+// Dateinamen ohne Umlaute, damit sie jede App und jeder Speicherort unverändert übernimmt
+const PLAIN = { ä: 'ae', ö: 'oe', ü: 'ue', Ä: 'Ae', Ö: 'Oe', Ü: 'Ue', ß: 'ss' };
+export const fileName = title => `Laufliste-${title.replace(/[äöüÄÖÜß]/g, c => PLAIN[c]).normalize('NFD').replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '').slice(0, 50) || 'Datei'}.json`;
 
 /** Liest alle Marktpläne aus einem Text. broken zählt abgeschnittene oder beschädigte Codes. */
 export function readMarkets(state, text) {
@@ -45,13 +51,26 @@ export function readMarkets(state, text) {
   return { found, broken };
 }
 
-/** Fügt gelesene Märkte hinzu. Vorhandene bleiben unberührt, gleiche Namen bekommen eine Nummer. */
-export function addMarkets(state, found) {
-  for (const { store, custom } of found) {
+const sameName = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
+/** Vorhandener Markt mit demselben Namen */
+export const twinOf = (state, store) => state.stores.find(m => sameName(m.name, store.name)) || null;
+
+/**
+ * Fügt gelesene Märkte hinzu. Gleiche Namen bekommen eine Nummer.
+ * replace: Nummern der Märkte, die den gleichnamigen vorhandenen ersetzen sollen
+ */
+export function addMarkets(state, found, replace = new Set()) {
+  const done = new Set();
+  found.forEach(({ store, custom }, i) => {
     state.custom.push(...custom);
+    const twin = replace.has(i) && twinOf(state, store);
+    if (twin && !done.has(twin.id)) {
+      done.add(twin.id); store.id = twin.id; state.stores[state.stores.indexOf(twin)] = store;
+      return;
+    }
     const base = store.name; let n = 2;
-    while (state.stores.some(m => m.name === store.name)) store.name = `${base} (${n++})`;
+    while (twinOf(state, store)) store.name = `${base} (${n++})`;
     state.stores.push(store);
     state.storeId ||= store.id;
-  }
+  });
 }

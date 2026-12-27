@@ -16,9 +16,8 @@ test('Display bleibt beim Einkaufen und Kochen an, sonst nicht', async t => {
   await page.click('text=Fortsetzen'); await page.click('.end'); assert.equal(await last(), 'schlaf');
 });
 
-test('Marktplan senden und leere Zwischenablage', async t => {
-  const { page, tab, calls, toast } = await open(t, { native: true });
-  await tab('Märkte'); await page.click('[data-do=share-market]'); await page.click('text=Senden'); assert.match((await calls('share'))[0][1].text, /LL1:/); await page.click('[data-do=close]');
+test('Leere Zwischenablage', async t => {
+  const { page, tab, toast } = await open(t, { native: true });
   await tab('Liste'); await page.click('[data-do=paste]'); await page.click('[data-do=clip]'); await wait(50); assert.match(await toast(), /kein Text/);
   await page.evaluate(() => { window.clipText = 'Milch\nBrot'; }); await page.click('[data-do=clip]'); await wait(50); assert.equal(await page.innerText('#paste-add'), '2 Artikel hinzufügen');
 });

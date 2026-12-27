@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { exportMarkets, readMarkets, addMarkets } from '../../www/js/share.js';
+import { exportMarkets, readMarkets, addMarkets, toFile, fileName } from '../../www/js/share.js';
 import { demo, newStore } from '../../www/js/demo.js';
 import { fresh } from '../../www/js/list.js';
 import { TEMPLATES } from '../../www/js/templates.js';
@@ -38,4 +38,14 @@ test('Umbrüche stören nicht, Abgeschnittenes und Unsinn wird gemeldet', () => 
   assert.deepEqual([readMarkets(a, text.slice(0, -40)).broken, readMarkets(a, 'LL1:abc.').broken, readMarkets(a, 'Milch').broken], [1, 1, 0]);
   const evil = `LL1:${btoa(JSON.stringify(['<b>x', 1e9, 'a', 0, 0, 0, 0, [[0, 0, 99, 99, 'obst __proto__']], [['__proto__', 0, 'obst']], [], 0]))}.`;
   for (const f of readMarkets(a, evil).found) assert.ok(f.store.w <= 60);
+});
+
+test('Als Datei: gleicher Inhalt, lesbarer Name, auf Wunsch ersetzt der Import den gleichnamigen Markt', () => {
+  const a = full(); const b = full(); const [first, second] = b.stores.map(m => m.id); b.stores[1].name = 'größter döner-markt 🥙'; b.stores[1].shelves.length = 1;
+  const { found, broken } = readMarkets(b, toFile(exportMarkets(a, a.stores))); assert.deepEqual([found.length, broken], [2, 0]);
+  addMarkets(b, found, new Set([1]));
+  assert.deepEqual(b.stores.map(m => m.name), ['Lidl Neukölln', 'Größter Döner-Markt 🥙', 'Lidl Neukölln (2)']); assert.deepEqual([b.stores[0].id, b.stores[1].id, b.storeId], [first, second, first]);
+  assert.equal(b.stores[1].shelves.length, a.stores[1].shelves.length);
+  const twice = readMarkets(b, exportMarkets(a, [a.stores[0], a.stores[0]])).found; addMarkets(b, twice, new Set([0, 1])); assert.equal(b.stores.length, 4, 'zwei gleichnamige Pläne überschreiben sich nicht');
+  assert.deepEqual([fileName('Markt Größter Döner/../x 🥙'), fileName('🥙')], ['Laufliste-Markt-Groesster-Doener-x.json', 'Laufliste-Datei.json']);
 });

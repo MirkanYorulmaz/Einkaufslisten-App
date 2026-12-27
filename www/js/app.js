@@ -12,7 +12,7 @@ import { PIC_LIST, PICS, pictureFor } from './picture.js';
 import { catIcon as drawCat, picture as drawPicture, ui } from './icons.js';
 import { mapSvg, mapInner } from './map.js';
 import { check } from './spell.js';
-import { exportMarkets, readMarkets, addMarkets } from './share.js';
+import { exportMarkets, readMarkets, addMarkets, twinOf, toFile, fileName } from './share.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -801,12 +801,17 @@ const SHEETS = {
       <div><h3>Womit anfangen?</h3><p class="soft small" style="margin:2px 0 8px">Typische Aufteilungen, keine echten Grundrisse. Du passt sie gleich an.</p><div class="options">${from.map(([id, name, hint, m]) => `<button class="option" data-do="pick-template" data-arg="${esc(id)}" aria-pressed="${id === pick}"><span style="width:64px;flex:none">${mapSvg(S, m)}</span><span>${esc(name)}<br><span class="soft small">${esc(hint)}</span></span>${id === pick ? `<span class="state">${ui('check')}</span>` : ''}</button>`).join('')}</div></div>`,
       '<button class="btn" form="market-form">Markt anlegen</button>'];
   },
-  shareMarket: () => {
-    const { stores } = sheetData; const one = stores.length === 1;
-    return [one ? `${stores[0].name} teilen` : 'Alle Märkte teilen', `<p>Schicke diesen Text zum Beispiel per WhatsApp oder bewahre ihn in einer Notiz auf. Enthalten sind ${one ? 'der Plan' : `${stores.length} Pläne`} und die festgelegten Artikelplätze, nicht deine Liste und Rezepte.</p><textarea id="backup" readonly aria-label="Marktplan als Text" style="min-height:120px;font-size:14px">${esc(exportMarkets(S, stores))}</textarea>`,
-      `<button class="btn${native?.Share ? ' line' : ''}" data-do="copy-backup" data-arg="Marktplan kopiert">Text kopieren</button>${native?.Share ? '<button class="btn" data-do="send-market">Senden</button>' : ''}`];
+  share: () => {
+    const { heading, info, text } = parcel();
+    const row = (act, icon, title, note) => `<button class="option" data-do="${act}"><span class="tile">${ui(icon)}</span><span><b style="font-weight:600">${title}</b><br><span class="soft small">${note}</span></span></button>`;
+    return [heading, `<p>${info}</p>
+      ${native ? '' : '<p class="notice">Senden geht erst in der installierten App. Zum Ausprobieren kopiere hier den Text.</p>'}
+      <div class="options">${row('send-file', 'share', 'Andere App wählen', 'Zum Beispiel Mail oder Bluetooth')}${row('save-file', 'load', 'Auf dem Handy speichern', 'Du wählst den Ordner')}</div>
+      <details class="astext"${native ? '' : ' open'}><summary>Lieber als Text kopieren</summary><textarea id="backup" readonly aria-label="Text zum Kopieren">${esc(text)}</textarea><button class="btn line small" data-do="copy-backup" data-arg="Text kopiert">Text kopieren</button></details>`,
+      `<button class="btn" data-do="send-file" data-arg="whatsapp">${ui('share')}Mit WhatsApp senden</button>`];
   },
-  loadMarket: () => ['Markt importieren', `<p>Hier lädst du einen fertigen Plan, den dir jemand geschickt hat. In dessen App steht er unter Märkte bei „Teilen“.</p>${clipButton('load-text')}<div><label for="load-text">Geschickter Text</label><textarea id="load-text" style="min-height:120px" placeholder="Text gedrückt halten, kopieren und hier einfügen"></textarea></div><div id="load-out" aria-live="polite"></div>`, '<button class="btn" data-do="load-run" id="load-run" disabled>Hinzufügen</button>'],
+  loadMarket: () => ['Markt importieren', `<p>Hier lädst du einen fertigen Plan, den dir jemand geschickt hat. In dessen App steht er unter Märkte bei „Teilen“.</p><button class="btn wide" data-do="pick-file">${ui('load')}Datei auswählen</button><details class="astext"${native ? '' : ' open'}><summary>Oder als Text einfügen</summary>${clipButton('load-text')}<label for="load-text">Geschickter Text</label><textarea id="load-text" placeholder="Text gedrückt halten, kopieren und hier einfügen"></textarea></details><div id="load-out" aria-live="polite"></div>`, '<button class="btn" data-do="load-run" id="load-run" disabled>Hinzufügen</button>'],
+  gotMarkets: () => [loaded.length > 1 ? 'Märkte importieren' : 'Markt importieren', `<p>${loaded.length > 1 ? 'Diese Pläne stecken' : 'Dieser Plan steckt'} in der Datei.</p><div id="load-out"></div>`, '<button class="btn line" data-do="close">Abbrechen</button><button class="btn" data-do="load-run" id="load-run">Hinzufügen</button>'],
   marketOptions: () => {
     const m = editor.store;
     return ['Markt anpassen', `<form data-form="rename" class="stack"><div><label for="m-rename">Name und Ort</label><div class="row"><input id="m-rename" required maxlength="80" value="${esc(m.name)}"><button class="btn small">Ändern</button></div></div></form>
@@ -845,17 +850,60 @@ const SHEETS = {
   confirm: () => [sheetData.title, `<p>${esc(sheetData.text)}</p>${sheetData.more || ''}`, `<button class="btn line" data-do="close">Abbrechen</button><button class="btn danger" data-do="confirm-yes">${esc(sheetData.yes)}</button>`],
 };
 
-let loaded = [];
+// ---------- Teilen und Importieren ----------
+/** Was gerade geteilt wird: Überschrift, Erklärung, Dateiname und Inhalt */
+function parcel() {
+  const { stores } = sheetData; const one = stores.length === 1;
+  return { heading: one ? `${stores[0].name} teilen` : 'Alle Märkte teilen', file: fileName(one ? `Markt ${stores[0].name}` : 'Märkte'), text: exportMarkets(S, stores),
+    info: `Wer die App auch hat, tippt die Datei an und übernimmt ${one ? 'den Plan' : `die ${stores.length} Pläne`} direkt. Enthalten sind auch die festgelegten Artikelplätze, nicht deine Liste und Rezepte.` };
+}
+// Android reicht die Datei weiter, im Browser wird sie heruntergeladen
+async function saveFile({ file, text }) {
+  if (native?.Datei) return (await native.Datei.save({ name: file, text: toFile(text) })).saved;
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([toFile(text)], { type: 'application/json' })); a.download = file; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  return true;
+}
+const MAX_FILE = 2e6;
+function pickFile() {
+  const input = document.createElement('input'); input.type = 'file';
+  input.addEventListener('change', async () => {
+    const f = input.files[0]; if (!f) return;
+    let text = ''; try { if (f.size <= MAX_FILE) text = await f.text(); } catch { /* wird unten gemeldet */ }
+    receive(text);
+  });
+  input.click();
+}
+/** Zeigt, was in einer Datei steckt. Übernommen wird erst nach einer Bestätigung. */
+function receive(text) {
+  const { found, broken } = readMarkets(S, text);
+  if (!found.length) return toast(broken ? 'Die Datei ist beschädigt. Lass sie dir noch einmal schicken.' : 'In dieser Datei steckt nichts, was die App lesen kann.');
+  if (editor) { editor = null; render(); }   // sonst arbeitet der Plan an einem Markt weiter, den der Import ersetzt
+  clearToast(); loaded = found; replacing = new Set(); openSheet('gotMarkets'); showLoaded();
+  if (broken) toast(`${plural(broken, 'Marktplan ist', 'Marktpläne sind')} beschädigt und fehlt hier.`);
+}
+async function takeIncoming() {
+  const { text, failed: unread } = await native.Datei.take();
+  if (unread) toast('Die Datei ließ sich nicht öffnen. Lass sie dir noch einmal schicken.'); else if (text != null) receive(text);
+}
+
+let loaded = []; let replacing = new Set();   // gelesene Märkte und welche davon einen vorhandenen ersetzen
+function showLoaded() {
+  const known = { ...S, custom: [...S.custom, ...loaded.flatMap(x => x.custom)] };
+  const twin = (f, i) => { const old = twinOf(S, f.store); return old ? `<div class="twin"><p>${esc(old.name)} hast du schon.</p>${choice('market-twin', i, replacing.has(i), 'Beide behalten', 'Meinen ersetzen')}</div>` : ''; };
+  $('#load-out').innerHTML = loaded.length ? `<div class="options">${loaded.map((f, i) => `<div class="row"><span style="width:84px;flex:none">${mapSvg(known, f.store)}</span><span><b style="font-weight:650">${esc(f.store.name)}</b><br><span class="soft">${plural(f.store.shelves.length, 'Regal', 'Regale')}</span></span></div>${twin(f, i)}`).join('')}</div>` : '';
+  const b = $('#load-run'); b.disabled = !loaded.length; b.textContent = replacing.size ? 'Übernehmen' : loaded.length > 1 ? `${loaded.length} Märkte hinzufügen` : 'Hinzufügen';
+}
+/** Zwei Möglichkeiten nebeneinander, die gewählte ist hervorgehoben */
+const choice = (act, id, second, a, b) => `<div class="choice" role="group">${[a, b].map((t, k) => `<button data-do="${act}" data-arg="${esc(`${k}${id}`)}" aria-pressed="${!!k === !!second}">${t}</button>`).join('')}</div>`;
 // Wer einen Namen eintippt, sucht vermutlich den Markt. Fertige Pläne zum Nachschlagen gibt es aber nicht.
 const noPlan = text => (text.length <= 60 && !/\n/.test(text)
   ? `<div class="notice stack" style="gap:12px"><p>Hier passt nur ein geschickter Plan, suchen kann die App nach Märkten nicht. Du kannst „${esc(text)}“ aber mit einer Vorlage selbst anlegen.</p><button class="btn small" data-do="new-market" data-arg="${esc(text)}">${ui('plus')}Markt anlegen</button></div>`
   : '<p class="notice">In diesem Text steckt kein Marktplan. Kopiere die ganze Nachricht, die beim Teilen entstanden ist.</p>');
 function refreshLoad() {
   const text = $('#load-text').value; const { found, broken } = readMarkets(S, text);
-  loaded = found;
-  $('#load-out').innerHTML = (found.length ? `<div class="options">${found.map(f => `<div class="row"><span style="width:84px;flex:none">${mapSvg({ ...S, custom: [...S.custom, ...found.flatMap(x => x.custom)] }, f.store)}</span><span><b style="font-weight:650">${esc(f.store.name)}</b><br><span class="soft">${plural(f.store.shelves.length, 'Regal', 'Regale')}</span></span></div>`).join('')}</div>` : '')
-    + (broken ? `<p class="notice">${plural(broken, 'Marktplan ist', 'Marktpläne sind')} unvollständig. Kopiere den ganzen Text bis zum Punkt am Ende.</p>` : text.trim() && !found.length ? noPlan(text.trim()) : '');
-  const b = $('#load-run'); b.disabled = !found.length; b.textContent = found.length > 1 ? `${found.length} Märkte hinzufügen` : 'Hinzufügen';
+  loaded = found; replacing = new Set(); showLoaded();
+  $('#load-out').innerHTML += broken ? `<p class="notice">${plural(broken, 'Marktplan ist', 'Marktpläne sind')} unvollständig. Kopiere den ganzen Text bis zum Punkt am Ende.</p>` : text.trim() && !found.length ? noPlan(text.trim()) : '';
 }
 
 let pasteTo = 'liste';    // wohin das Einfügen-Fenster schreibt
@@ -1081,10 +1129,20 @@ const DO = {
   'use-market': id => { S.storeId = id; closeSheet(); save(); render(); },
   'new-market': (name = '') => { openSheet('newMarket', { pick: 'discounter', name }); $('#m-name').focus(); },
   'copy-market': id => { openSheet('newMarket', { copy: true, pick: `copy:${id}`, name: '' }); $('#m-name').focus(); },
-  'share-market': id => openSheet('shareMarket', { stores: id ? [S.stores.find(m => m.id === id)] : S.stores }),
-  'send-market': async () => { try { await native.Share.share({ title: 'Marktplan', text: $('#backup').value }); } catch { /* Teilen abgebrochen */ } },
+  'share-market': id => openSheet('share', { stores: id ? [S.stores.find(m => m.id === id)] : S.stores }),
+  'send-file': async app => {
+    if (!native?.Datei) return toast('Senden geht erst in der installierten App.');
+    const { file, text } = parcel();
+    try { await native.Datei.send({ name: file, text: toFile(text), whatsapp: app === 'whatsapp' }); } catch { toast('Senden hat nicht geklappt. Speichere die Datei und schicke sie von Hand.'); }
+  },
+  'save-file': async () => { const p = parcel(); try { if (await saveFile(p)) toast(`${p.file} gespeichert`); } catch { toast('Speichern hat nicht geklappt.'); } },
+  'pick-file': pickFile,
+  'market-twin': arg => { const i = Number(arg.slice(1)); if (arg[0] === '1') replacing.add(i); else replacing.delete(i); showLoaded(); },
   'load-market': () => { openSheet('loadMarket'); },
-  'load-run': () => { const n = loaded.length; const name = loaded[0].store.name; const add = loaded; closeSheet(); undoable(n > 1 ? `${n} Märkte hinzugefügt` : `${name} hinzugefügt`, () => addMarkets(S, add)); },
+  'load-run': () => {
+    const add = loaded; const swap = replacing; const n = add.length; const { name } = add[0].store; closeSheet(); if (!shopping) view = 'maerkte';
+    undoable(n > 1 ? `${n} Märkte übernommen` : `${name} ${swap.size ? 'ersetzt' : 'hinzugefügt'}`, () => { addMarkets(S, add, swap); for (const k in order) delete order[k]; });
+  },
   'pick-template': id => { sheetData = { pick: id, name: $('#m-name').value }; drawSheet(); },
   'edit-market': id => { clearToast(); editor = { store: S.stores.find(m => m.id === id), sel: null, undo: [], redo: [] }; render(); window.scrollTo(0, 0); },
   'market-options': () => openSheet('marketOptions'),
@@ -1278,5 +1336,7 @@ if (saved?.cook && !saved.cook.done.length) saved.cook = null;
 S = saved || (document.documentElement.dataset.demo != null ? demo() : L.fresh());
 render();
 if (damaged) openSheet('damaged');
+native?.Datei?.addListener('incoming', takeIncoming);
+if (native?.Datei && !damaged) takeIncoming();
 native?.SpeechRecognition?.available?.().then(r => { hears = r.available; }).catch(() => {});
 if (locked) toast('Deine Daten ließen sich nicht lesen. Schließe die App und öffne sie neu, bis dahin wird nichts gespeichert.');

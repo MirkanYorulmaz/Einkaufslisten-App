@@ -10,7 +10,7 @@ Einkaufsliste für Android, die deinen Supermarkt kennt: Sie sortiert die Artike
 - **Rezepte:** Zutaten einmal hinterlegen, mit einem Tipp auf die Liste setzen und genauso wieder herunternehmen. Einzelne Zutaten lassen sich abwählen, gleiche werden zusammengezählt. Rezepte können per Link von Webseiten geladen werden.
 - **Wochenplan:** Gerichte auf die nächsten Tage legen, die Zutaten kommen auf die Liste. Gekauftes gilt für das geplante Gericht als vorhanden.
 - **Kochen:** Zubereitung Schritt für Schritt mit umgerechneten Mengen.
-- **Märkte:** Für jeden Supermarkt Regale, Eingang und Kasse einzeichnen, auf Wunsch ausgehend von einer Vorlage. Pläne lassen sich duplizieren und als Text teilen.
+- **Märkte:** Für jeden Supermarkt Regale, Eingang und Kasse einzeichnen, auf Wunsch ausgehend von einer Vorlage. Pläne lassen sich duplizieren und als Datei teilen, zum Beispiel per WhatsApp. Wer die App hat, tippt die Datei an und importiert sie.
 - **Einkauf:** Liste in Laufreihenfolge abhaken, mit Weg auf dem Plan. Ab deinem Standort wird laufend neu geplant.
 
 Alles bleibt auf dem Gerät. Die App braucht kein Konto. Internet nutzt sie nur, wenn du ein Rezept per Link lädst; die Seite wird direkt vom Handy abgerufen. Das Mikrofon fragt sie erst an, wenn du die Spracheingabe antippst. Das Gesprochene wertet die Spracherkennung des Handys aus, je nach Gerät auf dem Handy oder beim Anbieter (Google, Samsung).
@@ -50,5 +50,7 @@ Für die Oberflächentests muss Chrome installiert sein. GitHub führt alle Test
 ## APK
 
 GitHub baut bei jeder Änderung an `main` eine APK. Mit den Secrets `KEYSTORE_BASE64` und `KEYSTORE_PASSWORD` (Alias `laufliste`) wird sie signiert und unter „Releases“ veröffentlicht. Ohne die Secrets entsteht eine Test-APK mit wechselndem Schlüssel; vor jeder neuen Version muss die alte dann deinstalliert werden.
+
+Der eigene Android-Baustein in `native/` verschickt und speichert Dateien und nimmt sie entgegen, wenn die App mit einer Datei geöffnet wird. `.github/prepare-android.sh` kopiert ihn in das frisch erzeugte Android-Projekt.
 
 Schriften: Gabarito und Young Serif, beide unter der SIL Open Font License (`www/fonts`).

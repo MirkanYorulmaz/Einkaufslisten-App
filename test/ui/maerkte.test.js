@@ -100,8 +100,8 @@ test('Markt löschen, auch den letzten', async t => {
 });
 
 test('Teilen und Importieren als Text', async t => {
-  const { page, tab, foot, state, toast } = await open(t, { permissions: ['clipboard-read', 'clipboard-write'] });
-  await tab('Märkte'); await page.click('[data-do=share-market]'); await foot(); await wait(100); const text = await page.evaluate(() => navigator.clipboard.readText()); assert.match(text, /LL1:/); await page.click('[data-do=close]');
+  const { page, tab, state, toast } = await open(t, { permissions: ['clipboard-read', 'clipboard-write'] });
+  await tab('Märkte'); await page.click('[data-do=share-market]'); await page.click('[data-do=copy-backup]'); await wait(100); const text = await page.evaluate(() => navigator.clipboard.readText()); assert.match(text, /LL1:/); await page.click('[data-do=close]');
   await page.click('text=Markt importieren'); await page.fill('#load-text', 'Lidl'); assert.match(await page.innerText('#load-out'), /suchen kann die App/); await page.fill('#load-text', 'Lidl\nBerlin'); assert.match(await page.innerText('#load-out'), /kein Marktplan/);
   await page.fill('#load-text', text.slice(0, -30)); assert.match(await page.innerText('#load-out'), /unvollständig/); assert.ok(await page.isDisabled('#load-run'));
   await page.fill('#load-text', `${text}\n${text}`); assert.equal(await page.innerText('#load-run'), '2 Märkte hinzufügen'); await page.click('#load-run'); assert.deepEqual((await state()).stores.map(m => m.name), ['Lidl Neukölln', 'Lidl Neukölln (2)', 'Lidl Neukölln (3)']);
