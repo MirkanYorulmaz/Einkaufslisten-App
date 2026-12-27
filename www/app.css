@@ -313,3 +313,5 @@ label+.clip{margin-bottom:10px}
 .choice button{min-height:44px;padding:5px 8px;border-radius:11px;font-weight:600;font-size:15px;line-height:1.2;text-align:center}
 .choice [aria-pressed=true]{background:var(--act);color:var(--on-act)}
 .twin{display:grid;gap:8px;margin:0 0 10px}
+.twins{margin-top:6px}.twins li{display:grid;gap:8px;padding:12px 0;border-top:1px solid var(--line)}.twins li:first-child{border-top:0}.twins b{font-weight:600;overflow-wrap:anywhere}
+.bring{border-top:2px solid var(--line);padding-top:16px}.bring .btn{margin-top:10px}
