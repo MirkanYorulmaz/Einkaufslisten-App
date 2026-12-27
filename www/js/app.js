@@ -12,7 +12,7 @@ import { PIC_LIST, PICS, pictureFor } from './picture.js';
 import { catIcon as drawCat, picture as drawPicture, ui } from './icons.js';
 import { mapSvg, mapInner } from './map.js';
 import { check } from './spell.js';
-import { exportMarkets, readMarkets, addMarkets, twinOf, toFile, fileName } from './share.js';
+import { exportMarkets, readMarkets, addMarkets, twinOf, toFile, fileName, toShare, exportList, readList, compare, mergeList } from './share.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -94,9 +94,11 @@ function render() {
 const tabs = () => `<nav class="tabs">${[['liste', 'list', 'Liste'], ['inventar', 'box', 'Inventar'], ['maerkte', 'shop', 'Märkte'], ['rezepte', 'book', 'Rezepte'], ['kochen', 'pot', 'Kochen']]
   .map(([v, i, t]) => `<button data-do="tab" data-arg="${v}"${view === v ? ' aria-current="page"' : ''}>${ui(i)}${t}</button>`).join('')}</nav>`;
 
+const transferButton = kind => `<button class="icon" data-do="transfer" data-arg="${kind}" aria-label="${kind === 'liste' ? 'Einkaufsliste' : 'Inventar'} teilen oder importieren">${ui('share')}</button>`;
+
 const viewList = () => `
   <header class="head">
-    <div class="row"><div class="grow"><h1>Einkaufsliste</h1><p id="count"></p></div><button class="icon" data-do="looks" aria-label="Aussehen wählen">${ui('palette')}</button><button class="icon" data-do="settings" aria-label="Einstellungen">${ui('gear')}</button></div>
+    <div class="row"><div class="grow"><h1>Einkaufsliste</h1><p id="count"></p></div>${transferButton('liste')}<button class="icon" data-do="looks" aria-label="Aussehen wählen">${ui('palette')}</button><button class="icon" data-do="settings" aria-label="Einstellungen">${ui('gear')}</button></div>
     <form class="add" data-form="add">
       <div class="field"><input id="entry" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" placeholder="2 Milch, Brot" aria-label="Artikel hinzufügen"><button class="icon" aria-label="Hinzufügen">${ui('plus')}</button>${micButton('liste')}</div>
       <button type="button" class="paste" data-do="paste" aria-label="Ganze Liste einfügen">${ui('paste')}</button>
@@ -183,7 +185,7 @@ const stockById = id => S.stock.find(v => v.id === id);
 
 const hasOwn = () => S.custom.length > 0 || L.ownNames(S).length > 0;
 const viewStock = () => `
-  <header class="head"><h1>Inventar</h1><p id="stock-count"></p>
+  <header class="head"><div class="row"><div class="grow"><h1>Inventar</h1><p id="stock-count"></p></div>${transferButton('inventar')}</div>
     <form class="add" data-form="stock-add">
       <div class="field"><input id="stock-entry" value="${esc(stockText)}" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" placeholder="Suchen oder neu" aria-label="Inventar durchsuchen oder ergänzen"><button class="icon" aria-label="Ins Inventar aufnehmen">${ui('plus')}</button>${micButton('inventar')}</div>
       <button type="button" class="paste" data-do="paste" data-arg="inventar" aria-label="Ganze Liste einfügen">${ui('paste')}</button>
@@ -802,15 +804,40 @@ const SHEETS = {
       '<button class="btn" form="market-form">Markt anlegen</button>'];
   },
   share: () => {
-    const { heading, info, text } = parcel();
+    const { heading, info, text, none, kind } = parcel();
+    const bring = kind ? `<div class="bring"><h3>Hast du etwas bekommen?</h3><p class="soft small">Tippe die Datei in WhatsApp an oder wähle sie hier aus.</p><button class="btn line wide" data-do="load-list" data-arg="${kind}">${ui('load')}${kind === 'liste' ? 'Liste' : 'Inventar'} importieren</button></div>` : '';
+    if (none) return [heading, `<p>${none}</p>${bring}`];
     const row = (act, icon, title, note) => `<button class="option" data-do="${act}"><span class="tile">${ui(icon)}</span><span><b style="font-weight:600">${title}</b><br><span class="soft small">${note}</span></span></button>`;
     return [heading, `<p>${info}</p>
       ${native ? '' : '<p class="notice">Senden geht erst in der installierten App. Zum Ausprobieren kopiere hier den Text.</p>'}
       <div class="options">${row('send-file', 'share', 'Andere App wählen', 'Zum Beispiel Mail oder Bluetooth')}${row('save-file', 'load', 'Auf dem Handy speichern', 'Du wählst den Ordner')}</div>
-      <details class="astext"${native ? '' : ' open'}><summary>Lieber als Text kopieren</summary><textarea id="backup" readonly aria-label="Text zum Kopieren">${esc(text)}</textarea><button class="btn line small" data-do="copy-backup" data-arg="Text kopiert">Text kopieren</button></details>`,
+      <details class="astext"${native ? '' : ' open'}><summary>Lieber als Text kopieren</summary><textarea id="backup" readonly aria-label="Text zum Kopieren">${esc(text)}</textarea><button class="btn line small" data-do="copy-backup" data-arg="Text kopiert">Text kopieren</button></details>${bring}`,
       `<button class="btn" data-do="send-file" data-arg="whatsapp">${ui('share')}Mit WhatsApp senden</button>`];
   },
-  loadMarket: () => ['Markt importieren', `<p>Hier lädst du einen fertigen Plan, den dir jemand geschickt hat. In dessen App steht er unter Märkte bei „Teilen“.</p><button class="btn wide" data-do="pick-file">${ui('load')}Datei auswählen</button><details class="astext"${native ? '' : ' open'}><summary>Oder als Text einfügen</summary>${clipButton('load-text')}<label for="load-text">Geschickter Text</label><textarea id="load-text" placeholder="Text gedrückt halten, kopieren und hier einfügen"></textarea></details><div id="load-out" aria-live="polite"></div>`, '<button class="btn" data-do="load-run" id="load-run" disabled>Hinzufügen</button>'],
+  load: () => {
+    const { kind } = sheetData; const [title, info] = {
+      maerkte: ['Markt importieren', 'Hier lädst du einen fertigen Plan, den dir jemand geschickt hat. In dessen App steht er unter Märkte bei „Teilen“.'],
+      liste: ['Liste importieren', 'Hier lädst du eine Einkaufsliste, die dir jemand geschickt hat. Was schon auf deiner steht, zeigt dir die App vorher.'],
+      inventar: ['Inventar importieren', 'Hier lädst du ein Inventar, das dir jemand geschickt hat. Was sich von deinem unterscheidet, zeigt dir die App vorher.'],
+    }[kind];
+    return [title, `<p>${info}</p><button class="btn wide" data-do="pick-file">${ui('load')}Datei auswählen</button><details class="astext"${native ? '' : ' open'}><summary>Oder als Text einfügen</summary>${clipButton('load-text')}<label for="load-text">Geschickter Text</label><textarea id="load-text" placeholder="Text gedrückt halten, kopieren und hier einfügen"></textarea></details><div id="load-out" aria-live="polite"></div>`,
+      kind === 'maerkte' ? '<button class="btn" data-do="load-run" id="load-run" disabled>Hinzufügen</button>' : ''];
+  },
+  gotList: () => {
+    const { kind } = gift; const rows = compare(S, gift); const by = state => rows.filter(x => x.state === state); const [fresh, twins, same] = [by('neu'), by('doppelt'), by('gleich')]; const list = kind === 'liste';
+    const cat = id => (gift.custom.find(c => c.id === id) || L.catInfo(S, id)).name;
+    const facts = (x, amount, id) => [x.more && (amount || 'ohne Menge'), x.moved && cat(id)].filter(Boolean).join(', ');
+    const labels = x => (x.cart ? ['Nicht nötig', 'Noch einmal kaufen'] : list ? [`So lassen: ${x.mine}`, `Addieren: ${x.sum}`] : [`Meins: ${facts(x, x.mine, x.mineCat)}`, `Neu: ${facts(x, x.theirs, x.cat)}`]);
+    const twin = x => `<li><div class="row">${pic(x)}<span><b>${esc(x.name)}</b>${x.cart ? '<span class="note">Liegt schon im Wagen</span>' : ''}</span></div>${choice('gift-twin', x.key, gift.take.has(x.key), ...labels(x).map(esc))}</li>`;
+    const chip = x => { const on = !gift.skip.has(x.key); return `<button class="chip${on ? ' on' : ''}" aria-pressed="${on}" data-do="gift-new" data-arg="${esc(x.key)}">${ui(on ? 'check' : 'plus')}${pic(x)}${esc([x.amounts.map(formatAmount).join(' + '), x.name].filter(Boolean).join(' '))}</button>`; };
+    const n = fresh.filter(x => !gift.skip.has(x.key)).length + twins.filter(x => gift.take.has(x.key)).length;
+    return [list ? 'Einkaufsliste importieren' : 'Inventar importieren', `
+      ${twins.length ? `<div><h3>${list ? 'Schon auf deiner Liste' : 'Bei dir steht es anders'} (${twins.length})</h3><p class="soft small" style="margin-top:2px">${list ? 'Soll die Menge dazukommen oder gleich bleiben?' : 'Was soll gelten?'}</p>
+        ${twins.length > 1 ? `<div class="catlist" style="margin-top:10px"><button class="chip" data-do="gift-all">${list ? 'Alle so lassen' : 'Überall meins'}</button><button class="chip" data-do="gift-all" data-arg="1">${list ? 'Alle addieren' : 'Überall das Neue'}</button></div>` : ''}<ul class="twins">${twins.map(twin).join('')}</ul></div>` : ''}
+      ${fresh.length ? `<div><h3>Kommt neu dazu (${fresh.length})</h3><p class="soft small" style="margin:2px 0 10px">Tippe an, was du nicht brauchst.</p><div class="catlist">${fresh.map(chip).join('')}</div></div>` : ''}
+      ${same.length ? `<p class="soft">${same.length === rows.length ? 'Alles davon hast du schon genau so.' : `Schon genau so vorhanden: ${esc(same.map(x => x.name).join(', '))}`}</p>` : ''}`,
+      n ? `<button class="btn line" data-do="close">Abbrechen</button><button class="btn" data-do="gift-run">${n} übernehmen</button>` : '<button class="btn" data-do="close">Nichts übernehmen</button>'];
+  },
   gotMarkets: () => [loaded.length > 1 ? 'Märkte importieren' : 'Markt importieren', `<p>${loaded.length > 1 ? 'Diese Pläne stecken' : 'Dieser Plan steckt'} in der Datei.</p><div id="load-out"></div>`, '<button class="btn line" data-do="close">Abbrechen</button><button class="btn" data-do="load-run" id="load-run">Hinzufügen</button>'],
   marketOptions: () => {
     const m = editor.store;
@@ -853,7 +880,14 @@ const SHEETS = {
 // ---------- Teilen und Importieren ----------
 /** Was gerade geteilt wird: Überschrift, Erklärung, Dateiname und Inhalt */
 function parcel() {
-  const { stores } = sheetData; const one = stores.length === 1;
+  const { stores, kind } = sheetData;
+  if (kind) {
+    const list = kind === 'liste'; const n = toShare(S, kind).length; const heading = list ? 'Einkaufsliste teilen' : 'Inventar teilen';
+    if (!n) return { kind, heading, none: list ? 'Auf deiner Liste fehlt gerade nichts, was du teilen könntest.' : 'Dein Inventar ist noch leer.' };
+    return { kind, heading, file: fileName(`${list ? 'Einkaufsliste' : 'Inventar'} ${today()}`), text: exportList(S, kind),
+      info: `Wer die App auch hat, tippt die Datei an und übernimmt ${n === 1 ? 'den Artikel' : `die ${n} Artikel`}. ${list ? 'Geteilt wird, was noch fehlt. Was schon im Wagen liegt, bleibt weg.' : 'Bei Unterschieden entscheidet jeder selbst, was gelten soll.'}` };
+  }
+  const one = stores.length === 1;
   return { heading: one ? `${stores[0].name} teilen` : 'Alle Märkte teilen', file: fileName(one ? `Markt ${stores[0].name}` : 'Märkte'), text: exportMarkets(S, stores),
     info: `Wer die App auch hat, tippt die Datei an und übernimmt ${one ? 'den Plan' : `die ${stores.length} Pläne`} direkt. Enthalten sind auch die festgelegten Artikelplätze, nicht deine Liste und Rezepte.` };
 }
@@ -876,8 +910,14 @@ function pickFile() {
 }
 /** Zeigt, was in einer Datei steckt. Übernommen wird erst nach einer Bestätigung. */
 function receive(text) {
+  const list = readList(S, text);
+  if (list && !list.broken) {
+    if (!list.items.length) return toast('In dieser Datei steht kein Artikel.');
+    if (editor) { editor = null; render(); }
+    clearToast(); gift = { ...list, take: new Set(), skip: new Set() }; return openSheet('gotList');
+  }
   const { found, broken } = readMarkets(S, text);
-  if (!found.length) return toast(broken ? 'Die Datei ist beschädigt. Lass sie dir noch einmal schicken.' : 'In dieser Datei steckt nichts, was die App lesen kann.');
+  if (!found.length) return toast(broken || list ? 'Die Datei ist beschädigt. Lass sie dir noch einmal schicken.' : 'In dieser Datei steckt nichts, was die App lesen kann.');
   if (editor) { editor = null; render(); }   // sonst arbeitet der Plan an einem Markt weiter, den der Import ersetzt
   clearToast(); loaded = found; replacing = new Set(); openSheet('gotMarkets'); showLoaded();
   if (broken) toast(`${plural(broken, 'Marktplan ist', 'Marktpläne sind')} beschädigt und fehlt hier.`);
@@ -887,6 +927,7 @@ async function takeIncoming() {
   if (unread) toast('Die Datei ließ sich nicht öffnen. Lass sie dir noch einmal schicken.'); else if (text != null) receive(text);
 }
 
+let gift = null;         // gelesene Liste samt Auswahl. take: doppelt und addieren oder ersetzen, skip: neu, aber nicht gebraucht
 let loaded = []; let replacing = new Set();   // gelesene Märkte und welche davon einen vorhandenen ersetzen
 function showLoaded() {
   const known = { ...S, custom: [...S.custom, ...loaded.flatMap(x => x.custom)] };
@@ -901,7 +942,11 @@ const noPlan = text => (text.length <= 60 && !/\n/.test(text)
   ? `<div class="notice stack" style="gap:12px"><p>Hier passt nur ein geschickter Plan, suchen kann die App nach Märkten nicht. Du kannst „${esc(text)}“ aber mit einer Vorlage selbst anlegen.</p><button class="btn small" data-do="new-market" data-arg="${esc(text)}">${ui('plus')}Markt anlegen</button></div>`
   : '<p class="notice">In diesem Text steckt kein Marktplan. Kopiere die ganze Nachricht, die beim Teilen entstanden ist.</p>');
 function refreshLoad() {
-  const text = $('#load-text').value; const { found, broken } = readMarkets(S, text);
+  const text = $('#load-text').value; const { kind } = sheetData; const list = readList(S, text);
+  if (list && !list.broken && list.items.length) return receive(text);
+  const { found, broken } = readMarkets(S, text);
+  if (found.length && kind !== 'maerkte') return receive(text);
+  if (list || kind !== 'maerkte') { $('#load-out').innerHTML = !text.trim() ? '' : `<p class="notice">${list ? 'Der Text ist unvollständig. Kopiere ihn ganz bis zum Punkt am Ende.' : 'Hier passt nur ein Text, den die App beim Teilen erstellt hat. Eine einfache Liste fügst du mit dem Knopf neben dem Eingabefeld ein.'}</p>`; return; }
   loaded = found; replacing = new Set(); showLoaded();
   $('#load-out').innerHTML += broken ? `<p class="notice">${plural(broken, 'Marktplan ist', 'Marktpläne sind')} unvollständig. Kopiere den ganzen Text bis zum Punkt am Ende.</p>` : text.trim() && !found.length ? noPlan(text.trim()) : '';
 }
@@ -1138,7 +1183,17 @@ const DO = {
   'save-file': async () => { const p = parcel(); try { if (await saveFile(p)) toast(`${p.file} gespeichert`); } catch { toast('Speichern hat nicht geklappt.'); } },
   'pick-file': pickFile,
   'market-twin': arg => { const i = Number(arg.slice(1)); if (arg[0] === '1') replacing.add(i); else replacing.delete(i); showLoaded(); },
-  'load-market': () => { openSheet('loadMarket'); },
+  'load-market': () => openSheet('load', { kind: 'maerkte' }),
+  'load-list': kind => openSheet('load', { kind }),
+  transfer: kind => { clearToast(); openSheet('share', { kind }); },
+  'gift-twin': arg => { const key = arg.slice(1); if (arg[0] === '1') gift.take.add(key); else gift.take.delete(key); drawSheet(); },
+  'gift-new': key => { if (!gift.skip.delete(key)) gift.skip.add(key); drawSheet(); },
+  'gift-all': all => { gift.take = new Set(all ? gift.items.map(x => x.key) : []); drawSheet(); },
+  'gift-run': () => {
+    const now = gift; closeSheet(); if (!shopping) view = now.kind; stockText = '';
+    let n; undoable('', () => { const got = mergeList(S, now, now); n = got.length; flash = new Set(got.map(x => x.id)); });
+    toastBox.querySelector('span').textContent = `${n} Artikel ${now.kind === 'liste' ? 'auf deine Liste' : 'ins Inventar'} übernommen`;
+  },
   'load-run': () => {
     const add = loaded; const swap = replacing; const n = add.length; const { name } = add[0].store; closeSheet(); if (!shopping) view = 'maerkte';
     undoable(n > 1 ? `${n} Märkte übernommen` : `${name} ${swap.size ? 'ersetzt' : 'hinzugefügt'}`, () => { addMarkets(S, add, swap); for (const k in order) delete order[k]; });

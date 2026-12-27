@@ -12,6 +12,7 @@ Einkaufsliste für Android, die deinen Supermarkt kennt: Sie sortiert die Artike
 - **Kochen:** Zubereitung Schritt für Schritt mit umgerechneten Mengen.
 - **Märkte:** Für jeden Supermarkt Regale, Eingang und Kasse einzeichnen, auf Wunsch ausgehend von einer Vorlage. Pläne lassen sich duplizieren und als Datei teilen, zum Beispiel per WhatsApp. Wer die App hat, tippt die Datei an und importiert sie.
 - **Einkauf:** Liste in Laufreihenfolge abhaken, mit Weg auf dem Plan. Ab deinem Standort wird laufend neu geplant.
+- **Teilen:** Einkaufsliste und Inventar lassen sich wie Märkte als Datei verschicken, speichern und importieren. Steht etwas doppelt da, entscheidest du: Mengen addieren oder so lassen, im Inventar deine oder die neuen Angaben.
 
 Alles bleibt auf dem Gerät. Die App braucht kein Konto. Internet nutzt sie nur, wenn du ein Rezept per Link lädst; die Seite wird direkt vom Handy abgerufen. Das Mikrofon fragt sie erst an, wenn du die Spracheingabe antippst. Das Gesprochene wertet die Spracherkennung des Handys aus, je nach Gerät auf dem Handy oder beim Anbieter (Google, Samsung).
 
@@ -41,7 +42,7 @@ Für die Oberflächentests muss Chrome installiert sein. GitHub führt alle Test
 | `www/js/route.js` | Wegberechnung |
 | `www/js/shape.js` | Lage gerader und schräger Regale |
 | `www/js/webrecipe.js` | Rezepte aus Webseiten lesen (schema.org) |
-| `www/js/share.js` | Märkte teilen und importieren |
+| `www/js/share.js` | Märkte, Inventar und Liste teilen und importieren |
 | `www/js/parse.js` | Mengen und eingefügter Text |
 | `www/js/spell.js` | Tippfehler und falsche Leerzeichen |
 | `www/js/catalog.js` | Abteilungen und bekannte Lebensmittel |
