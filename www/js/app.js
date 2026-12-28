@@ -700,7 +700,8 @@ function refreshArticles() {
   const part = (title, list, on) => (list.length ? `<div><h3 style="margin-bottom:8px">${title}</h3><div class="catlist">${list.map(chip(on)).join('')}</div></div>` : '');
   const free = split(m, cat) && !$('#article-find').value.trim() ? more.filter(x => !placeOf(m, x.key)) : [];
   $('#article-out').innerHTML = `${fresh ? `<button class="btn line" data-do="article-new">${ui('plus')}${esc(fresh)} hier eintragen</button>` : ''}${part('Steht hier', here, true)}${part('Dazustellen', more, false)}
-    ${free.length > 1 ? `<button class="btn line" data-do="article-rest">Alle übrigen stehen hier</button>` : ''}${usual.length ? `<p class="soft">Schon hier, weil es zu ${esc(L.catInfo(S, cat).name)} gehört: ${esc(usual.map(x => x.name).join(', '))}</p>` : ''}${here.length || more.length || usual.length || fresh ? '' : '<p class="soft">Suche oben nach dem, was hier steht.</p>'}`;
+    ${usual.length ? `<div><h3>Schon hier</h3><p class="soft small" style="margin:2px 0 10px">Gehört zu ${esc(L.catInfo(S, cat).name)}, du musst nichts tun.</p><div class="catlist">${usual.slice(0, 24).map(x => `<span class="chip from">${pic(x)}${esc(x.name)}</span>`).join('')}</div>${usual.length > 24 ? `<p class="soft small" style="margin-top:10px">und ${usual.length - 24} weitere</p>` : ''}</div>` : ''}
+    ${free.length > 1 ? `<button class="btn line" data-do="article-rest">Alle übrigen stehen hier</button>` : ''}${here.length || more.length || usual.length || fresh ? '' : '<p class="soft">Suche oben nach dem, was hier steht.</p>'}`;
 }
 /** Ändert die Zuordnung am gewählten Regal. Der Plan merkt sich den Schritt zum Zurücknehmen nur, wenn er sich selbst geändert hat. */
 function arrange(change) {
@@ -892,7 +893,7 @@ const SHEETS = {
     const { cat } = sheetData; const c = L.catInfo(S, cat); const m = editor.store;
     const text = S.custom.includes(c) ? `Was du auswählst, gehört ab jetzt zu ${c.name}, in jedem Markt. Hat ein Markt dafür kein Regal, sucht die App es in der üblichen Abteilung.`
       : split(m, cat) ? `${c.name} steht hier in mehreren Regalen. Wähle aus, was in diesem steht. Das gilt nur für ${m.name}. Was du nirgends auswählst, holst du am Regal, das besser auf dem Weg liegt.`
-        : `Alles aus ${c.name} steht schon hier. Du kannst weitere Artikel dazustellen, das gilt nur für ${m.name}.`;
+        : `Alles aus ${c.name} steht schon hier. Steht noch etwas anderes hier, suche danach und tippe es an. Das gilt nur für ${m.name}.`;
     return [`Was steht bei ${c.name}?`, `<p class="soft">${esc(text)}</p><input id="article-find" maxlength="80" placeholder="Suchen oder neu eintragen" aria-label="Artikel suchen oder neu eintragen" autocomplete="off" enterkeyhint="done"><div id="article-out" class="stack"></div>`, '<button class="btn" data-do="close">Fertig</button>'];
   },
   cats: () => { const s = sel(); const other = new Set(editor.store.shelves.filter(x => x !== s).flatMap(x => x.cats)); return ['Was steht hier?', catOptions(id => s.cats.includes(id), 'shelf-toggle-cat', id => (other.has(id) ? '<small>schon im Plan</small>' : '')), '<button class="btn" data-do="close">Fertig</button>']; },

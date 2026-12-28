@@ -33,6 +33,7 @@ test('Zwei Regale mit derselben Abteilung: die Wahl gilt nur in diesem Markt', (
 test('Einzelnes Regal: Fremdes dazustellen, Übliches steht schon da, Unbekanntes bekommt die Abteilung', () => {
   const a = store('a', shelf('g', 2, 'gemuese'), shelf('o', 12, 'obst')); const s = setup(a);
   putAt(s, a, 'o/obst', art(s, a, 'Tomaten')); assert.deepEqual([where(s, a, 'Tomaten'), s.items[0].cat], ['o/obst', 'gemuese']);
+  addItems(s, parseList('Tiefkühlpizza')); const g = offer(s, a, 'g/gemuese'); assert.deepEqual(names(g.more), ['Tomaten'], 'nur Gemüse, das woanders steht, keine Pizza'); assert.equal(g.usual[0].name, 'Kartoffeln'); assert.ok(g.usual.every(x => x.cat === 'gemuese')); assert.ok(names(offer(s, a, 'g/gemuese', 'pizza').more).includes('Tiefkühlpizza'));
   assert.deepEqual(names(offer(s, a, 'o/obst', 'banan').usual), ['Bananen']); assert.equal(offer(s, a, 'o/obst', 'Drachenei').fresh, 'Drachenei');
   putAt(s, a, 'o/obst', art(s, a, 'Zorbfix')); assert.equal(s.items[2].cat, 'obst'); assert.ok(chosenAt(s, a, 'o/obst', art(s, a, 'Zorbfix')));
   takeFrom(s, a, 'o/obst', art(s, a, 'Zorbfix')); assert.equal(s.items[2].cat, null);

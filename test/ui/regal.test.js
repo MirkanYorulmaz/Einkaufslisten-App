@@ -33,6 +33,6 @@ test('Eigene Abteilung füllen, teilen und auf einem anderen Handy importieren',
 
 test('Einzelnes Regal: Übliches steht schon da, Weiteres lässt sich dazustellen', async t => {
   const e = await enter(t, [market('m', 'Lidl', shelf('a', 3, 'gemuese'), shelf('b', 15, 'obst'))]); const { page } = e;
-  await pick(page, 'b'); assert.match(await page.innerText('[data-do=shelf-items]'), /Alles aus Obst/); await page.click('[data-do=shelf-items]'); await page.fill('#article-find', 'banan'); assert.match(await page.innerText('#article-out'), /Schon hier.*Bananen/);
+  await pick(page, 'b'); assert.match(await page.innerText('[data-do=shelf-items]'), /Alles aus Obst/); await page.click('[data-do=shelf-items]'); assert.equal(await chip(page, 'Bananen').count(), 1); assert.equal(await page.locator('#article-out [data-do=article-toggle]').count(), 0, 'nichts Fremdes vorgeschlagen'); await page.fill('#article-find', 'banan'); assert.match(await page.innerText('#article-out'), /Schon hier[^]*Bananen/);
   await page.fill('#article-find', 'tomat'); await chip(page, 'Tomaten').click(); await e.foot(); assert.match(await page.innerText('[data-do=shelf-items]'), /Alles aus Obst, dazu Tomaten/); assert.equal((await e.state()).items[0].cat, 'gemuese');
 });

@@ -48,7 +48,7 @@ export function takeFrom(state, store, seg, x) {
   for (const y of [...state.items, ...state.stock]) if (y.key === x.key) y.cat = x.cat;
 }
 
-/** Was im Fenster steht: here gewählt, more passende Vorschläge oder Suchtreffer, usual: Treffer, die über ihre Abteilung schon hier stehen, fresh: Name, den die App noch nicht kennt */
+/** Was im Fenster steht: here gewählt, more passende Vorschläge oder Suchtreffer, usual: was über seine Abteilung schon hier steht, fresh: Name, den die App noch nicht kennt */
 export function offer(state, store, seg, query = '', limit = 60) {
   const cat = catOf(seg); const all = allArticles(state, store); const here = all.filter(x => chosenAt(state, store, seg, x));
   const own = isOwn(state, cat); const many = split(store, cat); const got = new Set(here);
@@ -57,10 +57,10 @@ export function offer(state, store, seg, query = '', limit = 60) {
   if (q) {
     const plain = x => words(x.name).join(' '); const hit = x => plain(x).includes(q) || x.key.includes(keyOf(query));
     const more = rest.filter(hit).sort((a, b) => plain(b).startsWith(q) - plain(a).startsWith(q) || a.name.length - b.name.length).slice(0, limit);
-    return { here: here.filter(hit), more, usual: all.filter(x => !got.has(x) && isUsual(x) && hit(x)).slice(0, 3), fresh: all.some(x => x.key === keyOf(query)) ? '' : query.trim() };
+    return { here: here.filter(hit), more, usual: all.filter(x => !got.has(x) && isUsual(x) && hit(x)), fresh: all.some(x => x.key === keyOf(query)) ? '' : query.trim() };
   }
   // „Kartoffeln & Zwiebeln“: Der Name der Abteilung verrät, woher ihre Artikel kommen
   const from = new Set(own ? words(state.custom.find(c => c.id === cat).name).map(w => classify(w, {}, '', true)).filter(Boolean) : []);
-  const more = rest.filter(x => x.cat === cat || from.has(x.cat) || (x.mine && !many && !from.size));
-  return { here, more, usual: [], fresh: '' };
+  // Aus anderen Abteilungen kommt nichts von selbst, das findet nur die Suche
+  return { here, more: rest.filter(x => x.cat === cat || from.has(x.cat)), usual: all.filter(x => !got.has(x) && isUsual(x)), fresh: '' };
 }
