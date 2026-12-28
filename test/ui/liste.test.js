@@ -121,7 +121,7 @@ test('Mehrzeiliges Einfügen im Eingabefeld öffnet das Fenster', async t => {
 
 test('Themes werden gewechselt und gemerkt', async t => {
   const { page, state } = await open(t);
-  for (const look of ['garten', 'konditorei', 'abendmarkt']) { await page.click('[data-do=looks]'); await page.click(`[data-arg=${look}]`); await page.click('.sheet-foot .btn'); assert.equal(await page.evaluate(() => document.documentElement.dataset.look), look); }
+  for (const look of ['garten', 'konditorei', 'fischmarkt', 'eisdiele', 'orangenhain', 'nachthafen', 'abendmarkt']) { await page.click('[data-do=looks]'); await page.click(`[data-arg=${look}]`); await page.click('.sheet-foot .btn'); assert.equal(await page.evaluate(() => document.documentElement.dataset.look), look); }
   await page.reload(); await page.waitForSelector('nav'); assert.equal((await state()).opts.theme, 'abendmarkt'); assert.equal(await page.evaluate(() => document.documentElement.dataset.look), 'abendmarkt');
 });
 
