@@ -18,7 +18,8 @@ import { changes, replay } from './history.js';
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 const app = $('#app'); const sheet = $('#sheet'); const toastBox = $('#toast');
-const LOOKS = [['markthalle', 'Markthalle'], ['garten', 'Gemüsegarten'], ['konditorei', 'Konditorei'], ['abendmarkt', 'Abendmarkt']];
+const LOOKS = [['markthalle', 'Markthalle'], ['garten', 'Gemüsegarten'], ['konditorei', 'Konditorei'], ['abendmarkt', 'Abendmarkt'],
+  ['fischmarkt', 'Fischmarkt'], ['eisdiele', 'Eisdiele'], ['orangenhain', 'Orangenhain'], ['nachthafen', 'Nachthafen']];
 
 // ---------- Speichern: auf Android in den App-Einstellungen, im Browser lokal ----------
 const KEY = 'laufliste.v1';
