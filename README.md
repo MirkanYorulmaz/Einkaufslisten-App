@@ -10,7 +10,7 @@ Einkaufsliste für Android, die deinen Supermarkt kennt: Sie sortiert die Artike
 - **Rezepte:** Zutaten einmal hinterlegen, mit einem Tipp auf die Liste setzen und genauso wieder herunternehmen. Einzelne Zutaten lassen sich abwählen, gleiche werden zusammengezählt. Rezepte können per Link von Webseiten geladen werden.
 - **Wochenplan:** Gerichte auf die nächsten Tage legen, die Zutaten kommen auf die Liste. Gekauftes gilt für das geplante Gericht als vorhanden.
 - **Kochen:** Zubereitung Schritt für Schritt mit umgerechneten Mengen.
-- **Märkte:** Für jeden Supermarkt Regale, Eingang und Kasse einzeichnen, auf Wunsch ausgehend von einer Vorlage. Pläne lassen sich duplizieren und als Datei teilen, zum Beispiel per WhatsApp. Wer die App hat, tippt die Datei an und importiert sie.
+- **Märkte:** Für jeden Supermarkt Regale, Eingang und Kasse einzeichnen, auf Wunsch ausgehend von einer Vorlage. Am Regal selbst lässt sich auswählen, welche Artikel dort stehen, zum Beispiel bei zwei Gemüseregalen. Pläne lassen sich duplizieren und als Datei teilen, zum Beispiel per WhatsApp. Wer die App hat, tippt die Datei an und importiert sie.
 - **Einkauf:** Liste in Laufreihenfolge abhaken, mit Weg auf dem Plan. Ab deinem Standort wird laufend neu geplant.
 - **Teilen:** Einkaufsliste und Inventar lassen sich wie Märkte als Datei verschicken, speichern und importieren. Steht etwas doppelt da, entscheidest du: Mengen addieren oder so lassen, im Inventar deine oder die neuen Angaben. Der letzte Import lässt sich auch später zurücknehmen und wiederholen.
 
@@ -40,6 +40,7 @@ Für die Oberflächentests muss Chrome installiert sein. GitHub führt alle Test
 | `www/js/pictures.js`, `picture.js` | Bilder und ihre Zuordnung zu Artikeln |
 | `www/js/week.js` | Tage des Wochenplans |
 | `www/js/route.js` | Wegberechnung |
+| `www/js/shelf.js` | Artikel einem Regal zuordnen |
 | `www/js/shape.js` | Lage gerader und schräger Regale |
 | `www/js/webrecipe.js` | Rezepte aus Webseiten lesen (schema.org) |
 | `www/js/share.js` | Märkte, Inventar und Liste teilen und importieren |

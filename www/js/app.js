@@ -14,6 +14,7 @@ import { mapSvg, mapInner } from './map.js';
 import { check } from './spell.js';
 import { exportMarkets, readMarkets, addMarkets, twinOf, toFile, fileName, toShare, exportList, readList, compare, mergeList } from './share.js';
 import { changes, replay } from './history.js';
+import { allArticles, chosenAt, forRoute, offer, putAt, split, takeFrom } from './shelf.js';
 
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
@@ -66,7 +67,7 @@ function currentPlan(store = market()) {
   if (!store) return null;
   const open = S.items.filter(i => !i.done);
   const last = S.items.filter(i => i.done && i.at?.store === store.id).sort((a, b) => b.done - a.done)[0];
-  const p = plan(store, open.map(i => ({ id: i.id, key: i.key, cat: i.cat, last: S.opts.frozenLast && i.cat === 'tk' })), {
+  const p = plan(store, open.map(i => ({ id: i.id, ...forRoute(S, i), last: S.opts.frozenLast && i.cat === 'tk' })), {
     from: shopping && last && last.at.cell < store.w * store.h ? last.at.cell : undefined, prev: order[store.id],
   });
   order[store.id] = p.stops.map(s => s.seg.id);
@@ -455,6 +456,7 @@ function drawEditor(draft) {
   $('#panel').innerHTML = s ? `
     <h2>Was steht in diesem Regal?</h2>
     ${warn}<div class="catlist">${s.cats.map(id => chip(L.catInfo(S, id), 'shelf-remove-cat', 'x')).join('')}<button class="btn small" data-do="shelf-cats">${ui('plus')}Abteilung</button></div>
+    ${s.cats.length ? `<div class="options">${s.cats.map((all => id => articleRow(m, s, id, all))(allArticles(S, m))).join('')}</div>` : ''}
     ${own.length ? `<div class="catlist">${own.map(c => `<button class="chip from" data-do="cat-edit" data-arg="${esc(c.id)}">${ui('edit')}${esc(c.name)} bearbeiten</button>`).join('')}</div>` : ''}
     ${s.cats.length > 1 ? `<p class="soft small">Die Abteilungen teilen sich das Regal von ${s.w >= s.h ? 'links nach rechts' : 'oben nach unten'}. <button data-do="shelf-reverse" style="text-decoration:underline;min-height:32px;font-weight:600">Reihenfolge umdrehen</button></p>` : ''}
     <div class="tools"><button data-do="shelf-turn">${ui('turn')}Drehen</button><button data-do="shelf-copy">${ui('copy')}Kopieren</button><button data-do="shelf-delete">${ui('trash')}Löschen</button><button data-do="shelf-done">${ui('check')}Fertig</button></div>
@@ -463,6 +465,14 @@ function drawEditor(draft) {
     <p>${editor.zoom ? 'Mit der Lupe verschiebst du auf freier Fläche den Ausschnitt. Neue Regale ziehst du ohne Lupe auf.' : 'Ziehe auf einer freien Fläche ein neues Regal auf.'} Tippe ein Regal an, um es zu verschieben oder zu füllen. Halte es gedrückt, um es zu kopieren, zu löschen oder zu bearbeiten. Eingang und Kasse kannst du auch ziehen.</p>${warn}
     ${open.length ? `<div><h3>Noch nicht eingezeichnet</h3><p class="soft small" style="margin:2px 0 10px">Tippe auf eine Abteilung, dann bekommt sie ein neues Regal.</p><div class="catlist">${open.map(c => chip(c, 'place-cat', 'plus')).join('')}</div></div>` : '<p class="soft">Alle Abteilungen haben einen Platz.</p>'}
     <button class="btn wide" data-do="leave">Fertig</button>`;
+}
+const segOf = (s, cat) => `${s.id}/${cat}`;
+/** Zeile im Regal: öffnet die Auswahl der Artikel und sagt, was jetzt schon gilt */
+function articleRow(m, s, cat, all) {
+  const c = L.catInfo(S, cat); const own = S.custom.includes(c); const names = all.filter(x => chosenAt(S, m, segOf(s, cat), x)).map(x => x.name);
+  const some = names.slice(0, 4).join(', ') + (names.length > 4 ? ` und ${names.length - 4} mehr` : '');
+  const text = own || split(m, cat) ? some || 'Noch keine ausgewählt' : `Alles aus ${c.name}${some ? `, dazu ${some}` : ''}`;
+  return `<button class="option" data-do="shelf-items" data-arg="${esc(cat)}"><span class="tile">${catIcon(cat)}</span><span><b style="font-weight:600">${esc(s.cats.length > 1 ? `Artikel bei ${c.name}` : 'Artikel in diesem Regal')}</b><br><span class="soft small">${esc(text)}</span></span><span class="state">${ui('edit')}</span></button>`;
 }
 function remember(before = JSON.stringify(editor.store)) { editor.undo.push(before); if (editor.undo.length > 60) editor.undo.shift(); editor.redo = []; }
 function travel(from, to) {
@@ -620,6 +630,7 @@ function drawSheet() {
   if (sheetName === 'picture') showChosen();
   if (sheetName === 'catEdit') showLook();
   if (sheetName === 'settings') showHold();
+  if (sheetName === 'shelfItems') refreshArticles();
   if (sheet.open) placeToast();
 }
 
@@ -642,7 +653,7 @@ const storeBy = id => S.stores.find(m => m.id === id);
 function placeRows(i) {
   const list = [...S.stores].sort((a, b) => (b.id === S.storeId) - (a.id === S.storeId)); if (!list.length) return '';
   const row = m => {
-    const own = placeOf(m, i.key); const p = plan(m, [{ key: i.key, cat: i.cat }]).stops[0]; const shelf = p && `Regal ${L.catInfo(S, p.seg.cat).name}`;
+    const own = placeOf(m, i.key); const p = plan(m, [forRoute(S, i)]).stops[0]; const shelf = p && `Regal ${L.catInfo(S, p.seg.cat).name}`;
     return `<button class="option" data-do="item-place" data-arg="${esc(m.id)}"><span class="tile">${ui('pin')}</span><span><b style="font-weight:600">${esc(m.name)}</b><br><span class="soft small">${esc(!p ? 'Noch unbekannt, jetzt zeigen' : own ? `${shelf}, von dir festgelegt` : shelf)}</span></span><span class="state">${ui('edit')}</span></button>`;
   };
   return `<div><h3>Platz im Markt</h3><p class="soft small" style="margin:2px 0 8px">Die App nimmt das Regal der Abteilung. Steht es woanders, änderst du es hier, für jeden Markt einzeln.</p><div class="options">${list.map(row).join('')}</div></div>`;
@@ -679,6 +690,25 @@ function filterCats() {
   for (const a of sheet.querySelectorAll('.area')) a.hidden = ![...a.querySelectorAll('.cat')].some(b => !b.hidden);
   for (const d of sheet.querySelectorAll('.own')) d.hidden = d.querySelector('.cat').hidden;
   $('#custom-add').disabled = !q; $('#custom-add').textContent = same ? 'Auswählen' : 'Anlegen';
+}
+
+function refreshArticles() {
+  const { cat } = sheetData; const m = editor.store; const seg = segOf(sel(), cat); const { here, more, usual, fresh } = offer(S, m, seg, $('#article-find').value);
+  // Steht der Artikel schon fest in einem anderen Regal, zieht er mit dem Antippen um
+  const away = x => { const at = placeOf(m, x.key); return at && at !== seg ? '<small>anderes Regal</small>' : ''; };
+  const chip = on => x => `<button class="chip${on ? ' on' : ''}" aria-pressed="${on}" data-do="article-toggle" data-arg="${esc(x.key)}">${ui(on ? 'check' : 'plus')}${pic(x)}${esc(x.name)}${on ? '' : away(x)}</button>`;
+  const part = (title, list, on) => (list.length ? `<div><h3 style="margin-bottom:8px">${title}</h3><div class="catlist">${list.map(chip(on)).join('')}</div></div>` : '');
+  const free = split(m, cat) && !$('#article-find').value.trim() ? more.filter(x => !placeOf(m, x.key)) : [];
+  $('#article-out').innerHTML = `${fresh ? `<button class="btn line" data-do="article-new">${ui('plus')}${esc(fresh)} hier eintragen</button>` : ''}${part('Steht hier', here, true)}${part('Dazustellen', more, false)}
+    ${usual.length ? `<div><h3>Schon hier</h3><p class="soft small" style="margin:2px 0 10px">Gehört zu ${esc(L.catInfo(S, cat).name)}, du musst nichts tun.</p><div class="catlist">${usual.slice(0, 24).map(x => `<span class="chip from">${pic(x)}${esc(x.name)}</span>`).join('')}</div>${usual.length > 24 ? `<p class="soft small" style="margin-top:10px">und ${usual.length - 24} weitere</p>` : ''}</div>` : ''}
+    ${free.length > 1 ? `<button class="btn line" data-do="article-rest">Alle übrigen stehen hier</button>` : ''}${here.length || more.length || usual.length || fresh ? '' : '<p class="soft">Suche oben nach dem, was hier steht.</p>'}`;
+}
+/** Ändert die Zuordnung am gewählten Regal. Der Plan merkt sich den Schritt zum Zurücknehmen nur, wenn er sich selbst geändert hat. */
+function arrange(change) {
+  const m = editor.store; const before = JSON.stringify(m); change(m, segOf(sel(), sheetData.cat));
+  if (JSON.stringify(m) !== before) remember(before);
+  for (const k in order) delete order[k];
+  commit(); refreshArticles(); drawEditor();
 }
 
 const dayButton = m => `<div><h3 style="margin-bottom:6px">Tag</h3><button class="option" data-do="meal-move"><span class="tile">${ui('week')}</span><span>${esc(dayName(m.day, today()))}</span><span class="state">${ui('edit')}</span></button></div>`;
@@ -853,10 +883,18 @@ const SHEETS = {
     return [cat ? c.name : 'Leeres Regal', `<div class="options">
       ${S.custom.includes(c) ? row('cat-edit', 'edit', 'Name, Farbe und Symbol ändern', cat) : ''}
       ${row('shelf-cats', 'list', 'Abteilungen im Regal auswählen')}
+      ${cat ? row('shelf-items', 'edit', 'Artikel auswählen, die hier stehen', cat) : ''}
       ${row('menu-copy', 'copy', 'Regal kopieren')}
       ${row('menu-turn', 'turn', 'Regal drehen')}
       ${many ? row('menu-out', 'x', `${c.name} aus dem Regal nehmen`, cat) : ''}</div>`,
       `<button class="btn danger" data-do="menu-delete">${ui('trash')}Regal löschen</button>`];
+  },
+  shelfItems: () => {
+    const { cat } = sheetData; const c = L.catInfo(S, cat); const m = editor.store;
+    const text = S.custom.includes(c) ? `Was du auswählst, gehört ab jetzt zu ${c.name}, in jedem Markt. Hat ein Markt dafür kein Regal, sucht die App es in der üblichen Abteilung.`
+      : split(m, cat) ? `${c.name} steht hier in mehreren Regalen. Wähle aus, was in diesem steht. Das gilt nur für ${m.name}. Was du nirgends auswählst, holst du am Regal, das besser auf dem Weg liegt.`
+        : `Alles aus ${c.name} steht schon hier. Steht noch etwas anderes hier, suche danach und tippe es an. Das gilt nur für ${m.name}.`;
+    return [`Was steht bei ${c.name}?`, `<p class="soft">${esc(text)}</p><input id="article-find" maxlength="80" placeholder="Suchen oder neu eintragen" aria-label="Artikel suchen oder neu eintragen" autocomplete="off" enterkeyhint="done"><div id="article-out" class="stack"></div>`, '<button class="btn" data-do="close">Fertig</button>'];
   },
   cats: () => { const s = sel(); const other = new Set(editor.store.shelves.filter(x => x !== s).flatMap(x => x.cats)); return ['Was steht hier?', catOptions(id => s.cats.includes(id), 'shelf-toggle-cat', id => (other.has(id) ? '<small>schon im Plan</small>' : '')), '<button class="btn" data-do="close">Fertig</button>']; },
 
@@ -1252,6 +1290,10 @@ const DO = {
   undo: () => travel(editor.undo, editor.redo),
   redo: () => travel(editor.redo, editor.undo),
   'shelf-cats': () => openSheet('cats'),
+  'shelf-items': cat => openSheet('shelfItems', { cat }),
+  'article-toggle': key => arrange((m, seg) => { const x = allArticles(S, m).find(a => a.key === key); (chosenAt(S, m, seg, x) ? takeFrom : putAt)(S, m, seg, x); }),
+  'article-new': () => { const name = $('#article-find').value.trim(); $('#article-find').value = ''; if (keyOf(name)) arrange((m, seg) => putAt(S, m, seg, allArticles(S, m).find(a => a.key === keyOf(name)) || { key: keyOf(name), name, cat: L.guess(S, name) })); },
+  'article-rest': () => arrange((m, seg) => { for (const x of offer(S, m, seg).more) if (!placeOf(m, x.key)) putAt(S, m, seg, x); }),
   'shelf-toggle-cat': id => { const s = sel(); remember(); if (s.cats.includes(id)) s.cats = s.cats.filter(c => c !== id); else if (s.cats.length < 8) s.cats.push(id); else toast('In ein Regal passen höchstens 8 Abteilungen.'); commit(); drawSheet(); drawEditor(); },
   'shelf-remove-cat': id => { const s = sel(); remember(); s.cats = s.cats.filter(c => c !== id); commit(); drawEditor(); },
   'shelf-reverse': () => { remember(); sel().cats.reverse(); commit(); drawEditor(); },
@@ -1347,7 +1389,7 @@ document.addEventListener('change', e => {
   if (ms !== null) setHold(ms);
   showHold();
 });
-document.addEventListener('keydown', e => { if (e.target.id === 'hold-secs' && e.key === 'Enter') e.target.blur(); });
+document.addEventListener('keydown', e => { if (e.target.id === 'hold-secs' && e.key === 'Enter') e.target.blur(); if (e.target.id === 'article-find' && e.key === 'Enter') DO['article-new'](); });
 document.addEventListener('input', e => {
   // Gleich merken, falls das Fenster mit „Zurück“ zugeht
   if (e.target.id === 'hold-secs') { const ms = readSecs(e.target.value); if (ms >= L.HOLD[0] && ms <= L.HOLD[1]) setHold(ms); }
@@ -1355,6 +1397,7 @@ document.addEventListener('input', e => {
   if (e.target.id === 'entry') refreshChips();
   if (e.target.id === 'stock-entry') { stockText = e.target.value; refreshStock(); }
   if (e.target.id === 'custom-name') filterCats();
+  if (e.target.id === 'article-find') refreshArticles();
   if (e.target.id === 'meal-text') filterMeals();
   if (e.target.id === 'pic-find') filterPics();
   if (e.target.id === 'paste-text') refreshPaste();

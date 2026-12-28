@@ -128,7 +128,7 @@ export function unreachable(store) {
   return store.shelves.flatMap(segments).filter(s => s.cat && !reachPoints(store, dist, s).length);
 }
 
-/** Wo steht dieser Artikel? Ein von Hand gewählter Platz gewinnt gegen die Abteilung. */
+/** Wo steht dieser Artikel? Ein von Hand gewählter Platz gewinnt gegen die Abteilung. alt: Ersatz, wenn die Abteilung hier kein Regal hat */
 export function placesFor(store, item) {
   const all = store.shelves.flatMap(segments);
   const own = Object.hasOwn(store.places || {}, item.key) && store.places[item.key];
@@ -136,14 +136,16 @@ export function placesFor(store, item) {
     const seg = all.find(s => s.id === own);
     if (seg) return [seg];
   }
-  return item.cat ? all.filter(s => s.cat === item.cat) : [];
+  const at = cat => (cat ? all.filter(s => s.cat === cat) : []);
+  const usual = at(item.cat);
+  return usual.length ? usual : at(item.alt);
 }
 
 const BIG = 1e9;
 const EXACT_WORK = 1.5e7;
 
 /**
- * items: [{ key, cat, last? }]   last = möglichst zum Schluss (Tiefkühl)
+ * items: [{ key, cat, alt?, last? }]   last = möglichst zum Schluss (Tiefkühl)
  * options.from: Feld, von dem aus es weitergeht (sonst Eingang)
  * options.prev: Fachfolge der letzten Planung; bleibt bei gleicher Länge bestehen, damit die Liste nicht springt
  * Ergebnis: { stops: [{ seg, cell, items }], missing: [items], cost, path: [Felder] }

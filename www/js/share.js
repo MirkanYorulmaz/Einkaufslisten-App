@@ -1,6 +1,6 @@
 // Märkte, Inventar und Einkaufsliste weitergeben, als Text oder als Datei. Jeder Code enthält nur, was geteilt werden soll.
 import { CAT, classify, isKnown, keyOf } from './catalog.js';
-import { addItems, addStock, clean, fits, needed, ownCat, stockBy, uid } from './list.js';
+import { addItems, addStock, clean, fits, needed, ownCat, stockBy, teach, uid } from './list.js';
 import { formatAmount, formatAmounts, sumAmounts } from './parse.js';
 import { segments } from './route.js';
 
@@ -28,8 +28,10 @@ export function exportMarket(state, m) {
   }).filter(Boolean);
   const used = new Set(m.shelves.flatMap(s => s.cats));
   const own = ownCats(state, used);
+  // Eigene Abteilungen wären beim anderen leer, deshalb gehen ihre Artikel mit
+  const taught = Object.entries(state.learned).filter(([, cat]) => own.some(([id]) => id === cat)).map(([key, cat]) => [state.freq[key]?.name || key, cat]);
   const shelves = m.shelves.map(s => [s.x, s.y, s.w, s.h, s.cats.join(' '), ...(s.a ? [s.a] : [])]);
-  return `Marktplan „${m.name}“ für die App Laufliste\nLL1:${encode([m.name, m.w, m.h, m.entry.x, m.entry.y, m.exit.x, m.exit.y, shelves, place, own, m.sample ? 1 : 0])}.`;
+  return `Marktplan „${m.name}“ für die App Laufliste\nLL1:${encode([m.name, m.w, m.h, m.entry.x, m.entry.y, m.exit.x, m.exit.y, shelves, place, own, m.sample ? 1 : 0, taught])}.`;
 }
 export const exportMarkets = (state, stores) => stores.map(m => exportMarket(state, m)).join('\n\n');
 
@@ -45,13 +47,14 @@ export function readMarkets(state, text) {
   for (const part of text.slice(0, 500000).split('LL1:').slice(1, 51)) {
     const code = part.match(/^([A-Za-z0-9+/=\s]+)\./);
     try {
-      const [name, w, h, ex, ey, kx, ky, shelves, places, own, sample] = decode(code[1].replace(/\s/g, ''));
+      const [name, w, h, ex, ey, kx, ky, shelves, places, own, sample, taught = []] = decode(code[1].replace(/\s/g, ''));
       const { custom, cat } = bringCats([...state.custom, ...found.flatMap(f => f.custom)], own);
       const list = shelves.map(([x, y, sw, sh, cats, a]) => ({ id: uid('s'), x, y, w: sw, h: sh, ...(a ? { a } : {}), cats: cats.split(' ').map(cat).filter(Boolean) }));
       const spots = Object.fromEntries(places.filter(p => list[p[1]]).map(([key, i, c]) => [key, `${list[i].id}/${cat(c) || ''}`]));
-      const safe = clean({ v: 1, custom, stores: [{ id: uid('m'), name, sample: !!sample, w, h, entry: { x: ex, y: ey }, exit: { x: kx, y: ky }, shelves: list, places: spots }] });
+      const safe = clean({ v: 1, custom, stores: [{ id: uid('m'), name, sample: !!sample, w, h, entry: { x: ex, y: ey }, exit: { x: kx, y: ky }, shelves: list, places: spots }],
+        stock: taught.slice(0, MAX_ROWS).map(([n, c]) => ({ name: n, cat: cat(c) })) });
       if (!safe.stores[0].shelves.every(s => fits(safe.stores[0], s))) throw new Error('Plan passt nicht');
-      found.push({ store: safe.stores[0], custom: safe.custom });
+      found.push({ store: safe.stores[0], custom: safe.custom, taught: safe.stock.filter(x => x.cat && !CAT[x.cat]) });
     } catch { broken++; }
   }
   return { found, broken };
@@ -67,8 +70,14 @@ export const twinOf = (state, store) => state.stores.find(m => sameName(m.name, 
  */
 export function addMarkets(state, found, replace = new Set()) {
   const done = new Set();
-  found.forEach(({ store, custom }, i) => {
+  found.forEach(({ store, custom, taught }, i) => {
     state.custom.push(...custom);
+    for (const { key, name, cat } of taught) {
+      if (!Object.hasOwn(state.learned, key)) { teach(state, { key, name }, cat); continue; }
+      // Eigene Zuordnungen gehen vor. Im neuen Markt steht der Artikel trotzdem dort, wo der Plan es sagt.
+      const seg = store.shelves.flatMap(segments).find(s => s.cat === cat);
+      if (state.learned[key] !== cat && seg && !Object.hasOwn(store.places, key)) store.places[key] = seg.id;
+    }
     const twin = replace.has(i) && twinOf(state, store);
     if (twin && !done.has(twin.id)) {
       done.add(twin.id); store.id = twin.id; state.stores[state.stores.indexOf(twin)] = store;
