@@ -90,14 +90,45 @@ function jsonBlocks(html) {
   return out;
 }
 
+// Manche Seiten (z. B. Picnic, gebaut mit Next.js) schicken die schema.org-Daten nur als Text in
+// Skriptaufrufen mit, erst der Browser setzt sie ein. Hier werden sie nur gelesen, nie ausgeführt.
+function streamedBlocks(html) {
+  const lower = html.toLowerCase(); let text = '';
+  const push = /\b__next_f\.push\(/g;
+  for (let m, n = 0; n < 2000 && (m = push.exec(html)); n++) {
+    const end = lower.indexOf('</script', push.lastIndex);
+    if (end < 0) break;
+    const part = parseJson(html.slice(push.lastIndex, end).replace(/\)[\s;]{0,9}$/, ''));
+    if (Array.isArray(part) && typeof part[1] === 'string') text += part[1];
+    push.lastIndex = end;
+  }
+  const out = [];
+  // Lange Texte stehen als eigene Zeile mit ihrer Länge in Bytes da: 1e:T597,{…}
+  const row = /\b[0-9a-f]{1,6}:T([0-9a-f]{1,5}),(?=\s?[[{])/g;
+  for (let m; out.length < 50 && (m = row.exec(text));) {
+    const size = parseInt(m[1], 16);
+    out.push(new TextDecoder().decode(new TextEncoder().encode(text.slice(row.lastIndex, row.lastIndex + size)).slice(0, size)));
+  }
+  // Kurze stehen direkt an ihrer Stelle, noch einmal in Anführungszeichen
+  const inline = /"__html":"(?=\s?[[{])/g;
+  for (let m, n = 0; n < 50 && (m = inline.exec(text)); n++) {
+    let end = inline.lastIndex;
+    while (end < text.length && text[end] !== '"') end += text[end] === '\\' ? 2 : 1;
+    const value = parseJson(text.slice(inline.lastIndex - 1, end + 1));
+    if (typeof value === 'string') out.push(value);
+    inline.lastIndex = end;
+  }
+  return out;
+}
+
 /** { name, portions, ingredients: [Zeilen], steps: [Schritte] } oder null, wenn die Seite kein lesbares Rezept enthält */
 export function readRecipe(html) {
   html = String(html ?? '').slice(0, MAX_PAGE);
-  const found = jsonBlocks(html)
+  const read = blocks => blocks
     .flatMap(text => findRecipes(parseJson(text)))
     .map(r => ({ name: plain(list(r.name)[0]), portions: portionsFrom(r.recipeYield ?? r.yield), ingredients: ingredientsFrom(r.recipeIngredient ?? r.ingredients), steps: tidySteps(stepsFrom(r.recipeInstructions)) }))
     .filter(r => r.ingredients.length).sort((a, b) => b.ingredients.length - a.ingredients.length);
-  const best = found[0] || microdata(html);
+  const best = read(jsonBlocks(html))[0] || microdata(html) || read(streamedBlocks(html))[0];
   if (!best) return null;
   const head = html.slice(0, 300000);
   const title = head.match(/<meta[^<>]{1,300}og:title["'][^<>]{0,40}content\s*=\s*"([^"<>]{0,300})"/i)?.[1] || head.match(/<h1\b[^<>]{0,400}>([\s\S]{0,1000}?)<\/h1>/i)?.[1] || head.match(/<title\b[^<>]{0,200}>([^<]{0,300})<\/title>/i)?.[1] || '';

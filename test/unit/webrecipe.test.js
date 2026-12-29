@@ -55,3 +55,14 @@ test('Bekannte Router-Adressen werden nicht aufgerufen', () => {
   for (const host of ['fritz.box', 'www.fritz.box', 'speedport.ip', 'easy.box']) assert.equal(findUrl(`https://${host}/x`), null, host);
   assert.equal(findUrl('https://meinfritz.box/x'), 'https://meinfritz.box/x');
 });
+
+test('Rezept, das die Seite nur als Skripttext mitschickt', () => {
+  const recipe = JSON.stringify({ '@type': 'Recipe', name: 'Gemüsepfanne', recipeIngredient: ['2 Pck. Express-Reis', '2 EL Rapsöl', 'Salz'], recipeInstructions: [{ '@type': 'HowToStep', name: 'Schritt 1', text: 'Öl erhitzen.' }, { '@type': 'HowToStep', name: 'Schritt 2', text: 'Reis dazugeben.' }] });
+  const wrap = text => `<title>Seite</title><script>(self.__next_f=self.__next_f||[]).push([0])</script>${[text.slice(0, 90), text.slice(90)].map(t => `<script>self.__next_f.push(${JSON.stringify([1, t]).replace(/</g, '\\u003c')})</script>`).join('')}`;
+  const want = { name: 'Gemüsepfanne', portions: null, ingredients: ['2 Pck. Express-Reis', '2 EL Rapsöl', 'Salz'], steps: ['Öl erhitzen.', 'Reis dazugeben.'] };
+  const long = `1:null\n1e:T${Buffer.byteLength(recipe).toString(16)},${recipe}5:["$",{"__html":"$1e"}]`;
+  assert.deepEqual(readRecipe(wrap(long)), want);
+  assert.deepEqual(readRecipe(wrap(`5:["$","script",null,{"dangerouslySetInnerHTML":${JSON.stringify({ __html: recipe })}}]`)), want);
+  assert.equal(readRecipe(wrap('1:["$","p",null,{"children":"Hallo"}]')), null);
+  assert.equal(readRecipe(wrap(long).slice(0, -40)), null);
+});
