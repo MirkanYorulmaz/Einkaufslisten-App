@@ -33,6 +33,14 @@ npm run cov       # beides mit Testabdeckung, Bericht in coverage/index.html
 
 Für die Oberflächentests muss Chrome installiert sein. GitHub führt alle Tests bei jeder Änderung aus und bricht unter 95 % Abdeckung (Verzweigungen 90 %) ab.
 
+Die Android-Bausteine haben eigene Tests: `native/test` prüft sie ohne Gerät, `native/androidTest` bedient die echte App auf einem Gerät mit Berührungen, geöffneten Dateien und einem Kassenbon. GitHub startet dafür ein Handy (Android 14) und ein Tablet (Android 16) im Emulator und veröffentlicht nur, wenn alles klappt. Auf dem eigenen Handy am USB-Kabel (Android SDK und Java 21 nötig, die Daten einer installierten Test-APK gehen dabei verloren):
+
+```
+npx cap add android && npx cap sync android
+bash .github/prepare-android.sh 1 && bash .github/prepare-tests.sh
+cd android && ./gradlew connectedDebugAndroidTest
+```
+
 | Datei | Inhalt |
 | --- | --- |
 | `www/js/app.js` | Oberfläche |

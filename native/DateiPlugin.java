@@ -27,7 +27,7 @@ import java.nio.charset.StandardCharsets;
 public class DateiPlugin extends Plugin {
 
     private static final String TYPE = "application/json";
-    private static final int MAX_BYTES = 2_000_000;
+    static final int MAX_BYTES = 2_000_000;
     private static final long DAY = 24L * 60 * 60 * 1000;
     private static final String[] WHATSAPP = { "com.whatsapp", "com.whatsapp.w4b" };
 
@@ -69,7 +69,7 @@ public class DateiPlugin extends Plugin {
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType(TYPE);
-        intent.putExtra(Intent.EXTRA_TITLE, nameOf(call));
+        intent.putExtra(Intent.EXTRA_TITLE, safeName(call.getString("name", "")));
         try {
             startActivityForResult(call, intent, "saved");
         } catch (ActivityNotFoundException e) {
@@ -81,35 +81,44 @@ public class DateiPlugin extends Plugin {
     private void saved(PluginCall call, ActivityResult result) {
         if (call == null) return;
         Uri uri = result.getData() == null ? null : result.getData().getData();
-        boolean chosen = result.getResultCode() == Activity.RESULT_OK && uri != null;
-        if (chosen) {
+        if (result.getResultCode() != Activity.RESULT_OK || uri == null) {
+            call.resolve(new JSObject().put("saved", false));
+            return;
+        }
+        // Der Ort kann in einer Cloud liegen. Eigener Thread, damit die Oberfläche nicht einfriert.
+        new Thread(() -> {
             try (OutputStream out = getContext().getContentResolver().openOutputStream(uri, "wt")) {
                 out.write(bytesOf(call));
             } catch (IOException | RuntimeException e) {
                 call.reject("Die Datei konnte nicht gespeichert werden.");
                 return;
             }
-        }
-        call.resolve(new JSObject().put("saved", chosen));
+            call.resolve(new JSObject().put("saved", true));
+        }).start();
     }
 
     /** Gibt den Inhalt der Datei zurück, mit der die App geöffnet wurde, und vergisst sie danach. */
     @PluginMethod
     public void take(PluginCall call) {
-        Uri uri;
+        final Uri uri;
         synchronized (this) {
             uri = incoming;
             incoming = null;
         }
-        JSObject answer = new JSObject();
-        if (uri != null) {
+        if (uri == null) {
+            call.resolve(new JSObject());
+            return;
+        }
+        // Eigener Thread, damit das Speichern nicht wartet, bis eine Cloud die Datei geladen hat
+        new Thread(() -> {
+            JSObject answer = new JSObject();
             try {
                 answer.put("text", read(uri));
             } catch (IOException | RuntimeException e) {
                 answer.put("failed", true);
             }
-        }
-        call.resolve(answer);
+            call.resolve(answer);
+        }).start();
     }
 
     /** Kommt beim Start und bei laufender App. Gelesen wird erst, wenn die Oberfläche danach fragt. */
@@ -142,15 +151,19 @@ public class DateiPlugin extends Plugin {
 
     private String read(Uri uri) throws IOException {
         try (InputStream in = getContext().getContentResolver().openInputStream(uri)) {
-            if (in == null) throw new IOException("leer");
-            ByteArrayOutputStream out = new ByteArrayOutputStream();
-            byte[] buffer = new byte[16384];
-            for (int n; (n = in.read(buffer)) > 0; ) {
-                out.write(buffer, 0, n);
-                if (out.size() > MAX_BYTES) throw new IOException("zu groß");
-            }
-            return new String(out.toByteArray(), StandardCharsets.UTF_8);
+            return textOf(in);
         }
+    }
+
+    static String textOf(InputStream in) throws IOException {
+        if (in == null) throw new IOException("leer");
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buffer = new byte[16384];
+        for (int n; (n = in.read(buffer)) > 0; ) {
+            out.write(buffer, 0, n);
+            if (out.size() > MAX_BYTES) throw new IOException("zu groß");
+        }
+        return new String(out.toByteArray(), StandardCharsets.UTF_8);
     }
 
     private File store(PluginCall call) throws IOException {
@@ -159,7 +172,7 @@ public class DateiPlugin extends Plugin {
         // Die letzte Datei könnte WhatsApp noch lesen, ältere werden nicht mehr gebraucht
         File[] old = folder.listFiles();
         if (old != null) for (File f : old) if (f.lastModified() < System.currentTimeMillis() - DAY) f.delete();
-        File file = new File(folder, nameOf(call));
+        File file = new File(folder, safeName(call.getString("name", "")));
         try (OutputStream out = new FileOutputStream(file)) {
             out.write(bytesOf(call));
         }
@@ -170,8 +183,9 @@ public class DateiPlugin extends Plugin {
         return call.getString("text", "").getBytes(StandardCharsets.UTF_8);
     }
 
-    private static String nameOf(PluginCall call) {
-        String name = call.getString("name", "").replaceAll("[^A-Za-z0-9.-]", "-");
+    /** Der Name kommt aus der Oberfläche. Ohne Schrägstriche kann er den Ordner nicht verlassen. */
+    static String safeName(String wanted) {
+        String name = wanted.replaceAll("[^A-Za-z0-9.-]", "-");
         return name.isEmpty() || name.startsWith(".") ? "Laufliste.json" : name;
     }
 }

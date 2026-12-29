@@ -38,6 +38,51 @@ jobs:
             echo "::warning::Secret KEYSTORE_BASE64 fehlt, es entsteht nur eine Test-APK mit wechselndem Schlüssel."
           fi
 
+  # Tests der Android-Bausteine und der echten App auf Emulatoren, ein Handy und ein Tablet. Bekommt keine Secrets.
+  device:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { api: 34, device: pixel_5 }
+          - { api: 36, device: pixel_tablet }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: npm ci
+      - run: npx cap add android
+      - run: npx cap sync android
+      - run: bash .github/prepare-android.sh "$GITHUB_RUN_NUMBER"
+      - run: bash .github/prepare-tests.sh
+      - run: chmod +x android/gradlew
+      - name: Java-Tests
+        working-directory: android
+        run: ./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleDebugAndroidTest
+      - name: Emulator darf die Hardware nutzen
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Gerätetests
+        run: bash .github/device-tests.sh ${{ matrix.api }} ${{ matrix.device }}
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: geraetetests-${{ matrix.api }}
+          path: android/app/build/reports/
+
   # Führt fremden Code aus npm und Gradle aus und bekommt deshalb keine Secrets
   build:
     needs: test
@@ -92,7 +137,7 @@ jobs:
 
   # Einziger Job mit Schlüssel; er installiert nichts und nutzt nur vorinstallierte Werkzeuge
   release:
-    needs: [test, build]
+    needs: [test, device, build]
     if: needs.test.outputs.signed == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10

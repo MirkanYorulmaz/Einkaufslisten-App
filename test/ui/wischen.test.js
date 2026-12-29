@@ -28,3 +28,11 @@ test('Wischen klappt auch bei großer Darstellung', async t => {
   const { page, row, names } = await open(t); await page.click('[data-do=settings]'); for (let i = 0; i < 3; i++) await page.click('[aria-label="Größer"]'); await page.click('#sheet [data-do=close]'); const n = (await names()).length;
   await drag(page, row('Kaffee'), -170); assert.equal((await names()).length, n - 1);
 });
+
+test('Ein zweiter Finger bricht das Wischen ab, die Zeile rutscht zurück', async t => {
+  const { page, row, names } = await open(t); const n = (await names()).length; await row('Bananen').scrollIntoViewIfNeeded(); const b = await row('Bananen').boundingBox(); const c = await page.context().newCDPSession(page);
+  const x = b.x + b.width / 2; const y = b.y + b.height / 2; const send = (type, ...at) => c.send('Input.dispatchTouchEvent', { type, touchPoints: at.map(([px, py], id) => ({ x: px, y: py, id })) });
+  await send('touchStart', [x, y]); for (let i = 1; i <= 6; i++) { await page.waitForTimeout(25); await send('touchMove', [x - i * 10, y]); } assert.equal(await page.locator('.items .swipe').count(), 1);
+  await send('touchStart', [x - 60, y], [x - 90, y + 60]); await page.waitForTimeout(40); await send('touchEnd'); await page.waitForTimeout(400);
+  assert.deepEqual(await row('Bananen').evaluate(e => [e.className, e.style.transform]), ['', '']); assert.equal((await names()).length, n);
+});
