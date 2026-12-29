@@ -14,9 +14,9 @@ const enter = async (t, options) => { const ui = await open(t, options); await u
 
 test('Neuer Markt aus Vorlage, Name bleibt beim Wechseln der Vorlage', async t => {
   const { page, foot, state } = await open(t, { demo: false });
-  await page.click('[data-do=choose-market]'); await page.fill('#m-name', 'Lidl Berlin Neukölln'); await page.click('[data-arg=supermarkt]'); assert.equal(await page.inputValue('#m-name'), 'Lidl Berlin Neukölln');
-  await foot(); assert.equal(await page.innerText('.bar h1'), 'Lidl Berlin Neukölln'); const s = await state(); assert.deepEqual([s.stores[0].w, s.storeId === s.stores[0].id, s.stores[0].sample], [30, true, false]);
-  await page.click('text=Fertig'); assert.match(await page.innerText('#start'), /Lidl Berlin/);
+  await page.click('[data-do=choose-market]'); await page.fill('#m-name', 'Mein Supermarkt'); await page.click('[data-arg=supermarkt]'); assert.equal(await page.inputValue('#m-name'), 'Mein Supermarkt');
+  await foot(); assert.equal(await page.innerText('.bar h1'), 'Mein Supermarkt'); const s = await state(); assert.deepEqual([s.stores[0].w, s.storeId === s.stores[0].id, s.stores[0].sample], [30, true, false]);
+  await page.click('text=Fertig'); assert.match(await page.innerText('#start'), /Mein Supermarkt/);
 });
 
 test('Regal verschieben, stößt an Nachbarn, Größe ziehen', async t => {
@@ -88,7 +88,7 @@ test('Kein Platz mehr: Drehen, Kopieren und Hinzufügen melden sich', async t =>
 test('Duplizieren ist unabhängig und nimmt festgelegte Plätze mit', async t => {
   const { page, tab, row, foot, state } = await open(t);
   await row('Bananen').locator('.name').click(); await page.click('[data-do=item-place]'); await page.click('.pick [data-seg$="/brot"]');
-  await tab('Märkte'); await page.click('[data-do=copy-market]'); await page.fill('#m-name', 'Lidl Kreuzberg'); await foot(); const first = JSON.stringify((await state()).stores[0]);
+  await tab('Märkte'); await page.click('[data-do=copy-market]'); await page.fill('#m-name', 'Markt am Eck'); await foot(); const first = JSON.stringify((await state()).stores[0]);
   await page.click('[data-do=market-options]'); await page.click('text=Plan spiegeln'); await page.click('[data-do=leave] >> nth=0');
   const s = await state(); assert.equal(JSON.stringify(s.stores[0]), first); assert.equal(s.storeId, s.stores[1].id); const [shelf, cat] = Object.values(s.stores[1].places)[0].split('/'); assert.ok(s.stores[1].shelves.some(r => r.id === shelf && r.cats.includes(cat)));
   await page.click('text=Auswählen'); assert.equal((await state()).storeId, s.stores[0].id); await tab('Liste'); await page.click('[data-do=choose-market]'); await page.click('.option >> nth=1'); assert.equal((await state()).storeId, s.stores[1].id);
@@ -104,28 +104,28 @@ test('Teilen und Importieren als Text', async t => {
   await tab('Märkte'); await page.click('[data-do=share-market]'); await page.click('[data-do=copy-backup]'); await wait(100); const text = await page.evaluate(() => navigator.clipboard.readText()); assert.match(text, /LL1:/); await page.click('[data-do=close]');
   await page.click('text=Markt importieren'); await page.fill('#load-text', 'Lidl'); assert.match(await page.innerText('#load-out'), /suchen kann die App/); await page.fill('#load-text', 'Lidl\nBerlin'); assert.match(await page.innerText('#load-out'), /kein Marktplan/);
   await page.fill('#load-text', text.slice(0, -30)); assert.match(await page.innerText('#load-out'), /unvollständig/); assert.ok(await page.isDisabled('#load-run'));
-  await page.fill('#load-text', `${text}\n${text}`); assert.equal(await page.innerText('#load-run'), '2 Märkte hinzufügen'); await page.click('#load-run'); assert.deepEqual((await state()).stores.map(m => m.name), ['Lidl Neukölln', 'Lidl Neukölln (2)', 'Lidl Neukölln (3)']);
+  await page.fill('#load-text', `${text}\n${text}`); assert.equal(await page.innerText('#load-run'), '2 Märkte hinzufügen'); await page.click('#load-run'); assert.deepEqual((await state()).stores.map(m => m.name), ['Mein Supermarkt', 'Mein Supermarkt (2)', 'Mein Supermarkt (3)']);
   await page.click('[data-do=toast-undo]'); assert.equal((await state()).stores.length, 1); await page.click('text=Markt importieren'); await page.fill('#load-text', text); await page.click('#load-run'); assert.match(await toast(), /hinzugefügt/);
   await tab('Märkte'); await page.click('text=Alle Märkte teilen'); assert.equal((await page.inputValue('#backup')).match(/LL1:/g).length, 2); await page.click('[data-do=close]');
   await page.click('text=Markt importieren'); await page.fill('#load-text', 'Aldi Süd'); await page.click('text=Markt anlegen'); assert.equal(await page.inputValue('#m-name'), 'Aldi Süd');
 });
 test('Zwei Märkte: jeder merkt sich seinen eigenen Platz', async t => {
   const e = await open(t); const { page } = e; const st = async () => (await e.state()).stores.map(m => Object.keys(m.places).length);
-  await e.tab('Märkte'); await page.click('[data-do=copy-market]'); await page.fill('#m-name', 'Lidl Kreuzberg'); await e.foot(); await page.click('[data-do=leave]');
+  await e.tab('Märkte'); await page.click('[data-do=copy-market]'); await page.fill('#m-name', 'Markt am Eck'); await e.foot(); await page.click('[data-do=leave]');
   await e.tab('Liste'); await e.row('Bananen').locator('.name').click(); assert.equal(await page.locator('[data-do=item-place]').count(), 2); await page.click('[data-do=item-place] >> nth=1'); const before = await st(); await page.click('.pick [data-seg$="/brot"]');
   assert.match(await e.toast(), /^Gemerkt für /); const after = await st(); assert.equal(after.reduce((a, b) => a + b), before.reduce((a, b) => a + b) + 1);
   await e.row('Bananen').locator('.name').click(); const rows = page.locator('[data-do=item-place]'); assert.doesNotMatch(await rows.nth(0).innerText(), /von dir festgelegt/); assert.match(await rows.nth(1).innerText(), /Brot & Backwaren, von dir festgelegt/);
   await rows.nth(1).click(); await page.click('[data-do=place-reset]'); assert.doesNotMatch(await rows.nth(1).innerText(), /festgelegt/); assert.deepEqual(await st(), before);
 });
 test('Regal schräg stellen, ziehen, drehen, kopieren und wieder gerade', async t => {
-  const e = await open(t); const { page } = e; await e.tab('Märkte'); await page.click('text=Neuer Markt'); await page.fill('#m-name', 'dm Neukölln'); await page.click('text=Leerer Raum'); await e.foot(); await page.waitForSelector('#plan');
-  const shelf = async () => (await e.state()).stores.find(m => m.name === 'dm Neukölln').shelves[0]; const lean = d => page.click(`[data-do=shelf-lean][data-arg="${d}"]`); const at = async (x, y) => page.evaluate(([a, b]) => { window.scrollTo(0, 0); const r = document.querySelector('#plan').getBoundingClientRect(); return [r.left + a / 24 * r.width, r.top + b / 30 * r.height]; }, [x, y]);
+  const e = await open(t); const { page } = e; await e.tab('Märkte'); await page.click('text=Neuer Markt'); await page.fill('#m-name', 'Mein Drogeriemarkt'); await page.click('text=Leerer Raum'); await e.foot(); await page.waitForSelector('#plan');
+  const shelf = async () => (await e.state()).stores.find(m => m.name === 'Mein Drogeriemarkt').shelves[0]; const lean = d => page.click(`[data-do=shelf-lean][data-arg="${d}"]`); const at = async (x, y) => page.evaluate(([a, b]) => { window.scrollTo(0, 0); const r = document.querySelector('#plan').getBoundingClientRect(); return [r.left + a / 24 * r.width, r.top + b / 30 * r.height]; }, [x, y]);
   const drag = async (a, b) => { const [x0, y0] = await at(...a); const [x1, y1] = await at(...b); await page.mouse.move(x0, y0); await page.mouse.down(); await page.mouse.move((x0 + x1) / 2, (y0 + y1) / 2); await page.mouse.move(x1, y1); await page.mouse.up(); };
   await page.click('.catlist [data-do=place-cat] >> nth=0'); await page.click('[data-do=shelf-turn]'); let s = await shelf(); assert.deepEqual([s.w, s.h, s.a], [4, 2, undefined]);
   for (let i = 0; i < 3; i++) await lean(15); assert.equal((await shelf()).a, 45); assert.ok(await page.isDisabled('[data-do=shelf-lean][data-arg="15"]')); assert.match(await page.innerText('.lean'), /45°/); s = await shelf(); const mid = [s.x + s.w / 2, s.y + s.h / 2];
   const r = Math.SQRT1_2; const corner = [mid[0] + (s.w - s.h) / 2 * r, mid[1] + (s.w + s.h) / 2 * r]; await drag(corner, [corner[0] + 3 * r, corner[1] + 3 * r]); let n = await shelf(); assert.deepEqual([n.w, n.h, n.a], [7, 2, 45], 'länger in Richtung des Regals');
   await drag([n.x + n.w / 2, n.y + n.h / 2], [n.x + n.w / 2 - 3, n.y + n.h / 2 + 2]); const m = await shelf(); assert.deepEqual([m.x, m.y], [n.x - 3, n.y + 2]);
-  await page.click('[data-do=shelf-turn]'); n = await shelf(); assert.deepEqual([n.w, n.h, n.a], [2, 7, 45]); await page.click('[data-do=shelf-copy]'); assert.equal((await e.state()).stores.find(x => x.name === 'dm Neukölln').shelves[1].a, 45); await page.click('[data-do=shelf-delete]');
+  await page.click('[data-do=shelf-turn]'); n = await shelf(); assert.deepEqual([n.w, n.h, n.a], [2, 7, 45]); await page.click('[data-do=shelf-copy]'); assert.equal((await e.state()).stores.find(x => x.name === 'Mein Drogeriemarkt').shelves[1].a, 45); await page.click('[data-do=shelf-delete]');
   const [x, y] = await at(n.x + n.w / 2, n.y + n.h / 2); await page.mouse.click(x, y); for (let i = 0; i < 6; i++) await lean(-15); assert.equal((await shelf()).a, -45); for (let i = 0; i < 3; i++) await lean(15); n = await shelf(); assert.equal(n.a, undefined); assert.ok(Number.isInteger(n.x) && Number.isInteger(n.y)); await page.click('#undo'); assert.equal((await shelf()).a, -15);
 });
 test('Drogeriemarkt: Vorlage mit schrägen Regalen, Weg führt hindurch', async t => {
