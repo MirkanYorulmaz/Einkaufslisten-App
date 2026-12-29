@@ -19,7 +19,7 @@ export const UNIT_NAMES = new Set(['', ...Object.values(UNITS)].filter(u => !['c
 const MAX_TEXT = 100000; const MAX_LINE = 300; const MAX_ITEMS = 500; const MAX_NUMBER = 99999;
 const linesOf = text => text.slice(0, MAX_TEXT).split(/\r?\n/).map(l => l.slice(0, MAX_LINE));
 const FRACTION = { '½': 0.5, '¼': 0.25, '¾': 0.75, '⅓': 1 / 3, '⅔': 2 / 3, '⅛': 0.125 };
-const NUM = '(?:\\d+\\s+\\d+/\\d+|\\d+/\\d+|\\d+(?:[.,]\\d+)?\\s?[½¼¾⅓⅔⅛]?|[½¼¾⅓⅔⅛])';
+const NUM = '(?:[1-9]\\d{0,2}(?:\\.\\d{3})+(?![\\d.,])|\\d+\\s+\\d+/\\d+|\\d+/\\d+|\\d+(?:[.,]\\d+)?\\s?[½¼¾⅓⅔⅛]?|[½¼¾⅓⅔⅛])';
 const UNIT = Object.keys(UNITS).sort((a, b) => b.length - a.length).join('|');
 const FRONT = new RegExp(`^(?:ca\\.?\\s*|etwa\\s+)?(${NUM})(?:\\s*(?:-|–|bis)\\s*(${NUM}))?\\s*(?:(${UNIT})\\b\\.?(?:\\(n\\)|/n)?(?![a-zäöüß]))?\\s*(.+)$`, 'i');
 const UNIT_FRONT = new RegExp(`^(${UNIT.replace(/\bx\|/, '')})\\.?\\s+(.+)$`, 'i');
@@ -35,6 +35,11 @@ function toNumber(s) {
   return Number.isFinite(sum) && sum > 0 ? Math.min(sum, MAX_NUMBER) : null;
 }
 
+// „1.500 g“ sind tausendfünfhundert. Bei Kilo und Liter ist der Punkt ein Komma: „1.500 kg“
+const toAmount = (s, unit) => toNumber(['kg', 'l'].includes(unit) || !/^[1-9]\d{0,2}(\.\d{3})+$/.test(s.trim()) ? s : s.replace(/\./g, ''));
+const TIMES = new RegExp(`(?<![\\d.,/])(\\d{1,3})\\s?(?:x|×|mal)\\s?(\\d+(?:[.,]\\d+)*)\\s?(${UNIT})(?![a-zäöüß])`, 'gi');
+/** „2x 500 g“ sind 1000 g */
+const multiplied = s => s.replace(TIMES, (all, count, n, u) => { const unit = unitOf(u); const one = toAmount(n, unit); return unit && one && Number(count) ? `${String(Math.round(count * one * 1000) / 1000).replace('.', ',')} ${u}` : all; });
 const unitOf = u => (u ? UNITS[u.toLowerCase()] ?? '' : '');
 const tidy = s => {
   const t = s.replace(/\s+/g, ' ').replace(/^[\s\-–•*·,.:]+|[\s,;:.]+$/g, '');
@@ -45,11 +50,11 @@ const tidy = s => {
 export function parseItem(text) {
   let s = text.slice(0, MAX_LINE).replace(/\u00a0/g, ' ').replace(/^\s*(?:(?:[-–•*·▢☐☑✓✔○●]|\[[ xX]?\]|\d+[.)](?=\s))\s*)+/, '').replace(/\([^)]*\)/g, ' ').trim();
   if (!s) return null;
-  s = s.replace(/^(?:eine?n?\s+)?halbe[nrs]?\s+/i, '½ ').replace(/^([a-zäöü]+)(?=\s)/i, a => numberWord(a) || a);
+  s = multiplied(s).replace(/^(?:eine?n?\s+)?halbe[nrs]?\s+/i, '½ ').replace(/^([a-zäöü]+)(?=\s)/i, a => numberWord(a) || a);
   let n = null; let u = ''; let name = s;
   let m = s.match(FRONT);
-  if (m) [n, u, name] = [toNumber(m[2] || m[1]), unitOf(m[3]), m[4]];
-  else if ((m = s.match(BACK)) && /[a-zäöü]/i.test(m[1])) [name, n, u] = [m[1], toNumber(m[2]), unitOf(m[3])];
+  if (m) [n, u, name] = [toAmount(m[2] || m[1], unitOf(m[3])), unitOf(m[3]), m[4]];
+  else if ((m = s.match(BACK)) && /[a-zäöü]/i.test(m[1])) [name, n, u] = [m[1], toAmount(m[2], unitOf(m[3])), unitOf(m[3])];
   else if ((m = s.match(UNIT_FRONT))) [n, u, name] = [1, unitOf(m[1]), m[2]];
   name = tidy(name);
   if (!/[a-zäöüß]/i.test(name)) return null;
@@ -74,7 +79,7 @@ const DESCRIBES = /^(?:[a-zäöü]+(?:e|er|es|en)|[Bb]io|tk|TK)$/;   // „frisc
  */
 export function splitWords(text, { spoken = false, own = [] } = {}) {
   const mine = new Set(own.map(keyOf)); const known = w => isKnown(w) || mine.has(keyOf(w));
-  const w = text.trim().split(/\s+/).filter(Boolean).slice(0, 400); const out = []; let before = []; let amounts = 0;
+  const w = multiplied(text).trim().split(/\s+/).filter(Boolean).slice(0, 400); const out = []; let before = []; let amounts = 0;
   const loose = () => { if (before.some(x => !isNumber(x))) out.push(before.join(' ')); before = []; };
   for (let i = 0; i < w.length;) {
     const counted = before.length && isNumber(before.at(-1));
@@ -105,7 +110,7 @@ export function twoThings(text) {
 }
 
 const splitLine = line => line
-  .split(/;|,(?!\d)|\s+(?:und|&)\s+(?=\S)/i)
+  .split(/;|,(?!\d)|(?<!\d),|\s+(?:und|&)\s+(?=\S)/i)
   .flatMap(part => (/\s/.test(part.trim()) && !isKnown(part) && splitWords(part)) || [part]);
 
 /** Freier Text, z. B. eine Notiz oder Nachricht. Überschriften („Obst:“) werden übersprungen. */
