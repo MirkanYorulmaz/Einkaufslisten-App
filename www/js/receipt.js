@@ -40,8 +40,8 @@ const amounts = text => [...text.matchAll(AMOUNT)].map(m => Number(m[1].replace(
 const NEVER = /zwischen|teilsu|netto|steuer|mwst|ust\b|rabatt|spar|vorteil|nachlass|ruckgeld|punkte|guthaben|coupon|gutschein|pfand|\bbar\b|gegeben|\/\s?(kg|l|100)/;
 const WORDS = [
   [6, /zu zahlen|zahlbetrag|gesamtbetrag|endbetrag|endsumme|gesamtsumme|rechnungsbetrag/],
-  [5, /\bsu[mnh]{1,3}e\b|\btotal\b|\bgesamt\b/],
-  [3, /\bbetrag\b/],
+  [5, /\b(su[mnh]{1,3}e|total|gesamt)(eur[o0]?)?(?![a-z])/],   // die Texterkennung verschluckt manchmal die Lücke: SUMMEEUR
+  [3, /\bbetrag(eur[o0]?)?(?![a-z])/],
   [2, /\bkarte|kartenzahlung|girocard|\bec\b|ec-?cash|mastercard|\bvisa\b|maestro|debit|paypal|\bpay\b/],
 ];
 

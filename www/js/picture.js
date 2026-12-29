@@ -22,7 +22,7 @@ const cache = new Map();
 export function pictureFor(name, cat = null) {
   const key = keyOf(name); const memo = `${cat}/${key}`;
   if (cache.has(memo)) return cache.get(memo);
-  let id = exact.get(key) || phrases.find(([p]) => ` ${key} `.includes(` ${p} `))?.[1] || matchWords(key.split(' '), true, single);
+  let id = exact.get(key) || phrases.find(([p]) => ` ${key} `.includes(` ${p} `))?.[1] || matchWords(key.split(' '), true, single, words(name));
   if (id && cat !== PICS[id].cat && ['obst', 'gemuese'].includes(PICS[id].cat)) {
     if (cat === 'konserven' && (key === 'mais' || !exact.has(key))) id = IN_CAN[id] || 'dose';
     if (cat === 'tk' && !exact.has(key)) id = 'tkgemuese';
