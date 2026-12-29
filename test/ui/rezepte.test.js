@@ -95,3 +95,22 @@ test('Vorschau im Browser bietet eine Beispielseite', async t => {
   await tab('Rezepte'); await page.click('text=Rezept von Webseite laden'); await page.fill('#link-text', 'chefkoch.de/rezepte/1'); await page.keyboard.press('Enter'); assert.match(await page.innerText('#link-out'), /chefkoch\.de/);
   await page.click('text=Mit einer Beispielseite'); await foot(); assert.equal((await state()).recipes.at(-1).ings.length, 9);
 });
+
+test('Unbekannte Zutat im Rezept einer Abteilung zuordnen', async t => {
+  const ings = [{ name: 'Mehl', n: 200, u: 'g' }, { name: 'Zorbfix', n: 2, u: 'EL' }, { name: 'Quibbel' }];
+  const { page, tab, state, toast, isOpen } = await open(t, { state: { v: 1, recipes: [{ id: 'a', name: 'Teig', portions: 2, ings }, { id: 'b', name: 'Brei', portions: 1, ings: [{ name: 'Zorbfix' }] }] } });
+  const chips = page.locator('[data-do=ing-cat]'); const title = () => page.innerText('#sheet-title');
+  await tab('Rezepte'); await page.click('.card .open >> nth=0'); assert.equal(await chips.count(), 2, 'Mehl kennt die App');
+  await page.click('[aria-label="Mehr Portionen"]'); await page.click('.tick >> text=Mehl');
+  await chips.first().click(); assert.equal(await title(), 'Wo gehört Zorbfix hin?'); await page.keyboard.press('Escape'); assert.equal(await title(), 'Teig');
+  await chips.first().click(); await page.click('[data-do=close]'); assert.equal(await title(), 'Teig', 'Schließen führt zurück zum Rezept');
+  await chips.first().click(); await page.click('.cat[data-arg=backen]'); assert.match(await title(), /Welches Bild passt zu Zorbfix/); await page.click('[data-do=close]');
+  assert.equal(await title(), 'Teig'); assert.equal(await toast(), 'Zorbfix gehört jetzt zu Backzutaten | Rückgängig'); assert.equal(await chips.count(), 1);
+  assert.equal(await page.innerText('.stepper b'), '3'); assert.equal(await page.locator('.tick[aria-checked=false]').count(), 1, 'Portionen und Häkchen bleiben');
+  await page.click('[data-do=toast-undo]'); assert.equal(await chips.count(), 2); assert.deepEqual((await state()).learned, {});
+  await chips.first().click(); await page.click('.cat[data-arg=backen]'); await page.click('.face[data-arg=topf]'); await page.click('#pic-ok');
+  await chips.first().click(); await page.fill('#custom-name', 'Hobbyraum'); await page.click('#custom-add'); await page.click('[data-do=close]'); assert.equal(await chips.count(), 0);
+  await page.click('[data-do=recipe-put]'); assert.equal(await isOpen(), false); const s = await state();
+  assert.deepEqual(s.items.map(i => [i.name, i.cat]), [['Zorbfix', 'backen'], ['Quibbel', s.custom[0].id]]);
+  await page.click('.card .open >> nth=1'); assert.equal(await chips.count(), 0, 'gilt auch im anderen Rezept');
+});

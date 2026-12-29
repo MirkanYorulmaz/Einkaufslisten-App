@@ -702,13 +702,15 @@ function openSheet(name, data = null) {
 }
 function closeSheet() {
   if (sheetName === 'pasteCat') return backToPaste();
+  if (sheetName === 'ingCat') return backToRecipe(sheetData);
   if (sheetName === 'catEdit' && sheetData.from) return openSheet(...sheetData.from);
   const { after } = (sheetName === 'picture' && sheetData) || {};   // auch ohne Auswahl geht es danach weiter
   if (sheet.open) sheet.close();
   after?.();
 }
 function backToPaste() { const { text, top } = sheetData; openSheet('paste', text); sheet.querySelector('.sheet-body').scrollTop = top; }
-sheet.addEventListener('cancel', e => { if (['pasteCat', 'picture', 'catEdit'].includes(sheetName)) { e.preventDefault(); closeSheet(); } });
+function backToRecipe({ recipe, top }) { openSheet('recipe', recipe); sheet.querySelector('.sheet-body').scrollTop = top; }
+sheet.addEventListener('cancel', e => { if (['pasteCat', 'ingCat', 'picture', 'catEdit'].includes(sheetName)) { e.preventDefault(); closeSheet(); } });
 sheet.addEventListener('close', () => { if (sheet.open) return; document.body.append(toastBox); sheetName = drawn = ''; sheet.innerHTML = ''; if (editor && !drag) drawEditor(); });   // Plan lag unter dem Fenster, frisch zeichnen
 sheet.addEventListener('click', e => { if (e.target === sheet) closeSheet(); });
 
@@ -896,16 +898,18 @@ const SHEETS = {
     const { id, n, skip } = sheetData; const r = S.recipes.find(x => x.id === id); const f = n / r.portions;
     const m = sheetData.meal && mealBy(sheetData.meal); const on = m ? L.mealState(S, m) !== 'aus' : S.onList[r.id];
     const home = g => L.stockBy(S, keyOf(g.name)) && !L.needed(S, keyOf(g.name))?.parts.some(p => p.src === 'hand');
+    const known = g => L.stockBy(S, keyOf(g.name))?.cat || L.guess(S, g.name, g.u);
     const off = g => skip.includes(keyOf(g.name)); const count = r.ings.filter(g => !off(g)).length;
     return [r.name, `${largePhoto(r, `<button class="icon" data-do="recipe-edit" data-arg="${esc(r.id)}" aria-label="Bild ändern">${ui('edit')}</button>`)}${m ? dayButton(m) : ''}
       <div class="row"><div class="stepper"><button class="icon" data-do="portion" data-arg="-1" aria-label="Weniger Portionen">${ui('minus')}</button><b>${n}</b><button class="icon" data-do="portion" data-arg="1" aria-label="Mehr Portionen">${ui('plus')}</button></div><span class="grow">${n === 1 ? 'Portion' : 'Portionen'}</span></div>
       <div><p>Welche Zutaten brauchst du? Nimm den Haken weg bei allem, was du schon zu Hause hast.</p>
       <div class="row" style="margin-top:8px"><span class="soft grow">${count} von ${r.ings.length} ausgewählt</span><button class="chip" data-do="ing-all">${count ? 'Alle abwählen' : 'Alle auswählen'}</button></div>${r.ings.some(g => home(g) && !off(g)) ? '<button class="chip" style="margin-top:8px" data-do="ing-home">Abwählen, was zu Hause ist</button>' : ''}
-      ${r.ings.map((g, k) => `<div class="line${off(g) ? '' : ' isdone'}"><button class="tick" role="checkbox" aria-checked="${!off(g)}" data-do="ing-skip" data-arg="${k}"><span class="box">${ui('check')}</span>${pic(g)}<span><b style="text-decoration:none;color:${off(g) ? 'var(--soft)' : 'inherit'}">${esc(g.name)}</b><span class="amount">${esc(formatAmount({ n: g.n && g.n * f, u: g.u }))}</span>${home(g) ? '<span class="note">Hast du laut Inventar zu Hause</span>' : ''}</span></button></div>`).join('')}</div>
+      ${r.ings.map((g, k) => `<div class="line${off(g) ? '' : ' isdone'}"><button class="tick" role="checkbox" aria-checked="${!off(g)}" data-do="ing-skip" data-arg="${k}"><span class="box">${ui('check')}</span>${pic(g)}<span><b style="text-decoration:none;color:${off(g) ? 'var(--soft)' : 'inherit'}">${esc(g.name)}</b><span class="amount">${esc(formatAmount({ n: g.n && g.n * f, u: g.u }))}</span>${home(g) ? '<span class="note">Hast du laut Inventar zu Hause</span>' : ''}</span></button>${known(g) ? '' : `<button class="chip" data-do="ing-cat" data-arg="${k}" aria-label="${esc(g.name)}: Abteilung zuordnen">Abteilung zuordnen</button>`}</div>`).join('')}</div>
       <div><h3 style="margin-bottom:8px">Passt für</h3>${timeChips('recipe-time', r.times, `${r.id}:`)}</div>
       ${m ? '' : `<button class="btn line" data-do="meal-plan" data-arg="${esc(r.id)}">${ui('week')}In den Wochenplan</button>`}<button class="btn line" data-do="cook" data-arg="${esc(r.id)}">${ui('pot')}Zubereitung ansehen</button><button class="btn line" data-do="recipe-edit" data-arg="${esc(r.id)}">${ui('edit')}Rezept bearbeiten</button><button class="btn line" data-do="share-recipe" data-arg="${esc(r.id)}">${ui('share')}Rezept teilen</button>${r.url ? `<p class="soft">Quelle: <a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">${esc(siteOf(r.url))}</a></p>` : ''}`,
       `${m ? '<button class="btn danger" data-do="meal-drop">Aus dem Plan</button>' : on ? '<button class="btn danger" data-do="recipe-clear">Von der Liste</button>' : ''}<button class="btn" data-do="${m ? 'meal-put' : 'recipe-put'}"${count || (m && on) ? '' : ' disabled'}>${on ? 'Übernehmen' : `${plural(count, 'Zutat', 'Zutaten')} auf die Liste`}</button>`];
   },
+  ingCat: () => [`Wo gehört ${sheetData.name} hin?`, `<p class="soft">Die App merkt sich deine Wahl, auch für die Einkaufsliste und andere Rezepte.</p>${catOptions(() => false, 'ing-set-cat')}`],
   recipeLink: () => ['Rezept von Webseite', `<p>Öffne das Rezept im Browser und kopiere den Link, zum Beispiel über „Teilen“ und „Link kopieren“.</p>${clipButton('link-text')}<form data-form="link" id="link-form"><label for="link-text">Link zum Rezept</label><input id="link-text" inputmode="url" autocapitalize="none" autocomplete="off" spellcheck="false" enterkeyhint="go" placeholder="https://www.chefkoch.de/rezepte/…"></form><div id="link-out" aria-live="polite"></div>`, '<button class="btn" form="link-form" id="link-go">Rezept laden</button>'],
   recipeEdit: () => {
     const r = S.recipes.find(x => x.id === sheetData); const d = !r && draft;
@@ -1170,10 +1174,11 @@ function toast(text, undo = null, label = 'Rückgängig') {
 }
 function placeToast() { const home = sheet.open ? sheet : document.body; if (toastBox.parentNode !== home) home.append(toastBox); }
 function clearToast() { clearTimeout(toastTimer); toastBox.innerHTML = ''; undoFn = null; }
+function restore(before) { S = L.clean(JSON.parse(before)); save(); render(); if (['mine', 'fromStock', 'recipe'].includes(sheetName)) drawSheet(); }
 function undoable(text, change) {
   const before = JSON.stringify(S);
   change(); save(); render();
-  toast(text, () => { S = L.clean(JSON.parse(before)); save(); render(); if (['mine', 'fromStock'].includes(sheetName)) drawSheet(); });
+  toast(text, () => restore(before));
 }
 function added(items, text) {
   flash = new Set(items.map(i => i.id)); save(); render();
@@ -1343,6 +1348,12 @@ const DO = {
   // Nur den Knopf umschalten, sonst ginge der eingetippte Text verloren
   'form-time': k => { const b = $(`[data-do=form-time][data-arg=${k}]`); b.setAttribute('aria-pressed', b.getAttribute('aria-pressed') !== 'true'); },
   'ing-skip': k => { const key = keyOf(recipeBy(sheetData.id).ings[k].name); const { skip } = sheetData; sheetData.skip = skip.includes(key) ? skip.filter(x => x !== key) : [...skip, key]; drawSheet(); },
+  'ing-cat': k => { const { name } = recipeBy(sheetData.id).ings[k]; clearToast(); openSheet('ingCat', { recipe: sheetData, name, top: sheet.querySelector('.sheet-body').scrollTop }); sheet.querySelector('.sheet-body').scrollTop = 0; },
+  'ing-set-cat': cat => {
+    const from = sheetData; const { name } = from; const x = { key: keyOf(name), name }; const before = JSON.stringify(S);
+    L.teach(S, x, cat); save(); render();
+    askPicture(x, () => { backToRecipe(from); toast(`${name} gehört jetzt zu ${L.catInfo(S, cat).name}`, () => restore(before)); });
+  },
   'ing-all': () => { const keys = recipeBy(sheetData.id).ings.map(g => keyOf(g.name)); sheetData.skip = keys.every(k => sheetData.skip.includes(k)) ? [] : keys; drawSheet(); },
   'ing-home': () => { const keys = recipeBy(sheetData.id).ings.map(g => keyOf(g.name)).filter(k => L.stockBy(S, k) && !L.needed(S, k)?.parts.some(p => p.src === 'hand')); sheetData.skip = [...new Set([...sheetData.skip, ...keys])]; drawSheet(); },
   'recipe-put': () => { const r = recipeBy(sheetData.id); L.setRecipe(S, r, sheetData.n, sheetData.skip); closeSheet(); save(); steady(r.id, render); toast(`${r.name} steht auf der Liste`); },
@@ -1601,7 +1612,7 @@ document.addEventListener('submit', e => {
     if ([...CATS, ...S.custom].some(c => c.id !== id && keyOf(c.name) === key)) return toast(`${name} gibt es schon.`);
     L.editCat(S, id, { name, group, icon }); save(); if (editor) drawEditor(); else render(); closeSheet(); toast(`${name} gespeichert`);
   }
-  if (kind === 'custom') { const had = S.custom.length; const id = newCat($('#custom-name').value); const plan = sheetName === 'cats'; if (plan && sel().cats.includes(id)) return drawSheet(); if (id) DO[{ cats: 'shelf-toggle-cat', pasteCat: 'paste-cat', stockCat: 'stock-set-cat', stockNew: 'stock-new-set' }[sheetName] || 'set-cat'](id); if (plan && S.custom.length > had) DO['cat-edit'](id); }
+  if (kind === 'custom') { const had = S.custom.length; const id = newCat($('#custom-name').value); const plan = sheetName === 'cats'; if (plan && sel().cats.includes(id)) return drawSheet(); if (id) DO[{ cats: 'shelf-toggle-cat', pasteCat: 'paste-cat', ingCat: 'ing-set-cat', stockCat: 'stock-set-cat', stockNew: 'stock-new-set' }[sheetName] || 'set-cat'](id); if (plan && S.custom.length > had) DO['cat-edit'](id); }
 });
 
 native?.App?.addListener?.('backButton', () => {
