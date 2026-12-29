@@ -265,6 +265,8 @@ a{color:inherit;font-weight:600;text-underline-offset:3px}
 .hint .what{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .guide.big{flex-direction:column-reverse;align-items:stretch;gap:8px;height:auto;padding:8px 12px 12px}
 .big .mini{width:100%}.big .map{height:min(47*var(--dvh) - max(0px,170px*(1 - 1/var(--size))),400px);max-height:none}
+/* Handy quer: Der Plan steht klein neben dem nächsten Halt, sonst bliebe kein Platz für die Liste */
+@media (max-height:480px){.guide,.guide.big{flex-direction:row;align-items:center;gap:14px;height:112px;padding:6px 12px}.guide .mini,.guide.big .mini{width:140px}.guide .map,.guide.big .map{height:100px;max-height:100px}}
 .big .hint{height:46px;flex:none;gap:0;padding-right:54px;align-content:center}.big .top,.big .then{display:none}
 .big strong{display:flex;align-items:center;gap:8px;font-size:19px}.big strong span,.big .what{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.big .hint .ci{width:24px;height:24px}
 .big .what{padding-left:32px;line-height:1.25}

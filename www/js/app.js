@@ -102,8 +102,9 @@ function render() {
   if (editor) return renderEditor();
   if (shopping) return renderShopping();
   app.className = '';
+  const typed = $('#entry')?.value;   // Angefangenes bleibt stehen, wenn darunter etwas entfernt wird
   app.innerHTML = { liste: viewList, inventar: viewStock, rezepte: viewRecipes, maerkte: viewMarkets, kochen: viewCook, historie: viewTrips }[view]() + tabs();
-  if (view === 'liste') refreshList();
+  if (view === 'liste') { if (typed) $('#entry').value = typed; refreshList(); }
   if (view === 'inventar') refreshStock();
   sharpen(app);
   app.querySelector('.needbox')?.addEventListener('toggle', e => { showNeeds = e.target.open; });
@@ -520,20 +521,21 @@ function pickBill(camera) {
   const input = document.createElement('input'); input.type = 'file'; input.accept = 'image/*'; if (camera) input.capture = 'environment'; const mine = bill;
   input.addEventListener('change', async () => {
     const f = input.files[0]; if (!f) return;
-    try { if (f.size > 40e6) throw new Error('zu groß'); await useBill(mine, await asDataUrl(f)); } catch { toast('Dieses Bild lässt sich nicht öffnen. Nimm ein anderes oder mach einen Screenshot davon.'); }
+    try { if (f.size > 40e6) throw new Error('zu groß'); await useBill(mine, await asDataUrl(f)); } catch { if (billOpen(mine)) toast('Dieses Bild lässt sich nicht öffnen. Nimm ein anderes oder mach einen Screenshot davon.'); }
   });
   input.click();
 }
 const patience = (job, ms) => Promise.race([job, new Promise((_, no) => { setTimeout(() => no(new Error('zu langsam')), ms); })]);
+const billOpen = mine => bill === mine && !!$('#bill');   // sonst wurde das Fenster inzwischen geschlossen
 /** Nimmt das Bild und trägt den Betrag ein. lines: schon gelesener Text, sonst liest ihn das Handy */
 async function useBill(mine, url, lines = null) {
-  const pic = await shrink(url, 1800); if (bill !== mine) return;   // Fenster inzwischen geschlossen
+  const pic = await shrink(url, 1800); if (!billOpen(mine)) return;
   const turn = (mine.turn || 0) + 1; Object.assign(mine, { pic, changed: true, turn, note: '', busy: !!(lines || native) });
   if (!mine.busy) { mine.note = 'Den Betrag kann erst die installierte App ablesen. Trage ihn hier selbst ein.'; return showBill(); }
   showBill();
   let found = null; let broken = false;
   try { found = findTotal(toRows(lines || (await patience(forReading(url).then(data => native.Bon.read({ data })), 30000)).lines)); } catch { broken = true; }
-  if (bill !== mine || mine.turn !== turn) return;
+  if (!billOpen(mine) || mine.turn !== turn) return;
   mine.busy = false; const field = $('#t-sum');
   mine.note = broken ? 'Die Texterkennung ist auf diesem Handy gerade ausgefallen, am Bild liegt es nicht. Trage den Betrag selbst ein.'
     : !found ? 'Auf dem Bild war kein Endbetrag zu erkennen. Trage ihn selbst ein oder nimm ein schärferes Bild.'
@@ -786,6 +788,7 @@ function spot(m, w, h, near, a = 0) {
 
 // ---------- Fenster ----------
 function openSheet(name, data = null) {
+  if (undoFn) clearToast();   // „Rückgängig“ könnte sonst entfernen, was das Fenster gerade zeigt
   sheetName = name; sheetData = data;
   drawSheet();
   if (!sheet.open) sheet.showModal();
@@ -982,7 +985,7 @@ const SHEETS = {
     const t = tripBy(sheetData); const name = marketOf(S, t);
     return [`Einkauf vom ${dayMonth(t.day)}${t.day.slice(0, 4)}`, `<form data-form="trip" id="trip-form" class="stack">${billFields(t)}
       <div><label for="t-market">Markt</label><input id="t-market" maxlength="80" autocomplete="off" enterkeyhint="done" value="${esc(name)}">${S.stores.length ? `<div class="catlist" style="margin-top:8px">${S.stores.map(m => `<button type="button" class="chip" data-do="trip-market" data-arg="${esc(m.name)}">${esc(m.name)}</button>`).join('')}</div>` : ''}</div>
-      <div><label for="t-day">Datum</label><input id="t-day" type="date" required max="${today()}" value="${t.day}"></div></form>
+      <div><label for="t-day">Datum</label><input id="t-day" type="date" required min="2000-01-01" max="${today()}" value="${t.day}"></div></form>
       <div><h3 style="margin-bottom:4px">${plural(t.items.length, 'Artikel', 'Artikel')}</h3><ul class="mine">${t.items.map(i => `<li>${pic(i)}<span class="grow"><b>${esc(i.name)}</b></span><span class="soft">${esc(i.amount)}</span></li>`).join('')}</ul></div>`,
       `<button class="btn danger" data-do="trip-delete">${ui('trash')}Löschen</button><button class="btn" form="trip-form">Speichern</button>`];
   },
@@ -1657,6 +1660,7 @@ document.addEventListener('click', e => {
 // Artikel zur Seite wischen entfernt ihn samt Menge. Senkrecht scrollt weiter die Seite.
 let swipe = null; let wiped = false;
 document.addEventListener('pointerdown', e => {
+  if (swipe?.on) return endSwipe(false);   // ein zweiter Finger bricht ab, sonst bliebe die Zeile verschoben stehen
   wiped = false; const row = e.isPrimary && e.target.closest('[data-swipe]');
   swipe = row ? { row, id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, on: false } : null;
 });

@@ -80,3 +80,16 @@ test('Unten beenden geht jederzeit, offene Artikel lassen sich als gekauft über
   await page.fill('#t-sum', '20'); await page.click('text=Übernehmen >> nth=-1'); assert.match(await toast(), /^In der Historie gespeichert \|/); let s = await state(); assert.deepEqual([s.trips.at(-1).items.length, s.items.length, s.trips.length], [16, 0, n + 1]);
   await page.click('[data-do=toast-undo]'); s = await state(); assert.deepEqual([s.items.length, s.items.filter(i => i.done).length, s.trips.length], [16, 1, n]);
 });
+
+test('Fenster schließen, während der Bon gelesen wird: keine Fehlermeldung, Rückgängig bleibt', async t => {
+  const { page, toast, state } = await open(t, { native: true }); await shopTwo(page); const pic = file(await shot(page)); await reads(page, [line('SUMME 9,99', 10)], 500);
+  await choose(page, pic); await page.waitForSelector('text=wird gelesen'); await page.click('#sheet [data-do=close]'); await page.waitForTimeout(700); assert.equal(await toast(), '');
+  await page.click('.end'); await choose(page, pic); await page.waitForSelector('text=wird gelesen'); await page.click('text=Nein danke'); await page.waitForTimeout(700);
+  assert.match(await toast(), /Rückgängig/); await page.click('[data-do=toast-undo]'); assert.equal((await state()).items.length, 16);
+});
+
+test('Vertipptes Jahr wird nicht angenommen, sonst fehlte der Einkauf nach dem Neustart', async t => {
+  const { page, tab, foot, state, isOpen } = await open(t, { state: { v: 1, trips } }); await tab('Historie'); await page.click('.trip >> nth=0');
+  await page.fill('#t-day', '0026-12-01'); await foot(); assert.equal(await isOpen(), true); assert.ok((await state()).trips.every(x => x.day >= '2000'));
+  await page.fill('#t-day', '2000-01-01'); await foot(); assert.equal(await isOpen(), false); await page.reload(); await page.waitForSelector('nav'); await tab('Historie'); await page.click('text=Jahre'); assert.equal((await state()).trips.length, trips.length);
+});

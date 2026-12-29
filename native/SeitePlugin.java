@@ -52,7 +52,7 @@ public class SeitePlugin extends Plugin {
         }).start();
     }
 
-    private static HttpsURLConnection open(String url, String accept) throws IOException {
+    static HttpsURLConnection open(String url, String accept) throws IOException {
         if (!url.startsWith("https://")) throw new IOException("nur https");
         HttpsURLConnection connection = (HttpsURLConnection) new URL(url).openConnection();
         connection.setConnectTimeout(15000);
