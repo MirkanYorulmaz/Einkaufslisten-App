@@ -200,13 +200,23 @@ export function parseSteps(text) {
 
 export function saveRecipe(state, id, { name, portions, text, steps = '', url = '' }) {
   const old = state.recipes.find(r => r.id === id);
-  const skip = new Set((old?.ings || []).filter(i => i.skip).map(i => keyOf(i.name)));
-  const ings = parseIngredients(text).map(i => ({ ...i, skip: skip.has(keyOf(i.name)) }));
-  const recipe = { id: id || uid('r'), name: name.trim().slice(0, 80), portions: Math.max(1, Math.round(portions) || 1), ings, steps: parseSteps(steps), url: url || old?.url || '' };
-  if (old) Object.assign(old, recipe); else state.recipes.push(recipe);
-  if (old && state.onList[id]) setRecipe(state, old, state.onList[id]);
-  if (old) for (const m of state.plan) if (m.r === id && mealState(state, m) === 'liste') listMeal(state, m);
-  return old || recipe;
+  const recipe = { name: name.trim().slice(0, 80), portions: Math.max(1, Math.round(portions) || 1), ings: parseIngredients(text), steps: parseSteps(steps), url: url || old?.url || '' };
+  return old ? swapRecipe(state, old, recipe) : addRecipe(state, recipe);
+}
+export function addRecipe(state, { name, portions, ings, steps, url }) {
+  const recipe = { id: uid('r'), name, portions, ings: ings.map(i => ({ ...i, skip: false })), steps, url };
+  state.recipes.push(recipe);
+  return recipe;
+}
+/** Tauscht den Inhalt eines Rezepts aus. Abgewählte Zutaten bleiben abgewählt, Einkaufsliste und Wochenplan ziehen mit. */
+export function swapRecipe(state, old, { name, portions, ings, steps, url }) {
+  const skip = new Set(old.ings.filter(i => i.skip).map(i => keyOf(i.name)));
+  // Abgehakte Schritte gelten nur für dieselbe Zubereitung
+  if (state.cook?.id === old.id && steps.join('\n') !== old.steps.join('\n')) state.cook.done = [];
+  Object.assign(old, { name, portions, ings: ings.map(i => ({ ...i, skip: skip.has(keyOf(i.name)) })), steps, url });
+  if (state.onList[old.id]) setRecipe(state, old, state.onList[old.id]);
+  for (const m of state.plan) if (m.r === old.id && mealState(state, m) === 'liste') listMeal(state, m);
+  return old;
 }
 
 export function deleteRecipe(state, id) {

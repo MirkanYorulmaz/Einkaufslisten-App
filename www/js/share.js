@@ -1,6 +1,6 @@
-// Märkte, Inventar und Einkaufsliste weitergeben, als Text oder als Datei. Jeder Code enthält nur, was geteilt werden soll.
+// Märkte, Inventar, Einkaufsliste und Rezepte weitergeben, als Text oder als Datei. Jeder Code enthält nur, was geteilt werden soll.
 import { CAT, classify, isKnown, keyOf } from './catalog.js';
-import { addItems, addStock, clean, fits, needed, ownCat, stockBy, teach, uid } from './list.js';
+import { addItems, addRecipe, addStock, clean, fits, needed, ownCat, stockBy, swapRecipe, teach, uid } from './list.js';
 import { formatAmount, formatAmounts, sumAmounts } from './parse.js';
 import { segments } from './route.js';
 
@@ -21,7 +21,7 @@ function bringCats(mine, own) {
 }
 
 // Steht das Kennzeichen des Codes zufällig in einem Namen, fände die App beim Lesen die falsche Stelle
-const readable = s => s.replace(/LL(?=[12]:)/g, 'LL ');
+const readable = s => s.replace(/LL(?=[123]:)/g, 'LL ');
 
 /** Eine Zeile für Menschen, eine für die App. Der Punkt am Ende zeigt, dass nichts abgeschnitten wurde. */
 export function exportMarket(state, m) {
@@ -185,4 +185,52 @@ function learn(state, { key, name, cat, amounts }) {
   state.learned[key] = cat;
   if (!isKnown(name)) state.freq[key] ||= { name, c: 0 };
   for (const y of [...state.items, ...state.stock]) if (y.key === key) y.cat = cat;
+}
+
+// ---------- Rezepte ----------
+const amountsOf = r => r.ings.map(i => [i.name, i.n || null, i.u]);
+/** Ein einzelnes Rezept steht vorne ganz zum Lesen, bei mehreren stehen dort nur die Namen. */
+export function exportRecipes(recipes) {
+  const [r] = recipes;
+  const text = recipes.length > 1 ? `Rezepte aus der App Laufliste\n${recipes.map(x => x.name).join('\n')}`
+    : [`${r.name}, Rezept aus der App Laufliste`, `Zutaten für ${r.portions} ${r.portions === 1 ? 'Portion' : 'Portionen'}:\n${r.ings.map(i => `${formatAmount(i)} ${i.name}`.trim()).join('\n')}`, r.steps.join('\n\n'), r.url].filter(Boolean).join('\n\n');
+  return `${readable(text)}\n\nLL3:${encode(recipes.map(x => [x.name, x.portions, amountsOf(x), x.steps, x.url]))}.`;
+}
+
+const content = r => JSON.stringify([r.portions, amountsOf(r), r.steps]);
+/** Liest Rezepte. null: keine im Text. broken: abgeschnitten oder beschädigt */
+export function readRecipes(text) {
+  const [, part] = text.slice(0, 2000000).split('LL3:'); if (part === undefined) return null;
+  try {
+    const rows = decode(part.match(/^([A-Za-z0-9+/=\s]+)\./)[1].replace(/\s/g, ''));
+    if (rows.length > MAX_ROWS) throw new Error('zu groß');
+    // Dieselbe Prüfung wie bei einer Sicherung, Feld für Feld
+    const { recipes } = clean({ v: 1, recipes: rows.map(([name, portions, ings, steps, url]) => ({ name, portions, ings: ings.map(([n, amount, u]) => ({ name: n, n: amount, u })), steps, url })) });
+    const seen = new Set(); const fresh = r => { const k = `${r.name.trim().toLowerCase()} ${content(r)}`; return !seen.has(k) && seen.add(k); };
+    return { kind: 'rezepte', items: recipes.filter(fresh) };
+  } catch { return { broken: true }; }
+}
+
+/** Vergleicht gelesene Rezepte mit den eigenen. state: neu, gleich oder doppelt (gleicher Name, anderer Inhalt). differs: was anders ist */
+export function compareRecipes(state, items) {
+  return items.map((r, i) => {
+    // „Suppe (2)“ ist die Suppe, die bei einem früheren Import neben der eigenen gelandet ist
+    const named = state.recipes.filter(x => sameName(x.name.replace(/ \(\d+\)$/, ''), r.name) || sameName(x.name, r.name));
+    if (named.some(x => content(x) === content(r))) return { r, i, state: 'gleich' };
+    const mine = named.find(x => sameName(x.name, r.name)); if (!mine) return { r, i, state: 'neu' };
+    const other = (a, b) => JSON.stringify(a) !== JSON.stringify(b);
+    return { r, i, state: 'doppelt', mine, differs: [other(mine.portions, r.portions) && 'Portionen', other(amountsOf(mine), amountsOf(r)) && 'Zutaten', other(mine.steps, r.steps) && 'Zubereitung'].filter(Boolean) };
+  });
+}
+
+/** Übernimmt gelesene Rezepte. skip: Nummern neuer, die nicht gebraucht werden. how: Nummer eines doppelten zu „ersetzen“ oder „beide“, sonst bleibt das eigene */
+export function mergeRecipes(state, items, { skip = new Set(), how = new Map() } = {}) {
+  const rows = compareRecipes(state, items).filter(x => (x.state === 'neu' ? !skip.has(x.i) : x.state === 'doppelt' && how.has(x.i)));
+  const done = new Set();
+  return rows.map(({ r, i, mine }) => {
+    if (how.get(i) === 'ersetzen' && !done.has(mine)) { done.add(mine); return swapRecipe(state, mine, r); }
+    let { name } = r; let n = 2;
+    while (state.recipes.some(x => sameName(x.name, name))) name = `${r.name.slice(0, 74)} (${n++})`;
+    return addRecipe(state, { ...r, name });
+  });
 }

@@ -12,7 +12,7 @@ import { PIC_LIST, PICS, pictureFor } from './picture.js';
 import { catIcon as drawCat, picture as drawPicture, ui } from './icons.js';
 import { mapSvg, mapInner } from './map.js';
 import { check } from './spell.js';
-import { exportMarkets, readMarkets, addMarkets, twinOf, toFile, fileName, toShare, exportList, readList, compare, mergeList } from './share.js';
+import { exportMarkets, readMarkets, addMarkets, twinOf, toFile, fileName, toShare, exportList, readList, compare, mergeList, exportRecipes, readRecipes, compareRecipes, mergeRecipes } from './share.js';
 import { changes, replay } from './history.js';
 import { allArticles, chosenAt, forRoute, offer, putAt, split, takeFrom } from './shelf.js';
 
@@ -293,6 +293,9 @@ const viewRecipes = () => (week ? viewWeek() : `
       || '<div class="empty"><h2>Lege dein erstes Rezept an</h2><p>Lade es per Link von einer Webseite oder trage die Zutaten selbst ein.</p></div>'}
     <button class="btn wide" data-do="recipe-link">${ui('link')}Rezept von Webseite laden</button>
     <button class="btn line wide" data-do="recipe-edit">${ui('plus')}Rezept selbst eintragen</button>
+    <button class="btn line wide" data-do="load-list" data-arg="rezepte">${ui('load')}Rezepte importieren</button>
+    ${lastImport('rezepte')}
+    ${S.recipes.length > 1 ? `<button class="btn line wide" data-do="share-recipe">${ui('share')}Alle Rezepte teilen</button>` : ''}
   </main>`);
 
 const viewMarkets = () => `
@@ -810,7 +813,7 @@ const SHEETS = {
       <div><p>Welche Zutaten brauchst du? Nimm den Haken weg bei allem, was du schon zu Hause hast.</p>
       <div class="row" style="margin-top:8px"><span class="soft grow">${count} von ${r.ings.length} ausgewählt</span><button class="chip" data-do="ing-all">${count ? 'Alle abwählen' : 'Alle auswählen'}</button></div>${r.ings.some(g => home(g) && !off(g)) ? '<button class="chip" style="margin-top:8px" data-do="ing-home">Abwählen, was zu Hause ist</button>' : ''}
       ${r.ings.map((g, k) => `<div class="line${off(g) ? '' : ' isdone'}"><button class="tick" role="checkbox" aria-checked="${!off(g)}" data-do="ing-skip" data-arg="${k}"><span class="box">${ui('check')}</span>${pic(g)}<span><b style="text-decoration:none;color:${off(g) ? 'var(--soft)' : 'inherit'}">${esc(g.name)}</b><span class="amount">${esc(formatAmount({ n: g.n && g.n * f, u: g.u }))}</span>${home(g) ? '<span class="note">Hast du laut Inventar zu Hause</span>' : ''}</span></button></div>`).join('')}</div>
-      ${m ? '' : `<button class="btn line" data-do="meal-plan" data-arg="${esc(r.id)}">${ui('week')}In den Wochenplan</button>`}<button class="btn line" data-do="cook" data-arg="${esc(r.id)}">${ui('pot')}Zubereitung ansehen</button><button class="btn line" data-do="recipe-edit" data-arg="${esc(r.id)}">${ui('edit')}Rezept bearbeiten</button>${r.url ? `<p class="soft">Quelle: <a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">${esc(siteOf(r.url))}</a></p>` : ''}`,
+      ${m ? '' : `<button class="btn line" data-do="meal-plan" data-arg="${esc(r.id)}">${ui('week')}In den Wochenplan</button>`}<button class="btn line" data-do="cook" data-arg="${esc(r.id)}">${ui('pot')}Zubereitung ansehen</button><button class="btn line" data-do="recipe-edit" data-arg="${esc(r.id)}">${ui('edit')}Rezept bearbeiten</button><button class="btn line" data-do="share-recipe" data-arg="${esc(r.id)}">${ui('share')}Rezept teilen</button>${r.url ? `<p class="soft">Quelle: <a href="${esc(r.url)}" target="_blank" rel="noopener noreferrer">${esc(siteOf(r.url))}</a></p>` : ''}`,
       `${m ? '<button class="btn danger" data-do="meal-drop">Aus dem Plan</button>' : on ? '<button class="btn danger" data-do="recipe-clear">Von der Liste</button>' : ''}<button class="btn" data-do="${m ? 'meal-put' : 'recipe-put'}"${count || (m && on) ? '' : ' disabled'}>${on ? 'Übernehmen' : `${plural(count, 'Zutat', 'Zutaten')} auf die Liste`}</button>`];
   },
   recipeLink: () => ['Rezept von Webseite', `<p>Öffne das Rezept im Browser und kopiere den Link, zum Beispiel über „Teilen“ und „Link kopieren“.</p>${clipButton('link-text')}<form data-form="link" id="link-form"><label for="link-text">Link zum Rezept</label><input id="link-text" inputmode="url" autocapitalize="none" autocomplete="off" spellcheck="false" enterkeyhint="go" placeholder="https://www.chefkoch.de/rezepte/…"></form><div id="link-out" aria-live="polite"></div>`, '<button class="btn" form="link-form" id="link-go">Rezept laden</button>'],
@@ -855,6 +858,7 @@ const SHEETS = {
       maerkte: ['Markt importieren', 'Hier lädst du einen fertigen Plan, den dir jemand geschickt hat. In dessen App steht er unter Märkte bei „Teilen“.'],
       liste: ['Liste importieren', 'Hier lädst du eine Einkaufsliste, die dir jemand geschickt hat. Was schon auf deiner steht, zeigt dir die App vorher.'],
       inventar: ['Inventar importieren', 'Hier lädst du ein Inventar, das dir jemand geschickt hat. Was sich von deinem unterscheidet, zeigt dir die App vorher.'],
+      rezepte: ['Rezepte importieren', 'Hier lädst du Rezepte, die dir jemand geschickt hat oder die du selbst gespeichert hast. Hast du eines davon schon, entscheidest du vorher, was gelten soll.'],
     }[kind];
     return [title, `<p>${info}</p><button class="btn wide" data-do="pick-file">${ui('load')}Datei auswählen</button><details class="astext"${native ? '' : ' open'}><summary>Oder als Text einfügen</summary>${clipButton('load-text')}<label for="load-text">Geschickter Text</label><textarea id="load-text" placeholder="Text gedrückt halten, kopieren und hier einfügen"></textarea></details><div id="load-out" aria-live="polite"></div>`,
       kind === 'maerkte' ? '<button class="btn" data-do="load-run" id="load-run" disabled>Hinzufügen</button>' : ''];
@@ -873,6 +877,19 @@ const SHEETS = {
       ${fresh.length ? `<div><h3>Kommt neu dazu (${fresh.length})</h3><p class="soft small" style="margin:2px 0 10px">Tippe an, was du nicht brauchst.</p><div class="catlist">${fresh.map(chip).join('')}</div></div>` : ''}
       ${same.length ? `<p class="soft">${same.length === rows.length ? 'Alles davon hast du schon genau so.' : `Schon genau so vorhanden: ${esc(same.map(x => x.name).join(', '))}`}</p>` : ''}`,
       n ? `<button class="btn line" data-do="close">Abbrechen</button><button class="btn" data-do="gift-run">${n} übernehmen</button>` : '<button class="btn" data-do="close">Nichts übernehmen</button>'];
+  },
+  gotRecipes: () => {
+    const rows = compareRecipes(S, gift.items); const by = state => rows.filter(x => x.state === state); const [fresh, twins, same] = [by('neu'), by('doppelt'), by('gleich')];
+    const facts = r => [plural(r.ings.length, 'Zutat', 'Zutaten'), r.steps.length ? plural(stepIds(r).length, 'Schritt', 'Schritte') : 'ohne Zubereitung'].join(', ');
+    const twin = ({ r, i, differs }) => `<li><div><b>${esc(r.name)}</b><span class="note">Anders: ${differs.join(', ')}</span></div><div class="choice three" role="group">${[['', 'Meins behalten'], ['ersetzen', 'Meins ersetzen'], ['beide', 'Beide behalten']].map(([k, t]) => `<button data-do="gift-how" data-arg="${i}:${k}" aria-pressed="${(gift.how.get(i) || '') === k}">${t}</button>`).join('')}</div></li>`;
+    const row = ({ r, i }) => { const on = !gift.skip.has(i); return `<div class="line${on ? ' isdone' : ''}"><button class="tick" role="checkbox" aria-checked="${on}" data-do="gift-recipe" data-arg="${i}"><span class="box">${ui('check')}</span><span><b style="text-decoration:none;color:${on ? 'inherit' : 'var(--soft)'}">${esc(r.name)}</b><span class="note">${facts(r)}</span></span></button></div>`; };
+    const n = fresh.filter(x => !gift.skip.has(x.i)).length + gift.how.size;
+    return [rows.length > 1 ? 'Rezepte importieren' : 'Rezept importieren', `
+      ${twins.length ? `<div><h3>Hast du schon, aber anders (${twins.length})</h3><p class="soft small" style="margin-top:2px">Was soll gelten?</p>
+        ${twins.length > 1 ? `<div class="catlist" style="margin-top:10px">${[['', 'Alle meine behalten'], ['ersetzen', 'Alle ersetzen'], ['beide', 'Immer beide']].map(([k, t]) => `<button class="chip" data-do="gift-how-all" data-arg="${k}">${t}</button>`).join('')}</div>` : ''}<ul class="twins">${twins.map(twin).join('')}</ul></div>` : ''}
+      ${fresh.length ? `<div><h3>Kommt neu dazu (${fresh.length})</h3>${fresh.length > 1 ? `<div class="row" style="margin-top:4px"><span class="soft small grow">Nimm den Haken weg bei allem, was du nicht brauchst.</span><button class="chip" data-do="gift-recipes-all">${fresh.every(x => gift.skip.has(x.i)) ? 'Alle auswählen' : 'Alle abwählen'}</button></div>` : ''}${fresh.map(row).join('')}</div>` : ''}
+      ${same.length ? `<p class="soft">${same.length === rows.length ? 'Alles davon hast du schon genau so.' : `Schon genau so vorhanden: ${esc(same.map(x => x.r.name).join(', '))}`}</p>` : ''}`,
+      n ? `<button class="btn line" data-do="close">Abbrechen</button><button class="btn" data-do="gift-recipes-run">${n} übernehmen</button>` : '<button class="btn" data-do="close">Nichts übernehmen</button>'];
   },
   gotMarkets: () => [loaded.length > 1 ? 'Märkte importieren' : 'Markt importieren', `<p>${loaded.length > 1 ? 'Diese Pläne stecken' : 'Dieser Plan steckt'} in der Datei.</p><div id="load-out"></div>`, '<button class="btn line" data-do="close">Abbrechen</button><button class="btn" data-do="load-run" id="load-run">Hinzufügen</button>'],
   marketOptions: () => {
@@ -924,7 +941,13 @@ const SHEETS = {
 // ---------- Teilen und Importieren ----------
 /** Was gerade geteilt wird: Überschrift, Erklärung, Dateiname und Inhalt */
 function parcel() {
-  const { stores, kind } = sheetData;
+  const { stores, kind, recipes } = sheetData;
+  if (recipes) {
+    const one = recipes.length === 1; const heading = one ? 'Rezept teilen' : 'Alle Rezepte teilen'; const text = exportRecipes(recipes);
+    if (toFile(text).length > MAX_FILE) return { heading, none: 'Für eine einzige Datei sind das zu viele Rezepte. Teile sie einzeln, dafür öffne ein Rezept und tippe auf „Rezept teilen“.' };
+    return { heading, file: fileName(one ? `Rezept ${recipes[0].name}` : `Rezepte ${today()}`), text,
+      info: `Wer die App auch hat, tippt die Datei an und übernimmt ${one ? `„${esc(recipes[0].name)}“` : `die ${recipes.length} Rezepte oder einzelne davon`}. Enthalten sind Zutaten und Zubereitung, nicht deine Liste und dein Wochenplan.` };
+  }
   if (kind) {
     const list = kind === 'liste'; const n = toShare(S, kind).length; const heading = list ? 'Einkaufsliste teilen' : 'Inventar teilen';
     if (!n) return { kind, heading, none: list ? 'Auf deiner Liste fehlt gerade nichts, was du teilen könntest.' : 'Dein Inventar ist noch leer.' };
@@ -952,13 +975,15 @@ function pickFile() {
   });
   input.click();
 }
+const readGift = text => readRecipes(text) || readList(S, text);
 /** Zeigt, was in einer Datei steckt. Übernommen wird erst nach einer Bestätigung. */
 function receive(text) {
-  const list = readList(S, text);
+  const list = readGift(text);
   if (list && !list.broken) {
-    if (!list.items.length) return toast('In dieser Datei steht kein Artikel.');
+    const meals = list.kind === 'rezepte';
+    if (!list.items.length) return toast(`In dieser Datei steht kein ${meals ? 'Rezept' : 'Artikel'}.`);
     if (editor) { editor = null; render(); }
-    clearToast(); gift = { ...list, take: new Set(), skip: new Set() }; return openSheet('gotList');
+    clearToast(); gift = { ...list, take: new Set(), skip: new Set(), how: new Map() }; return openSheet(meals ? 'gotRecipes' : 'gotList');
   }
   const { found, broken } = readMarkets(S, text);
   if (!found.length) return toast(broken || list ? 'Die Datei ist beschädigt. Lass sie dir noch einmal schicken.' : 'In dieser Datei steckt nichts, was die App lesen kann.');
@@ -966,6 +991,8 @@ function receive(text) {
   clearToast(); loaded = found; replacing = new Set(); openSheet('gotMarkets'); showLoaded();
   if (broken) toast(`${plural(broken, 'Marktplan ist', 'Marktpläne sind')} beschädigt und fehlt hier.`);
 }
+// Was ein Import je Bereich verändert, für Meldungen und zum Zählen
+const PARTS = { maerkte: ['stores', 'Markt', 'Märkte'], liste: ['items', 'Artikel', 'Artikel'], inventar: ['stock', 'Artikel', 'Artikel'], rezepte: ['recipes', 'Rezept', 'Rezepte'] };
 // Letzter Import je Bereich, bleibt auch nach dem Schließen der App erhalten: { at, list, undone }
 let imports = {};
 const saveImports = () => { if (!locked) write(`${KEY}.import`, JSON.stringify(imports)).catch(() => {}); };
@@ -974,7 +1001,7 @@ function forgetImports() { imports = {}; saveImports(); }
 function runImport(kind, text, change) {
   const before = L.clean(JSON.parse(JSON.stringify(S))); const said = change() || text;
   S = L.mend(L.clean(JSON.parse(JSON.stringify(S)))); for (const k in order) delete order[k];
-  imports[kind] = { at: Date.now(), list: changes(before, S), undone: false }; saveImports(); save(); render();
+  imports[kind] = { at: Date.now(), list: changes(before, S, kind === 'rezepte' ? ['recipes'] : undefined), undone: false }; saveImports(); save(); render();
   toast(said, () => turnImport(kind));
 }
 /** Nimmt den letzten Import zurück oder wiederholt ihn. Was inzwischen geändert wurde, bleibt, wie es ist. */
@@ -982,21 +1009,21 @@ function turnImport(kind) {
   const last = imports[kind]; const back = !last.undone; const { done, kept } = replay(S, last.list, back);
   S = L.mend(L.clean(JSON.parse(JSON.stringify(S)))); for (const k in order) delete order[k];
   last.undone = back; saveImports(); save(); render(); if (sheet.open) drawSheet();
-  const what = n => plural(n, ...(kind === 'maerkte' ? ['Markt', 'Märkte'] : ['Artikel', 'Artikel']));
-  const rest = kept ? ` ${what(kept)} hast du inzwischen geändert, das bleibt so.` : '';
+  const [, ...names] = PARTS[kind];
+  const rest = kept ? ` ${plural(kept, ...names)} hast du inzwischen geändert${kind === 'rezepte' ? ' oder eingeplant' : ''}, das bleibt so.` : '';
   toast(`${!done ? 'Hier gibt es nichts mehr zu ändern.' : back ? 'Import rückgängig gemacht.' : 'Import wiederholt.'}${rest}`, done ? () => turnImport(kind) : null, back ? 'Wiederholen' : 'Rückgängig');
 }
 function lastImport(kind) {
-  const last = imports[kind]; if (!last) return '';
-  const when = new Date(last.at); const day = dayName(toDay(when), today()); const n = last.list.filter(([part]) => part === (kind === 'maerkte' ? 'stores' : kind === 'liste' ? 'items' : 'stock')).length;
-  return `<div class="last"><span><b>${last.undone ? 'Import zurückgenommen' : 'Letzter Import'}</b><span class="note">${plural(n, ...(kind === 'maerkte' ? ['Markt', 'Märkte'] : ['Artikel', 'Artikel']))}, ${toDay(when) < today() ? dayMonth(toDay(when)) : day}, ${when.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr</span></span><button class="btn line small" data-do="import-turn" data-arg="${kind}">${ui(last.undone ? 'redo' : 'undo')}${last.undone ? 'Wiederholen' : 'Rückgängig'}</button></div>`;
+  const last = imports[kind]; if (!last) return ''; const [where, ...names] = PARTS[kind];
+  const when = new Date(last.at); const day = dayName(toDay(when), today()); const n = last.list.filter(([part]) => part === where).length;
+  return `<div class="last"><span><b>${last.undone ? 'Import zurückgenommen' : 'Letzter Import'}</b><span class="note">${plural(n, ...names)}, ${toDay(when) < today() ? dayMonth(toDay(when)) : day}, ${when.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })} Uhr</span></span><button class="btn line small" data-do="import-turn" data-arg="${kind}">${ui(last.undone ? 'redo' : 'undo')}${last.undone ? 'Wiederholen' : 'Rückgängig'}</button></div>`;
 }
 async function takeIncoming() {
   const { text, failed: unread } = await native.Datei.take();
   if (unread) toast('Die Datei ließ sich nicht öffnen. Lass sie dir noch einmal schicken.'); else if (text != null) receive(text);
 }
 
-let gift = null;         // gelesene Liste samt Auswahl. take: doppelt und addieren oder ersetzen, skip: neu, aber nicht gebraucht
+let gift = null;         // gelesene Liste samt Auswahl. take: doppelt und addieren oder ersetzen, skip: neu, aber nicht gebraucht, how: doppelte Rezepte
 let loaded = []; let replacing = new Set();   // gelesene Märkte und welche davon einen vorhandenen ersetzen
 function showLoaded() {
   const known = { ...S, custom: [...S.custom, ...loaded.flatMap(x => x.custom)] };
@@ -1011,11 +1038,11 @@ const noPlan = text => (text.length <= 60 && !/\n/.test(text)
   ? `<div class="notice stack" style="gap:12px"><p>Hier passt nur ein geschickter Plan, suchen kann die App nach Märkten nicht. Du kannst „${esc(text)}“ aber mit einer Vorlage selbst anlegen.</p><button class="btn small" data-do="new-market" data-arg="${esc(text)}">${ui('plus')}Markt anlegen</button></div>`
   : '<p class="notice">In diesem Text steckt kein Marktplan. Kopiere die ganze Nachricht, die beim Teilen entstanden ist.</p>');
 function refreshLoad() {
-  const text = $('#load-text').value; const { kind } = sheetData; const list = readList(S, text);
+  const text = $('#load-text').value; const { kind } = sheetData; const list = readGift(text);
   if (list && !list.broken && list.items.length) return receive(text);
   const { found, broken } = readMarkets(S, text);
   if (found.length && kind !== 'maerkte') return receive(text);
-  if (list || kind !== 'maerkte') { $('#load-out').innerHTML = !text.trim() ? '' : `<p class="notice">${list ? 'Der Text ist unvollständig. Kopiere ihn ganz bis zum Punkt am Ende.' : 'Hier passt nur ein Text, den die App beim Teilen erstellt hat. Eine einfache Liste fügst du mit dem Knopf neben dem Eingabefeld ein.'}</p>`; return; }
+  if (list || kind !== 'maerkte') { $('#load-out').innerHTML = !text.trim() ? '' : `<p class="notice">${list ? 'Der Text ist unvollständig. Kopiere ihn ganz bis zum Punkt am Ende.' : `Hier passt nur ein Text, den die App beim Teilen erstellt hat. ${kind === 'rezepte' ? 'Den Link zu einem Rezept fügst du bei „Rezept von Webseite laden“ ein.' : 'Eine einfache Liste fügst du mit dem Knopf neben dem Eingabefeld ein.'}`}</p>`; return; }
   loaded = found; replacing = new Set(); showLoaded();
   $('#load-out').innerHTML += broken ? `<p class="notice">${plural(broken, 'Marktplan ist', 'Marktpläne sind')} unvollständig. Kopiere den ganzen Text bis zum Punkt am Ende.</p>` : text.trim() && !found.length ? noPlan(text.trim()) : '';
 }
@@ -1244,6 +1271,7 @@ const DO = {
   'new-market': (name = '') => { openSheet('newMarket', { pick: 'discounter', name }); $('#m-name').focus(); },
   'copy-market': id => { openSheet('newMarket', { copy: true, pick: `copy:${id}`, name: '' }); $('#m-name').focus(); },
   'share-market': id => openSheet('share', { stores: id ? [S.stores.find(m => m.id === id)] : S.stores }),
+  'share-recipe': id => openSheet('share', { recipes: id ? [recipeBy(id)] : S.recipes }),
   'send-file': async app => {
     if (!native?.Datei) return toast('Senden geht erst in der installierten App.');
     const { file, text } = parcel();
@@ -1265,6 +1293,14 @@ const DO = {
   'gift-run': () => {
     const now = gift; closeSheet(); if (!shopping) view = now.kind; stockText = '';
     runImport(now.kind, '', () => { const got = mergeList(S, now, now); flash = new Set(got.map(x => x.id)); return `${got.length} Artikel ${now.kind === 'liste' ? 'auf deine Liste' : 'ins Inventar'} übernommen`; });
+  },
+  'gift-how': arg => { const [i, how] = arg.split(':'); if (how) gift.how.set(Number(i), how); else gift.how.delete(Number(i)); drawSheet(); },
+  'gift-how-all': how => { gift.how = new Map(how ? compareRecipes(S, gift.items).filter(x => x.state === 'doppelt').map(x => [x.i, how]) : []); drawSheet(); },
+  'gift-recipe': arg => { const i = Number(arg); if (!gift.skip.delete(i)) gift.skip.add(i); drawSheet(); },
+  'gift-recipes-all': () => { const fresh = compareRecipes(S, gift.items).filter(x => x.state === 'neu').map(x => x.i); gift.skip = new Set(fresh.every(i => gift.skip.has(i)) ? [] : fresh); drawSheet(); },
+  'gift-recipes-run': () => {
+    const now = gift; closeSheet(); if (!shopping) { view = 'rezepte'; week = false; }
+    runImport('rezepte', '', () => { const got = mergeRecipes(S, now.items, now); return got.length === 1 ? `${got[0].name} übernommen` : `${got.length} Rezepte übernommen`; });
   },
   'load-run': () => {
     const add = loaded; const swap = replacing; const n = add.length; const { name } = add[0].store; closeSheet(); if (!shopping) view = 'maerkte';
@@ -1427,9 +1463,8 @@ document.addEventListener('submit', e => {
   if (kind === 'recipe') {
     const text = $('#r-text').value;
     if (!parseIngredients(text).length) return toast('Trage mindestens eine Zutat ein.');
-    const before = S.recipes.find(x => x.id === sheetData)?.steps.join('\n');
     const r = L.saveRecipe(S, sheetData, { name: $('#r-name').value, portions: Number($('#r-portions').value), text, steps: $('#r-steps').value, url: sheetData ? '' : draft?.url });
-    draft = null; if (S.cook?.id === r.id && r.steps.join('\n') !== before) S.cook.done = [];   // Abgehakte Schritte gelten nur für dieselbe Zubereitung
+    draft = null;
     save(); render();
     if (view === 'kochen' && cooking()?.r.id === r.id) closeSheet(); else DO.recipe(r.id);
     toast('Rezept gespeichert');

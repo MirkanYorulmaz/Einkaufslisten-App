@@ -12,7 +12,7 @@ Einkaufsliste für Android, die deinen Supermarkt kennt: Sie sortiert die Artike
 - **Kochen:** Zubereitung Schritt für Schritt mit umgerechneten Mengen.
 - **Märkte:** Für jeden Supermarkt Regale, Eingang und Kasse einzeichnen, auf Wunsch ausgehend von einer Vorlage. Am Regal selbst lässt sich auswählen, welche Artikel dort stehen, zum Beispiel bei zwei Gemüseregalen. Pläne lassen sich duplizieren und als Datei teilen, zum Beispiel per WhatsApp. Wer die App hat, tippt die Datei an und importiert sie.
 - **Einkauf:** Liste in Laufreihenfolge abhaken, mit Weg auf dem Plan. Ab deinem Standort wird laufend neu geplant.
-- **Teilen:** Einkaufsliste und Inventar lassen sich wie Märkte als Datei verschicken, speichern und importieren. Steht etwas doppelt da, entscheidest du: Mengen addieren oder so lassen, im Inventar deine oder die neuen Angaben. Der letzte Import lässt sich auch später zurücknehmen und wiederholen.
+- **Teilen:** Einkaufsliste, Inventar und Rezepte (einzeln oder alle zusammen) lassen sich wie Märkte als Datei verschicken, speichern und importieren. Steht etwas doppelt da, entscheidest du: Mengen addieren oder so lassen, im Inventar deine oder die neuen Angaben, bei Rezepten deins behalten, ersetzen oder beide behalten. Der letzte Import lässt sich auch später zurücknehmen und wiederholen.
 
 Alles bleibt auf dem Gerät. Die App braucht kein Konto. Internet nutzt sie nur, wenn du ein Rezept per Link lädst; die Seite wird direkt vom Handy abgerufen. Das Mikrofon fragt sie erst an, wenn du die Spracheingabe antippst. Das Gesprochene wertet die Spracherkennung des Handys aus, je nach Gerät auf dem Handy oder beim Anbieter (Google, Samsung).
 
@@ -43,7 +43,7 @@ Für die Oberflächentests muss Chrome installiert sein. GitHub führt alle Test
 | `www/js/shelf.js` | Artikel einem Regal zuordnen |
 | `www/js/shape.js` | Lage gerader und schräger Regale |
 | `www/js/webrecipe.js` | Rezepte aus Webseiten lesen (schema.org) |
-| `www/js/share.js` | Märkte, Inventar und Liste teilen und importieren |
+| `www/js/share.js` | Märkte, Inventar, Liste und Rezepte teilen und importieren |
 | `www/js/history.js` | Letzten Import zurücknehmen und wiederholen |
 | `www/js/parse.js` | Mengen und eingefügter Text |
 | `www/js/spell.js` | Tippfehler und falsche Leerzeichen |
