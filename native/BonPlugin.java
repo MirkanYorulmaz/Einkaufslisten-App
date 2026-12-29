@@ -53,11 +53,11 @@ public class BonPlugin extends Plugin {
             reader
                 .process(InputImage.fromBitmap(picture, 0))
                 .addOnSuccessListener(text -> call.resolve(new JSObject().put("lines", linesOf(text))))
-                .addOnFailureListener(e -> call.reject("Der Text ist nicht lesbar."))
+                .addOnFailureListener(e -> call.reject("Der Text ist nicht lesbar.", e))
                 .addOnCompleteListener(task -> used.close());
         } catch (RuntimeException | OutOfMemoryError e) {
             if (reader != null) reader.close();
-            call.reject("Der Text ist nicht lesbar.");
+            call.reject("Der Text ist nicht lesbar: " + e);
         }
     }
 

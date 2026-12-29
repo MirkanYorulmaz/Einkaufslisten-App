@@ -29,6 +29,9 @@ sed -i 's|^dependencies {|dependencies {\n    implementation "com.google.mlkit:t
 grep -q 'com.google.mlkit:text-recognition' "$gradle"
 sed -i 's|<manifest |<manifest xmlns:tools="http://schemas.android.com/tools" |; s|^    </application>|        <service android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery" tools:node="remove" />\n    </application>|' "$manifest"
 grep -q 'TransportBackendDiscovery" tools:node="remove"' "$manifest"
+# ML Kit startet seine Bausteine über deren Namen. Ohne diese Regeln entfernt R8 die Konstruktoren, und kein Bon wird gelesen.
+echo 'android.r8.strictFullModeForKeepRules=false' >> android/gradle.properties
+echo '-keep class * implements com.google.firebase.components.ComponentRegistrar { <init>(); }' >> android/app/proguard-rules.pro
 # Nur Bausteine für Handys, sonst wird die APK durch die Texterkennung unnötig groß
 sed -i 's|^        versionCode|        ndk { abiFilters "arm64-v8a", "armeabi-v7a" }\n        versionCode|' "$gradle"
 grep -q 'abiFilters' "$gradle"

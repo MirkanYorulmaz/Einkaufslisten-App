@@ -22,6 +22,12 @@ test('Übliche Kassenbons', () => {
   assert.equal(total('Kaffee 6,99', 'SUMME EUR 12,98', 'Coupon 99,00', 'Gesamter Preisvorteil 80,00').cents, 1298);
   assert.equal(total('Steuer 19,00 % 3,00', 'Netto 90,00', 'Betrag EUR 12,00').cents, 1200);
 });
+test('Zerknitterter Bon mit Kartenbeleg, Preise stehen höher als der Text', () => {
+  const at = (text, x, y) => ({ text, p: [[x, y], [x + text.length * 9, y - 1], [x + text.length * 9, y + 14], [x, y + 15]] });
+  const bon = [at('1234567 becher', 0, 100), at('4,20', 400, 93), at('= 3 x 7,35', 60, 118), at('22,05', 390, 111), at('SUMME [4]', 60, 136), at('26 ,25', 390, 129), at('BEZAHLWEISE', 0, 154), at('Karte', 60, 172), at('26 ,25', 390, 165), at('19%', 0, 190), at('22,06', 130, 188), at('4,19', 260, 186), at('26,25', 390, 183), at('Datum', 0, 208), at('29.12.2026', 340, 201), at('Karte', 0, 226), at('****1111', 360, 219), at('Summe', 0, 244), at('€ 26,25', 370, 237)];
+  assert.deepEqual(findTotal(toRows(bon)), { cents: 2625, sure: true });
+  assert.equal(total('9,40', '26,25', 'SUMME [4]', 'BEZAHLWEISE', 'Datum').cents, 2625);
+});
 test('Verlesenes und Unsicheres', () => {
   assert.equal(total('SUNME EUR 1O,5O').cents, 1050); assert.equal(total('SUMME EUR 10 ,50').cents, 1050);
   assert.deepEqual(total('4,20', '4,20', '9,99'), { cents: 420, sure: false }); assert.deepEqual(total('Brot 3,49'), { cents: 349, sure: false });

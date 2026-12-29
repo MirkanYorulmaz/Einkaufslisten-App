@@ -530,11 +530,12 @@ async function useBill(mine, url, lines = null) {
   const turn = (mine.turn || 0) + 1; Object.assign(mine, { pic, changed: true, turn, note: '', busy: !!(lines || native) });
   if (!mine.busy) { mine.note = 'Den Betrag kann erst die installierte App ablesen. Trage ihn hier selbst ein.'; return showBill(); }
   showBill();
-  let found = null;
-  try { found = findTotal(toRows(lines || (await patience(forReading(url).then(data => native.Bon.read({ data })), 30000)).lines)); } catch { /* wie nichts gefunden */ }
+  let found = null; let broken = false;
+  try { found = findTotal(toRows(lines || (await patience(forReading(url).then(data => native.Bon.read({ data })), 30000)).lines)); } catch { broken = true; }
   if (bill !== mine || mine.turn !== turn) return;
   mine.busy = false; const field = $('#t-sum');
-  mine.note = !found ? 'Auf dem Bild war kein Endbetrag zu erkennen. Trage ihn selbst ein oder nimm ein schärferes Bild.'
+  mine.note = broken ? 'Die Texterkennung ist auf diesem Handy gerade ausgefallen, am Bild liegt es nicht. Trage den Betrag selbst ein.'
+    : !found ? 'Auf dem Bild war kein Endbetrag zu erkennen. Trage ihn selbst ein oder nimm ein schärferes Bild.'
     : found.sure ? `Erkannt: <b>${money(found.cents)}</b>. Stimmt das nicht, ändere es unten.` : `Vielleicht <b>${money(found.cents)}</b>? Die App ist nicht sicher, prüfe den Betrag bitte.`;
   if (found) field.value = plainMoney(found.cents);
   showBill(); field.scrollIntoView({ block: 'nearest' });
