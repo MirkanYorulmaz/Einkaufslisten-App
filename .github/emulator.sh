@@ -14,7 +14,7 @@ yes | "$tools/sdkmanager" --licenses > /dev/null || true
 export ANDROID_AVD_HOME="$HOME/.android/avd"
 mkdir -p "$ANDROID_AVD_HOME"
 echo no | "$tools/avdmanager" create avd --force --name test --package "$image" --device "$device"
-"$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -memory 3072 > emulator.log 2>&1 &
+"$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -memory 3072 -cores 4 > emulator.log 2>&1 &
 emulator=$!
 trap 'kill "$emulator" 2> /dev/null || true' EXIT
 adb="$ANDROID_HOME/platform-tools/adb"
@@ -24,6 +24,8 @@ if ! timeout 420 "$adb" wait-for-device shell 'while [ "$(getprop sys.boot_compl
   exit 1
 fi
 for scale in window_animation_scale transition_animation_scale animator_duration_scale; do "$adb" shell settings put global "$scale" 0; done
+# Der Emulator stockt gern. Ohne das würde aus einem Antippen, dessen Loslassen spät ankommt, ein langes Drücken, und nichts passiert.
+"$adb" shell settings put secure long_press_timeout 10000
 "$adb" shell settings put global hide_error_dialogs 1   # „System reagiert nicht“ nach dem ersten Start läge sonst über der App
 "$adb" shell input keyevent KEYCODE_WAKEUP
 "$adb" shell wm dismiss-keyguard
