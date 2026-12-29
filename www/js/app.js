@@ -110,6 +110,8 @@ const viewList = () => `
   <main class="main"><div class="chips" id="chips"></div><div id="items"></div></main>
   <div class="start" id="start"></div>`;
 
+// Das Beispiel ersetzt alles, deshalb gibt es den Knopf nur, solange nichts Eigenes da ist
+const pristine = () => ![S.items, S.stores, S.recipes, S.stock, S.plan, S.custom, Object.keys(S.learned), Object.keys(S.icons)].some(x => x.length);
 function refreshList() {
   if (view !== 'liste' || shopping || editor) return;
   const open = S.items.filter(i => !i.done); const done = S.items.filter(i => i.done);
@@ -131,7 +133,7 @@ function refreshList() {
   $('#items').innerHTML = (on.length + meals.length ? `<div class="chips" style="margin-bottom:18px">${on.map(r => `<button class="chip" data-do="recipe-off" data-arg="${esc(r.id)}" aria-label="${esc(r.name)} von der Liste nehmen">${ui('book')}${esc(r.name)}${ui('x')}</button>`).join('')}${meals.map(x => `<button class="chip" data-do="meal-off" data-arg="${esc(x.id)}" aria-label="${esc(mealName(x))} am ${weekday(x.day)} von der Liste nehmen">${ui('week')}${shortDay(x.day)}: ${esc(mealName(x))}${ui('x')}</button>`).join('')}</div>` : '')
     + groups.map(g => `<section class="dept"><h3>${esc(L.catInfo(S, g.cat).name)}${g.note ? ` <span class="soft small">${g.note}</span>` : ''}</h3><ul class="items">${g.items.map(itemRow).join('')}</ul></section>`).join('')
     + (done.length ? `<details style="margin-top:18px"><summary>Schon im Wagen (${done.length})</summary><ul class="items">${done.map(itemRow).join('')}</ul></details>` : '')
-    + (S.items.length ? '' : `<div class="empty"><h2>Was brauchst du?</h2><p>Tippe oben etwas ein oder füge eine ganze Liste auf einmal ein. Jeder Artikel landet von selbst in seiner Abteilung.</p>${S.stores.length || S.recipes.length ? '' : '<button class="btn line" data-do="demo">Beispiel ansehen</button>'}</div>`);
+    + (S.items.length ? '' : `<div class="empty"><h2>Was brauchst du?</h2><p>Tippe oben etwas ein oder füge eine ganze Liste auf einmal ein. Jeder Artikel landet von selbst in seiner Abteilung.</p>${pristine() ? '<button class="btn line" data-do="demo">Beispiel ansehen</button>' : ''}</div>`);
   flash = new Set();
   const m = market(); const bar = $('#start'); const running = m && (S.trip || done.length > 0);
   bar.classList.toggle('running', !!running);
@@ -1113,7 +1115,7 @@ const DO = {
   look: id => { S.opts.theme = id; save(); render(); drawSheet(); },
   'hold-time': d => { const [,, step] = L.HOLD; const at = S.opts.hold / step; setHold((d > 0 ? Math.floor(at) + 1 : Math.ceil(at) - 1) * step); showHold(); },
   frozen: () => { S.opts.frozenLast = !S.opts.frozenLast; for (const k in order) delete order[k]; save(); render(); drawSheet(); },
-  demo: () => { const theme = S.opts.theme; S = demo(); S.opts.theme = theme; save(); render(); },
+  demo: () => { const load = () => { const { opts } = S; S = demo(); S.opts = opts; }; if (Object.keys(S.freq).length) undoable('Beispiel geladen', load); else { load(); save(); render(); } },
 
   speak: async to => {
     clearToast(); if (!hears) { $(to === 'inventar' ? '#stock-entry' : '#entry').focus(); return say('Tippe jetzt auf das Mikrofon deiner Tastatur und sprich, zum Beispiel „Milch Brot Käse“. Danach auf Plus.'); }
