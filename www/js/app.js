@@ -34,7 +34,7 @@ async function load() {
   let raw;
   try { raw = await read(KEY); } catch { locked = !!native; return null; }
   if (!raw) return null;
-  try { return L.clean(JSON.parse(raw)); } catch { damaged = raw; }
+  try { return L.mend(L.clean(JSON.parse(raw))); } catch { damaged = raw; }
   try { await write(`${KEY}.beschaedigt`, raw); } catch { /* der Rohtext steht noch im Fenster */ }
   return null;
 }
@@ -973,14 +973,14 @@ async function loadImports() { try { imports = JSON.parse(await read(`${KEY}.imp
 function forgetImports() { imports = {}; saveImports(); }
 function runImport(kind, text, change) {
   const before = L.clean(JSON.parse(JSON.stringify(S))); const said = change() || text;
-  S = L.clean(JSON.parse(JSON.stringify(S))); for (const k in order) delete order[k];
+  S = L.mend(L.clean(JSON.parse(JSON.stringify(S)))); for (const k in order) delete order[k];
   imports[kind] = { at: Date.now(), list: changes(before, S), undone: false }; saveImports(); save(); render();
   toast(said, () => turnImport(kind));
 }
 /** Nimmt den letzten Import zurück oder wiederholt ihn. Was inzwischen geändert wurde, bleibt, wie es ist. */
 function turnImport(kind) {
   const last = imports[kind]; const back = !last.undone; const { done, kept } = replay(S, last.list, back);
-  S = L.clean(JSON.parse(JSON.stringify(S))); for (const k in order) delete order[k];
+  S = L.mend(L.clean(JSON.parse(JSON.stringify(S)))); for (const k in order) delete order[k];
   last.undone = back; saveImports(); save(); render(); if (sheet.open) drawSheet();
   const what = n => plural(n, ...(kind === 'maerkte' ? ['Markt', 'Märkte'] : ['Artikel', 'Artikel']));
   const rest = kept ? ` ${what(kept)} hast du inzwischen geändert, das bleibt so.` : '';
@@ -1346,7 +1346,7 @@ const DO = {
   import: () => openSheet('import'),
   'copy-backup': async (text = 'Sicherung kopiert') => { const t = $('#backup'); t.select(); try { await navigator.clipboard.writeText(t.value); toast(text); } catch { toast('Halte den Text gedrückt und wähle Kopieren.'); } },
   'import-run': () => {
-    let next; try { next = L.clean(JSON.parse($('#backup').value)); } catch { return toast('Das ist keine vollständige Sicherung. Kopiere den ganzen Text.'); }
+    let next; try { next = L.mend(L.clean(JSON.parse($('#backup').value))); } catch { return toast('Das ist keine vollständige Sicherung. Kopiere den ganzen Text.'); }
     closeSheet(); undoable('Sicherung eingespielt', () => { S = next; for (const k in order) delete order[k]; }); forgetImports();
   },
   'toast-undo': () => { const f = undoFn; clearToast(); f?.(); },

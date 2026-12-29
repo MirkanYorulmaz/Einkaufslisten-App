@@ -149,6 +149,13 @@ export function dropCat(state, id) {
   for (const m of state.stores) { for (const s of m.shelves) s.cats = s.cats.filter(c => c !== id); dropStalePlaces(m); }
 }
 
+/** Sortiert neu ein, was auf eine nicht mehr vorhandene Abteilung verweist. Sonst wäre es in keiner Ansicht zu finden. */
+export function mend(state) {
+  const used = [...state.items, ...state.stock].map(x => x.cat).concat(Object.values(state.learned), state.stores.flatMap(m => m.shelves.flatMap(s => s.cats)));
+  for (const id of new Set(used)) if (id && !catInfo(state, id).id) dropCat(state, id);
+  return state;
+}
+
 /** Nimmt alles herunter, was aus dieser Quelle stammt. Was schon im Wagen liegt, bleibt. */
 function unlist(state, src) {
   state.items = state.items.filter(i => {

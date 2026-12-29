@@ -107,3 +107,8 @@ test('Rezept ändern: Gekauftes bleibt im Wagen, solange die Menge reicht', () =
   for (const i of s.items) i.done = 5;
   L.setRecipe(s, r, 2); assert.ok(s.items.every(i => i.done)); assert.equal(s.onList[r.id], 2, 'alles im Wagen, Rezept bleibt auf der Liste');
 });
+
+test('Verweise auf fehlende Abteilungen werden neu einsortiert', () => {
+  const s = L.clean({ v: 1, custom: [{ id: 'x1', name: 'Asia' }], learned: { zorbfix: 'weg' }, items: [{ name: 'Milch', cat: 'weg' }, { name: 'Zorbfix', cat: 'weg' }, { name: 'Miso', cat: 'x1' }], stock: [{ name: 'Zorbfix', cat: 'fort' }], stores: [{ shelves: [{ x: 3, y: 3, w: 2, h: 2, cats: ['obst', 'weg'] }] }] });
+  L.mend(s); assert.deepEqual(s.items.map(i => i.cat), ['milch', null, 'x1']); assert.equal(s.stock[0].cat, null); assert.deepEqual({ ...s.learned }, {}); assert.deepEqual(s.stores[0].shelves[0].cats, ['obst']);
+});

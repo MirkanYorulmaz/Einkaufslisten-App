@@ -191,3 +191,8 @@ test('Zurücksetzen löscht auch die Kopie beschädigter Daten', async t => {
     assert.equal(await page.evaluate(k => localStorage.getItem(`${k}.beschaedigt`), KEY), null);
   }
 });
+
+test('Artikel mit fehlender Abteilung bleiben sichtbar', async t => {
+  const { page, tab } = await open(t, { state: { v: 1, items: [{ name: 'Zorbfix', cat: 'weg' }], stock: [{ name: 'Zorbfix', cat: 'weg' }] } });
+  assert.equal(await page.locator('.items li').count(), 1); await tab('Inventar'); assert.equal(await page.locator('.stock li').count(), 1);
+});
