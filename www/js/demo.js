@@ -17,9 +17,12 @@ export const DEMO_STEPS = {
 };
 
 /** Erfundene Rezeptseite, damit sich das Laden auch ohne Internetzugriff ausprobieren lässt */
-export const SAMPLE_PAGE = `<html><head><script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@type': 'Recipe', name: 'Ofengemüse mit Feta', recipeYield: '2 Portionen',
+export const SAMPLE_PAGE = `<html><head><script type="application/ld+json">${JSON.stringify({ '@context': 'https://schema.org', '@type': 'Recipe', name: 'Ofengemüse mit Feta', image: 'ofengemuese.jpg', recipeYield: '2 Portionen',
   recipeIngredient: ['400 g kleine Kartoffeln', '2 Paprikaschote(n), rot', '1 große Zucchini', '1 Zwiebel(n)', '200 g Feta', '3 EL Olivenöl', '1 TL Oregano, getrocknet', 'Salz und Pfeffer'],
   recipeInstructions: [{ '@type': 'HowToStep', text: 'Backofen auf 200 °C Ober- und Unterhitze vorheizen.' }, { '@type': 'HowToStep', text: 'Kartoffeln halbieren, das übrige Gemüse in grobe Stücke schneiden.' }, { '@type': 'HowToStep', text: 'Alles mit Olivenöl, Oregano, Salz und Pfeffer mischen und auf einem Blech verteilen.' }, { '@type': 'HowToStep', text: '30 Minuten backen. Feta darüberbröckeln und weitere 10 Minuten backen.' }] })}</script></head></html>`;
+
+// Gezeichnet statt fotografiert, denn die Vorschau darf auch keine fremden Bilder laden
+export const SAMPLE_PHOTO = `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="900" height="600" viewBox="0 0 90 60"><path fill="#e9c9a0" d="M0 0h90v60H0z"/><path fill="#d9b283" d="M0 14h90v1.500H0zM0 44h90v1.500H0z"/><rect x="9" y="7" width="72" height="46" rx="7" fill="#3e4a52"/><rect x="13" y="11" width="64" height="38" rx="4" fill="#59666f"/>${[[22, 20, '#e8b64c'], [38, 40, '#e8b64c'], [66, 22, '#e8b64c'], [54, 33, '#e8b64c'], [31, 27, '#d3392f'], [60, 42, '#d3392f'], [47, 18, '#d3392f'], [21, 38, '#6fa443'], [43, 29, '#6fa443'], [69, 35, '#6fa443'], [56, 21, '#6fa443']].map(([x, y, c]) => `<ellipse cx="${x}" cy="${y}" rx="6.500" ry="4.500" fill="${c}" transform="rotate(${x * 7} ${x} ${y})"/>`).join('')}${[[29, 18], [34, 34], [49, 40], [52, 26], [64, 30], [26, 43]].map(([x, y]) => `<rect x="${x}" y="${y}" width="5" height="4" rx="1" fill="#fffaf0" transform="rotate(${x * 5} ${x} ${y})"/>`).join('')}</svg>`)}`;
 
 export function demo() {
   const s = fresh();

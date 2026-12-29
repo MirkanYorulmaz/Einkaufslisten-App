@@ -6,8 +6,8 @@ const TABLES = ['learned', 'icons', 'freq', 'onList'];
 // Reihenfolge der Felder zählt nicht, nach einem Neustart ist sie eine andere
 const sorted = (k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : 1))) : v);
 const same = (a, b) => JSON.stringify(a ?? null, sorted) === JSON.stringify(b ?? null, sorted);
-// Abgewählte Zutaten gehören zum laufenden Einkauf, nicht zum Rezept
-const bare = (part, x) => (part === 'recipes' && x ? { ...x, ings: x.ings.map(({ skip, ...i }) => i) } : x);
+// Abgewählte Zutaten gehören zum laufenden Einkauf, nicht zum Rezept. Bilder kommen nie aus einem Import.
+const bare = (part, x) => (part === 'recipes' && x ? { ...x, photo: undefined, ings: x.ings.map(({ skip, ...i }) => i) } : x);
 const recipeInUse = (state, id) => Object.hasOwn(state.onList, id) || state.plan.some(m => m.r === id);
 const at = (state, part, id) => (LISTS.includes(part) ? state[part].find(x => x.id === id) : Object.hasOwn(state[part], id) ? state[part][id] : undefined);
 
@@ -27,7 +27,7 @@ export function changes(before, after, parts = [...LISTS, ...TABLES]) {
 function put(state, part, id, value) {
   if (!LISTS.includes(part)) { if (value === null) delete state[part][id]; else state[part][id] = value; return; }
   const i = state[part].findIndex(x => x.id === id);
-  if (part === 'recipes' && value && i >= 0) { swapRecipe(state, state.recipes[i], value); return; }
+  if (part === 'recipes' && value && i >= 0) { swapRecipe(state, state.recipes[i], { ...value, photo: undefined }); return; }
   if (value === null) state[part].splice(i, 1); else if (i < 0) state[part].push(value); else state[part][i] = value;
 }
 
