@@ -46,3 +46,7 @@ test('Umgerechnete Mengen sind messbar', () => {
   const k = (n, u, f) => formatAmount(kitchenAmount({ n, u }, f));
   assert.deepEqual([k(125, 'ml', 1.25), k(1.5, '', 1.25), k(50, 'g', 1.25), k(1, 'TL', 0.1), k(125, 'ml', 1), k(2, '', 2)], ['155 ml', '2', '63 g', '0,25 TL', '125 ml', '4']);
 });
+
+test('Klammern am Ende eines Links', () => {
+  for (const [text, url] of [['https://de.wikipedia.org/wiki/A_(B)', 'https://de.wikipedia.org/wiki/A_(B)'], ['(siehe https://a.de/x).', 'https://a.de/x'], ['(https://a.de/x_(y)), lecker', 'https://a.de/x_(y)'], ['https://a.de/x!', 'https://a.de/x']]) assert.equal(findUrl(text), url);
+});
