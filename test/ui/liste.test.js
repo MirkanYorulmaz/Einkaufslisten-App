@@ -58,7 +58,7 @@ test('Artikel bearbeiten: Name, Menge, Abteilung, Platz', async t => {
   await page.click('[aria-label=Weniger]'); await page.fill('#item-name', 'Espresso mild');
   await page.click('[data-do=item-cat]'); await page.click('.cat[data-arg=aktion]');
   await page.click('[data-do=item-place]'); await page.click('.pick [data-seg$="/brot"]');
-  assert.match(await toast(), /Gemerkt für Lidl Neukölln: Espresso mild/);
+  assert.match(await toast(), /Gemerkt für Mein Supermarkt: Espresso mild/);
   const s = await state(); const i = s.items.find(x => x.name === 'Espresso mild');
   assert.deepEqual([i.cat, i.parts[0].n, i.parts[0].u, s.learned[i.key]], ['aktion', 2, 'Pck.', 'aktion']); assert.match(s.stores[0].places[i.key], /\/brot$/);
   await row('Espresso mild').locator('.name').click(); assert.match(await page.innerText('.sheet-body'), /von dir festgelegt/);

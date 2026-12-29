@@ -23,7 +23,7 @@ export const SAMPLE_PAGE = `<html><head><script type="application/ld+json">${JSO
 
 export function demo() {
   const s = fresh();
-  s.stores.push({ ...newStore('Lidl Neukölln', TEMPLATES[0]), sample: true });
+  s.stores.push({ ...newStore('Mein Supermarkt', TEMPLATES[0]), sample: true });
   s.storeId = s.stores[0].id;
   const soup = saveRecipe(s, null, { name: 'Rote Linsensuppe', steps: DEMO_STEPS['Rote Linsensuppe'], portions: 4, text: '250 g rote Linsen\n1 Zwiebel\n2 Zehen Knoblauch\n2 Möhren\n2 EL Tomatenmark\n1 l Gemüsebrühe\n1 TL Kreuzkümmel\n1 Zitrone' });
   saveRecipe(s, null, { name: 'Spaghetti Bolognese', steps: DEMO_STEPS['Spaghetti Bolognese'], portions: 4, text: '500 g Spaghetti\n400 g Hackfleisch\n1 Dose gehackte Tomaten\n1 Zwiebel\n2 Möhren\n1 Stange Sellerie\n2 EL Olivenöl\n80 g Parmesan' });

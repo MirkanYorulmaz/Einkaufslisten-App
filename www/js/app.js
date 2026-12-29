@@ -829,7 +829,7 @@ const SHEETS = {
   chooseMarket: () => ['Wo kaufst du ein?', `<div class="options">${S.stores.map(m => `<button class="option" data-do="use-market" data-arg="${esc(m.id)}" aria-pressed="${m.id === S.storeId}"><span class="tile" style="width:44px;height:52px;padding:3px">${mapSvg(S, m)}</span><span>${esc(m.name)}</span>${m.id === S.storeId ? `<span class="state">${ui('check')}</span>` : ''}</button>`).join('')}</div>`, `<button class="btn line" data-do="new-market">${ui('plus')}Neuer Markt</button>`],
   newMarket: () => {
     const pick = sheetData.pick;
-    const field = `<form data-form="market" id="market-form" class="stack"><div><label for="m-name">Name und Ort</label><input id="m-name" required maxlength="80" value="${esc(sheetData.name)}" placeholder="Lidl Berlin Neukölln"></div></form>`;
+    const field = `<form data-form="market" id="market-form" class="stack"><div><label for="m-name">Name und Ort</label><input id="m-name" required maxlength="80" value="${esc(sheetData.name)}" placeholder="Mein Supermarkt"></div></form>`;
     if (sheetData.copy) {
       const m = S.stores.find(x => `copy:${x.id}` === pick);
       return ['Markt duplizieren', `${field}<div class="row" style="align-items:flex-start;gap:16px"><span style="width:110px;flex:none">${mapSvg(S, m)}</span><p>Die Kopie übernimmt alle Regale, Abteilungen und gemerkten Plätze von ${esc(m.name)}. Du kannst sie danach anpassen, das Original bleibt unverändert.</p></div>`, '<button class="btn" form="market-form">Kopie anlegen</button>'];
