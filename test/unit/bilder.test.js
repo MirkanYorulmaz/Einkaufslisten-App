@@ -21,7 +21,7 @@ test('Bild auch für Zusammensetzungen, Mehrzahl und Zusätze', () => {
   for (const none of ['Zorbfix', '', '!', 'constructor', '__proto__', 'toString']) assert.equal(pictureFor(none), null, none);
 });
 test('Abteilung entscheidet zwischen frisch, Dose und Tiefkühl', () => {
-  assert.deepEqual([pictureFor('Mais', 'gemuese'), pictureFor('Mais', 'konserven'), pictureFor('Dose Tomaten', 'konserven'), pictureFor('Dose Pfirsiche', 'konserven'), pictureFor('TK Brokkoli', 'tk'), pictureFor('Getrocknete Tomaten', 'konserven')], ['mais', 'maisdose', 'tomatendose', 'dose', 'tkgemuese', 'tomate']);
+  assert.deepEqual([pictureFor('Mais', 'gemuese'), pictureFor('Mais', 'konserven'), pictureFor('Dose Tomaten', 'konserven'), pictureFor('Dose Pfirsiche', 'konserven'), pictureFor('TK Brokkoli', 'tk'), pictureFor('Getrocknete Tomaten', 'konserven')], ['mais', 'maisdose', 'tomatendose', 'dose', 'tkgemuese', 'getrocknetetomaten']);
 });
 test('Ohne Bild erscheint das Zeichen der Abteilung', () => {
   assert.equal(picture(null, 'obst'), catIcon('obst')); assert.equal(picture('gibtsnicht', null), catIcon(null)); assert.equal(picture('constructor', null), catIcon(null)); assert.ok(picture('banane').includes(PICS.banane.svg));
@@ -31,4 +31,9 @@ test('Gewähltes Bild zieht beim Umbenennen mit und übersteht die Sicherung', (
   L.renameItem(s, s.items[0].id, 'Zorbfix Ultra'); assert.equal(s.icons[s.items[0].key], 'schwamm'); L.renameStock(s, s.stock[0], 'Quaxo'); assert.equal(s.icons.quaxo, 'topf');
   const back = L.clean(JSON.parse(JSON.stringify(s))); assert.deepEqual({ ...back.icons }, { ...s.icons });
   const bad = L.clean(JSON.parse('{"v":1,"icons":{"a":"<svg onload=x>","b":5,"__proto__":"x","c":null}}')); assert.ok(Object.values(bad.icons).every(v => /^[\w-]+$/.test(v))); assert.equal(({}).c, undefined); assert.deepEqual({ ...L.clean({ v: 1 }).icons }, {});
+});
+test('Ähnliche Lebensmittel haben ihr eigenes Bild', () => {
+  const pairs = [['Feigen', 'Pflaumen'], ['Mandarinen', 'Orangen'], ['Kohlrabi', 'Weißkohl'], ['Petersilie', 'Basilikum'], ['Feta', 'Mozzarella'], ['Schnitzel', 'Steak'], ['Lachsfilet', 'Forelle'], ['Sesam', 'Mohn'], ['Walnüsse', 'Haselnüsse'], ['Weißwein', 'Rotwein']];
+  for (const [a, b] of pairs) { assert.ok(pictureFor(a) && pictureFor(b)); assert.notEqual(pictureFor(a), pictureFor(b), `${a} und ${b}`); }
+  assert.equal(new Set(PIC_LIST.map(p => p.svg)).size, PIC_LIST.length, 'kein Bild doppelt');
 });
