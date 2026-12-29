@@ -37,6 +37,10 @@ test('Abteilungen werden erkannt', () => {
   for (const [name, cat] of Object.entries(want)) assert.equal(classify(name), cat, name);
   assert.equal(classify('Mais', {}, 'Dose'), 'konserven'); assert.equal(classify('Tomaten', {}, 'Dose'), 'konserven');
   assert.equal(classify('Zorbfix'), null);
+  // Kurze Wörter am Ende zählen auch dann, wenn die Zusammensetzung länger und deshalb gekürzt ist
+  for (const [name, cat] of Object.entries({ Scheibenkäse: 'kaese', Butterkäse: 'kaese', Frischhefe: 'backen', Kochwein: 'alkohol', Medikament: 'drogerie', Himbeereis: 'tk', Fischfilet: 'fisch' })) assert.equal(classify(name), cat, name);
+  // Zusätze ändern die Abteilung, die Sorte dahinter nicht
+  for (const [name, cat] of Object.entries({ 'Paprika edelsüß': 'gewuerze', 'Ingwer gemahlen': 'gewuerze', 'Tomaten gehackt': 'konserven', 'Haselnüsse gemahlen': 'backen', 'Veganes Hack': 'kuehl', 'Joghurt Erdbeere': 'milch', 'Chips Paprika': 'snacks', 'Eistee Pfirsich': 'wasser', 'Dose Ravioli': 'konserven', 'Eis Salat': 'gemuese', 'Zwiebeln gehackt': 'gemuese' })) assert.equal(classify(name), cat, name);
   assert.equal(classify('Hefe', { hefe: 'kuehl' }), 'kuehl');
   for (const p of PRODUCTS) assert.equal(classify(p.name), p.cat, `Katalog: ${p.name}`);
 });

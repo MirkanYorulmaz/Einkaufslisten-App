@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PRODUCTS, CAT, keyOf } from '../../www/js/catalog.js';
+import { PRODUCTS, CAT, keyOf, classify } from '../../www/js/catalog.js';
 import { PICTURES } from '../../www/js/pictures.js';
 import { PICS, PIC_LIST, pictureFor } from '../../www/js/picture.js';
 import { picture, catIcon } from '../../www/js/icons.js';
@@ -9,6 +9,10 @@ import * as L from '../../www/js/list.js';
 
 test('Jeder bekannte Artikel hat ein eigenes Bild', () => {
   assert.deepEqual(PRODUCTS.filter(p => !pictureFor(p.name, p.cat)).map(p => p.name), []); assert.ok(HOUSEHOLD.flatMap(([, l]) => l).every(n => pictureFor(n)));
+});
+test('Was ein Bild hat, hat auch eine Abteilung', () => {
+  const vague = ['Konserven', 'Dose', 'Bento', 'Energy', 'Tüte'];
+  assert.deepEqual(PICTURES.flatMap(([, l]) => l).flatMap(([, name, more]) => [name, ...more.split(', ')]).filter(n => n && !vague.includes(n) && !classify(n)), []);
 });
 test('Bilder: eindeutig, in gültigen Abteilungen, ohne aktive Inhalte', () => {
   assert.equal(new Set(PIC_LIST.map(p => p.id)).size, PICTURES.flatMap(([, l]) => l).length); assert.ok(PICTURES.every(([cat]) => CAT[cat]));

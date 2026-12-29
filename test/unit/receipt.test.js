@@ -29,6 +29,8 @@ test('Zerknitterter Bon mit Kartenbeleg, Preise stehen höher als der Text', () 
   assert.equal(total('9,40', '26,25', 'SUMME [4]', 'BEZAHLWEISE', 'Datum').cents, 2625);
 });
 test('Verlesenes und Unsicheres', () => {
+  for (const row of ['SUMMEEUR 28,94', 'SUMMEEUR28,94', 'SUMME28,94', 'Summe€ 28,94', 'TOTALEUR 28,94', 'GesamtEUR 28,94', 'BetragEUR 28,94']) assert.deepEqual(total('Kaffee 60,00', row, 'Rückgeld 1,06'), { cents: 2894, sure: true }, row);
+  assert.equal(total('Kaffee 6,99', 'Summenbonus 90,00').sure, false);
   assert.equal(total('SUNME EUR 1O,5O').cents, 1050); assert.equal(total('SUMME EUR 10 ,50').cents, 1050);
   assert.deepEqual(total('4,20', '4,20', '9,99'), { cents: 420, sure: false }); assert.deepEqual(total('Brot 3,49'), { cents: 349, sure: false });
   assert.equal(total('29.12.26 12.30 Uhr', '19,00%', '0,53 kg', 'SUMME EUR -3,50', 'Tel. 030.1234567'), null); assert.equal(total(), null);

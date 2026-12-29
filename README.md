@@ -33,7 +33,7 @@ npm run cov       # beides mit Testabdeckung, Bericht in coverage/index.html
 
 Für die Oberflächentests muss Chrome installiert sein. GitHub führt alle Tests bei jeder Änderung aus und bricht unter 95 % Abdeckung (Verzweigungen 90 %) ab.
 
-Die Android-Bausteine haben eigene Tests: `native/test` prüft sie ohne Gerät, `native/androidTest` bedient die echte App auf einem Gerät mit Berührungen, geöffneten Dateien und einem Kassenbon. GitHub startet dafür ein Handy (Android 14) und ein Tablet (Android 16) im Emulator und veröffentlicht nur, wenn alles klappt. Auf dem eigenen Handy am USB-Kabel (Android SDK und Java 21 nötig, die Daten einer installierten Test-APK gehen dabei verloren):
+Die Android-Bausteine haben eigene Tests: `native/test` prüft sie ohne Gerät, `native/androidTest` bedient die echte App auf einem Gerät mit Berührungen, geöffneten Dateien und einem Kassenbon. GitHub startet dafür ein Handy (Android 14) und ein Tablet (Android 16) im Emulator und veröffentlicht nur, wenn alles klappt. `native/releaseTest` prüft davor noch die fertige, verkleinerte APK: Sie muss starten, speichern und einen Kassenbon lesen. Auf dem eigenen Handy am USB-Kabel (Android SDK und Java 21 nötig, die Daten einer installierten Test-APK gehen dabei verloren):
 
 ```
 npx cap add android && npx cap sync android
@@ -66,6 +66,6 @@ cd android && ./gradlew connectedDebugAndroidTest
 
 GitHub baut bei jeder Änderung an `main` eine APK. Mit den Secrets `KEYSTORE_BASE64` und `KEYSTORE_PASSWORD` (Alias `laufliste`) wird sie signiert und unter „Releases“ veröffentlicht. Ohne die Secrets entsteht eine Test-APK mit wechselndem Schlüssel; vor jeder neuen Version muss die alte dann deinstalliert werden.
 
-Die eigenen Android-Bausteine liegen in `native/`: `DateiPlugin` verschickt und speichert Dateien und nimmt sie entgegen, wenn die App mit einer Datei geöffnet wird. `SeitePlugin` lädt Rezeptseiten, höchstens 4 MB, und ihre Bilder, höchstens 8 MB. `BonPlugin` liest den Text auf Kassenbons. `.github/prepare-android.sh` kopiert sie in das frisch erzeugte Android-Projekt.
+Die eigenen Android-Bausteine liegen in `native/`: `DateiPlugin` verschickt und speichert Dateien und nimmt sie entgegen, wenn die App mit einer Datei geöffnet wird. `SeitePlugin` lädt Rezeptseiten, höchstens 4 MB, und ihre Bilder, höchstens 8 MB, aber nichts aus dem eigenen Netz. `BonPlugin` liest den Text auf Kassenbons. `.github/prepare-android.sh` kopiert sie in das frisch erzeugte Android-Projekt.
 
 Schriften: Gabarito und Young Serif, beide unter der SIL Open Font License (`www/fonts`).

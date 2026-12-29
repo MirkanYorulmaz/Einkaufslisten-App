@@ -50,3 +50,13 @@ test('Nur Unbekanntes auf der Liste, Marktwechsel mitten im Einkauf', async t =>
   await page.click('.next .tick'); assert.match(await page.innerText('.hint'), /Platz unbekannt/); await page.click('[data-do=leave]');
   await page.click('[data-do=choose-market]'); await page.click('.option >> nth=1'); await page.click('text=Fortsetzen'); assert.match(await page.innerText('.past'), /Ohne festen Platz/); await page.click('.next .tick'); assert.match(await page.innerText('.hint'), /Zur Kasse/);
 });
+
+test('Einziger Markt mitten im Einkauf gelöscht: Der Einkauf lässt sich trotzdem beenden', async t => {
+  const { page, tick, state, toast, tab } = await begin(t); await tick('Bananen').click(); await page.click('[data-do=leave]');
+  await tab('Märkte'); await page.click('text=Einrichten'); await page.click('[data-do=market-options]'); await page.click('text=Markt löschen'); await page.click('[data-do=confirm-yes]');
+  assert.equal((await state()).stores.length, 0); await tab('Liste'); assert.match(await page.innerText('#start'), /Kein Markt\s+Einkauf läuft, 1 von 16 im Wagen/);
+  await page.click('text=Fortsetzen'); assert.match(await page.innerText('#sheet-title'), /Markt/); await page.click('#sheet [data-do=close]');
+  await page.click('text=Beenden'); await page.click('text=Übernehmen >> nth=-1'); assert.match(await toast(), /In der Historie gespeichert, 15 Artikel bleiben/);
+  const s = await state(); assert.equal(s.trip, false); assert.equal(s.items.length, 15); assert.deepEqual([s.trips.at(-1).market, s.trips.at(-1).items.length], ['', 1]); assert.match(await page.innerText('#start'), /Markt anlegen\s+Einkauf starten/);
+  await tab('Historie'); assert.match(await page.innerText('#app'), /Ohne Markt/);
+});

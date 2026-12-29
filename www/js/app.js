@@ -152,9 +152,9 @@ function refreshList() {
     + (done.length ? `<details style="margin-top:18px"><summary>Schon im Wagen (${done.length})</summary><ul class="items">${done.map(itemRow).join('')}</ul></details>` : '')
     + (S.items.length ? '' : `<div class="empty"><h2>Was brauchst du?</h2><p>Tippe oben etwas ein oder füge eine ganze Liste auf einmal ein. Jeder Artikel landet von selbst in seiner Abteilung.</p>${pristine() ? '<button class="btn line" data-do="demo">Beispiel ansehen</button>' : ''}</div>`);
   flash = new Set();
-  const m = market(); const bar = $('#start'); const running = m && (S.trip || done.length > 0);
-  bar.classList.toggle('running', !!running);
-  bar.innerHTML = `<button class="market" data-do="choose-market">${ui('shop')}<span>${m ? `<b>${esc(m.name)}</b><span class="soft small">${running ? `Einkauf läuft, ${done.length} von ${S.items.length} im Wagen` : 'Markt wechseln'}</span>` : '<b>Kein Markt</b><span class="soft small">Markt anlegen</span>'}</span></button>`
+  const m = market(); const bar = $('#start'); const running = S.trip || done.length > 0;   // auch wenn der Markt inzwischen gelöscht ist, sonst ließe sich der Einkauf nicht beenden
+  bar.classList.toggle('running', running);
+  bar.innerHTML = `<button class="market" data-do="choose-market">${ui('shop')}<span>${m ? `<b>${esc(m.name)}</b><span class="soft small">${running ? `Einkauf läuft, ${done.length} von ${S.items.length} im Wagen` : 'Markt wechseln'}</span>` : `<b>Kein Markt</b><span class="soft small">${running ? `Einkauf läuft, ${done.length} von ${S.items.length} im Wagen` : 'Markt anlegen'}</span>`}</span></button>`
     + (running ? '<div class="both"><button class="btn line" data-do="finish">Beenden</button><button class="btn" data-do="shop">Fortsetzen</button></div>'
       : `<button class="btn" data-do="shop"${open.length ? '' : ' disabled'}>Einkauf starten</button>`);
   // Meldungen stehen immer knapp über dieser Leiste

@@ -202,7 +202,7 @@ public class BausteineTest extends Geraet {
     @Test
     public void rezeptseitenNurVerschluesseltUndMitKlarerAbsage() throws JSONException {
         start();
-        for (String method : new String[] { "get", "image" }) for (String url : new String[] { "", "http://beispiel.de/", "file:///etc/hosts", "https://127.0.0.1:1/", "https://gibt.es.nicht.invalid/" }) {
+        for (String method : new String[] { "get", "image" }) for (String url : new String[] { "", "http://beispiel.de/", "file:///etc/hosts", "https://127.0.0.1:1/", "https://localhost/", "https://10.0.2.2/", "https://gibt.es.nicht.invalid/" }) {
             JSONObject answer = plugin("Capacitor.Plugins.Seite." + method + "({ url: '" + url + "' })");
             assertTrue(method + " " + url + " " + answer, answer.has("error"));
         }
