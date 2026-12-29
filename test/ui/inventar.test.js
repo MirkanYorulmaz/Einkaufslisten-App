@@ -54,7 +54,7 @@ test('Artikel aus der Liste ins Inventar aufnehmen', async t => {
   await sw.click(); assert.equal((await e.state()).stock.length, 17); await page.fill('#amount0', 'viele'); await sw.click(); assert.match(await e.toast(), /Menge als Zahl/);
 });
 test('Rezept: Vorhandenes auf einmal abwählen', async t => {
-  const e = await open(t); const { page } = e; await e.tab('Rezepte'); await page.click('.card .open >> text=Pfannkuchen'); assert.equal(await page.locator('.note').count(), 4, 'Milch steht auf der Liste, ist also nicht zu Hause');
+  const e = await open(t); const { page } = e; await e.tab('Rezepte'); await page.click('.card .open >> text=Pfannkuchen'); assert.equal(await page.locator('#sheet .note').count(), 4, 'Milch steht auf der Liste, ist also nicht zu Hause');
   assert.match(await page.innerText('.sheet-body'), /5 von 5/); await page.click('[data-do=ing-home]'); assert.match(await page.innerText('.sheet-body'), /1 von 5/); assert.equal(await page.locator('[data-do=ing-home]').count(), 0);
 });
 test('Nach dem Kochen Leeres antippen, Rezeptzutaten bleiben stehen', async t => {

@@ -25,9 +25,9 @@ export function demo() {
   const s = fresh();
   s.stores.push({ ...newStore('Mein Supermarkt', TEMPLATES[0]), sample: true });
   s.storeId = s.stores[0].id;
-  const soup = saveRecipe(s, null, { name: 'Rote Linsensuppe', steps: DEMO_STEPS['Rote Linsensuppe'], portions: 4, text: '250 g rote Linsen\n1 Zwiebel\n2 Zehen Knoblauch\n2 Möhren\n2 EL Tomatenmark\n1 l Gemüsebrühe\n1 TL Kreuzkümmel\n1 Zitrone' });
-  saveRecipe(s, null, { name: 'Spaghetti Bolognese', steps: DEMO_STEPS['Spaghetti Bolognese'], portions: 4, text: '500 g Spaghetti\n400 g Hackfleisch\n1 Dose gehackte Tomaten\n1 Zwiebel\n2 Möhren\n1 Stange Sellerie\n2 EL Olivenöl\n80 g Parmesan' });
-  saveRecipe(s, null, { name: 'Pfannkuchen', steps: DEMO_STEPS['Pfannkuchen'], portions: 2, text: '200 g Mehl\n350 ml Milch\n3 Eier\n1 Prise Salz\n30 g Butter' });
+  const soup = saveRecipe(s, null, { name: 'Rote Linsensuppe', times: ['mittags', 'abends'], steps: DEMO_STEPS['Rote Linsensuppe'], portions: 4, text: '250 g rote Linsen\n1 Zwiebel\n2 Zehen Knoblauch\n2 Möhren\n2 EL Tomatenmark\n1 l Gemüsebrühe\n1 TL Kreuzkümmel\n1 Zitrone' });
+  saveRecipe(s, null, { name: 'Spaghetti Bolognese', times: ['abends'], steps: DEMO_STEPS['Spaghetti Bolognese'], portions: 4, text: '500 g Spaghetti\n400 g Hackfleisch\n1 Dose gehackte Tomaten\n1 Zwiebel\n2 Möhren\n1 Stange Sellerie\n2 EL Olivenöl\n80 g Parmesan' });
+  saveRecipe(s, null, { name: 'Pfannkuchen', times: ['morgens'], steps: DEMO_STEPS['Pfannkuchen'], portions: 2, text: '200 g Mehl\n350 ml Milch\n3 Eier\n1 Prise Salz\n30 g Butter' });
   addItems(s, parseList('2 Milch\nBananen\nFladenbrot\n1 Naturjoghurt\nKaffee\nTiefkühlpizza\nKüchenrolle\n6 Mineralwasser'));
   setRecipe(s, soup, 4);
   addStock(s, parseList(DEMO_STOCK));

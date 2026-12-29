@@ -95,7 +95,9 @@ label{display:block;font-weight:600;margin-bottom:6px}
 .chip{min-height:44px;padding:0 14px;border-radius:22px;background:var(--mark);font-weight:550;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
 .chip .ui{width:18px;height:18px}
 .chip.from{background:none;box-shadow:inset 0 0 0 2px var(--line)}
+.chip.pick{background:none;box-shadow:inset 0 0 0 2px var(--line)}.chip.pick[aria-pressed=true]{background:var(--act);color:var(--on-act);box-shadow:none}
 .chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px 20px;margin:0 -20px}
+.times{gap:6px}.times .chip{padding:0 11px}
 .chips::-webkit-scrollbar{display:none}.chips>*{flex:none}
 
 /* ---------- Kopf als Markise ---------- */
