@@ -64,6 +64,28 @@ public class AppTest extends Geraet {
     }
 
     @Test
+    public void voruebergehendVielfach() {
+        StringBuilder bad = new StringBuilder();
+        int count = 0;
+        for (int i = 0; i < 40; i++) {
+            leer();
+            start();
+            tap("[data-do=demo]");
+            tap("#start [data-do=shop]");
+            long before = android.os.SystemClock.uptimeMillis();
+            tap(".walk .tick");
+            long took = android.os.SystemClock.uptimeMillis() - before;
+            android.os.SystemClock.sleep(1500);
+            if (!Integer.valueOf(1).equals(js("document.querySelectorAll('.tick[aria-checked=true]').length"))) {
+                count++;
+                bad.append("\nLauf ").append(i).append(" tap ").append(took).append(" ms: ").append(js("window.touches.slice(-14).join(' | ')"));
+            }
+            schliessen();
+        }
+        assertEquals(bad.toString(), 0, count);
+    }
+
+    @Test
     public void einkaufMitMarktUndHistorie() {
         start();
         tap("[data-do=demo]");
