@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseItem, parseList, parseIngredients, formatAmounts, recognise } from '../../www/js/parse.js';
+import { parseItem, parseList, parseIngredients, parseAmounts, formatAmount, formatAmounts, recognise, UNIT_NAMES } from '../../www/js/parse.js';
 import { fresh } from '../../www/js/list.js';
 import { classify, keyOf, suggest, PRODUCTS } from '../../www/js/catalog.js';
 
@@ -55,4 +55,17 @@ test('Vorschläge und Einfügen-Vorschau', () => {
   assert.equal(suggest('zwie')[0], 'Zwiebeln'); assert.ok(suggest('zwie').includes('Zwieback'));
   assert.equal(suggest('mil', ['Milch laktosefrei'])[0], 'Milch laktosefrei');
   assert.deepEqual(recognise('2 Dosen Mais, Milch', fresh()).map(i => i.cat), ['konserven', 'milch']);
+});
+
+test('Tausenderpunkt, Vielfache und Kommas ohne Leerzeichen', () => {
+  const read = t => parseList(t).map(i => `${formatAmounts([i])} ${i.name}`.trim());
+  for (const [text, ...want] of [['1.500 g Kartoffeln', '1,5 kg Kartoffeln'], ['Kartoffeln 1.500 g', '1,5 kg Kartoffeln'], ['1.000 ml Milch', '1 l Milch'], ['1.500 kg Kartoffeln', '1,5 kg Kartoffeln'], ['0.500 kg Mehl', '500 g Mehl'], ['1.5 l Milch', '1,5 l Milch'],
+    ['Milch,2 Brot', 'Milch', '2 Brot'], ['2 Milch,3 Brot', '2 Milch', '3 Brot'], ['1,5 l Milch', '1,5 l Milch'], ['Milch 1,5%', 'Milch 1,5%'],
+    ['2x 500 g Nudeln', '1 kg Nudeln'], ['6x1,5 l Wasser', '9 l Wasser'], ['6 x 1,5 l Wasser, Brot', '9 l Wasser', 'Brot'], ['Nudeln 2x500g', '1 kg Nudeln'], ['2 x 1 Dose Mais', '2 Dosen Mais'], ['2x Milch', '2 Milch'], ['Milch 2x', '2 Milch']]) assert.deepEqual(read(text), want, text);
+  assert.deepEqual(parseIngredients('2 x 250 g Quark\n1.200 g Mehl').map(i => i.n), [500, 1200]);
+});
+
+test('Jede angezeigte Menge lässt sich wieder einlesen', () => {
+  for (const u of UNIT_NAMES) for (const n of [1, 2, 0.5, 1500]) { const text = formatAmount({ n, u }); const back = parseAmounts(text); assert.ok(back, text); assert.equal(formatAmounts(back), formatAmounts([{ n, u }])); }
+  assert.deepEqual(parseItem('2 Bünde Radieschen'), { name: 'Radieschen', n: 2, u: 'Bund' });
 });

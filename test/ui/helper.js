@@ -31,7 +31,7 @@ function androidMock({ clip, page, saved, broken, speech, file }) {
   window.pageAnswer = page; window.clipText = clip; window.incoming = file;
   if (saved != null && !localStorage.getItem('laufliste.v1')) localStorage.setItem('laufliste.v1', saved);
   window.Capacitor = { isNativePlatform: () => true, Plugins: {
-    Preferences: { get: async ({ key }) => { if (broken === 'read') throw new Error('kaputt'); return { value: localStorage.getItem(key) }; }, set: async ({ key, value }) => { if (broken === 'write') throw new Error('voll'); localStorage.setItem(key, value); } },
+    Preferences: { get: async ({ key }) => { if (broken === 'read') throw new Error('kaputt'); return { value: localStorage.getItem(key) }; }, set: async ({ key, value }) => { if (broken === 'write') throw new Error('voll'); localStorage.setItem(key, value); }, remove: async ({ key }) => localStorage.removeItem(key) },
     Clipboard: { read: async () => { if (window.clipText == null) throw new Error('leer'); return { type: 'text/plain', value: window.clipText }; } },
     CapacitorHttp: { get: async o => { calls.push(['http', o]); const a = window.pageAnswer; if (a?.wait) await new Promise(r => setTimeout(r, a.wait)); if (!a || a.fail) throw new Error('offline'); return a; } },
     Datei: {

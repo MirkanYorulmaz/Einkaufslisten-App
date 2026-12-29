@@ -27,13 +27,14 @@ const KEY = 'laufliste.v1';
 const native = window.Capacitor?.isNativePlatform?.() ? window.Capacitor.Plugins : null;
 const read = async key => (native?.Preferences ? (await native.Preferences.get({ key })).value : localStorage.getItem(key));
 const write = async (key, value) => { if (native?.Preferences) await native.Preferences.set({ key, value }); else localStorage.setItem(key, value); };
+const erase = async key => { if (native?.Preferences) await native.Preferences.remove({ key }); else localStorage.removeItem(key); };
 let locked = false;      // Lesen schlug fehl: nichts überschreiben
 let damaged = '';        // Rohtext, falls die Daten nicht mehr lesbar sind
 async function load() {
   let raw;
   try { raw = await read(KEY); } catch { locked = !!native; return null; }
   if (!raw) return null;
-  try { return L.clean(JSON.parse(raw)); } catch { damaged = raw; }
+  try { return L.mend(L.clean(JSON.parse(raw))); } catch { damaged = raw; }
   try { await write(`${KEY}.beschaedigt`, raw); } catch { /* der Rohtext steht noch im Fenster */ }
   return null;
 }
@@ -110,6 +111,8 @@ const viewList = () => `
   <main class="main"><div class="chips" id="chips"></div><div id="items"></div></main>
   <div class="start" id="start"></div>`;
 
+// Das Beispiel ersetzt alles, deshalb gibt es den Knopf nur, solange nichts Eigenes da ist
+const pristine = () => ![S.items, S.stores, S.recipes, S.stock, S.plan, S.custom, Object.keys(S.learned), Object.keys(S.icons)].some(x => x.length);
 function refreshList() {
   if (view !== 'liste' || shopping || editor) return;
   const open = S.items.filter(i => !i.done); const done = S.items.filter(i => i.done);
@@ -131,7 +134,7 @@ function refreshList() {
   $('#items').innerHTML = (on.length + meals.length ? `<div class="chips" style="margin-bottom:18px">${on.map(r => `<button class="chip" data-do="recipe-off" data-arg="${esc(r.id)}" aria-label="${esc(r.name)} von der Liste nehmen">${ui('book')}${esc(r.name)}${ui('x')}</button>`).join('')}${meals.map(x => `<button class="chip" data-do="meal-off" data-arg="${esc(x.id)}" aria-label="${esc(mealName(x))} am ${weekday(x.day)} von der Liste nehmen">${ui('week')}${shortDay(x.day)}: ${esc(mealName(x))}${ui('x')}</button>`).join('')}</div>` : '')
     + groups.map(g => `<section class="dept"><h3>${esc(L.catInfo(S, g.cat).name)}${g.note ? ` <span class="soft small">${g.note}</span>` : ''}</h3><ul class="items">${g.items.map(itemRow).join('')}</ul></section>`).join('')
     + (done.length ? `<details style="margin-top:18px"><summary>Schon im Wagen (${done.length})</summary><ul class="items">${done.map(itemRow).join('')}</ul></details>` : '')
-    + (S.items.length ? '' : `<div class="empty"><h2>Was brauchst du?</h2><p>Tippe oben etwas ein oder füge eine ganze Liste auf einmal ein. Jeder Artikel landet von selbst in seiner Abteilung.</p>${S.stores.length || S.recipes.length ? '' : '<button class="btn line" data-do="demo">Beispiel ansehen</button>'}</div>`);
+    + (S.items.length ? '' : `<div class="empty"><h2>Was brauchst du?</h2><p>Tippe oben etwas ein oder füge eine ganze Liste auf einmal ein. Jeder Artikel landet von selbst in seiner Abteilung.</p>${pristine() ? '<button class="btn line" data-do="demo">Beispiel ansehen</button>' : ''}</div>`);
   flash = new Set();
   const m = market(); const bar = $('#start'); const running = m && (S.trip || done.length > 0);
   bar.classList.toggle('running', !!running);
@@ -970,14 +973,14 @@ async function loadImports() { try { imports = JSON.parse(await read(`${KEY}.imp
 function forgetImports() { imports = {}; saveImports(); }
 function runImport(kind, text, change) {
   const before = L.clean(JSON.parse(JSON.stringify(S))); const said = change() || text;
-  S = L.clean(JSON.parse(JSON.stringify(S))); for (const k in order) delete order[k];
+  S = L.mend(L.clean(JSON.parse(JSON.stringify(S)))); for (const k in order) delete order[k];
   imports[kind] = { at: Date.now(), list: changes(before, S), undone: false }; saveImports(); save(); render();
   toast(said, () => turnImport(kind));
 }
 /** Nimmt den letzten Import zurück oder wiederholt ihn. Was inzwischen geändert wurde, bleibt, wie es ist. */
 function turnImport(kind) {
   const last = imports[kind]; const back = !last.undone; const { done, kept } = replay(S, last.list, back);
-  S = L.clean(JSON.parse(JSON.stringify(S))); for (const k in order) delete order[k];
+  S = L.mend(L.clean(JSON.parse(JSON.stringify(S)))); for (const k in order) delete order[k];
   last.undone = back; saveImports(); save(); render(); if (sheet.open) drawSheet();
   const what = n => plural(n, ...(kind === 'maerkte' ? ['Markt', 'Märkte'] : ['Artikel', 'Artikel']));
   const rest = kept ? ` ${what(kept)} hast du inzwischen geändert, das bleibt so.` : '';
@@ -1113,7 +1116,7 @@ const DO = {
   look: id => { S.opts.theme = id; save(); render(); drawSheet(); },
   'hold-time': d => { const [,, step] = L.HOLD; const at = S.opts.hold / step; setHold((d > 0 ? Math.floor(at) + 1 : Math.ceil(at) - 1) * step); showHold(); },
   frozen: () => { S.opts.frozenLast = !S.opts.frozenLast; for (const k in order) delete order[k]; save(); render(); drawSheet(); },
-  demo: () => { const theme = S.opts.theme; S = demo(); S.opts.theme = theme; save(); render(); },
+  demo: () => { const load = () => { const { opts } = S; S = demo(); S.opts = opts; }; if (Object.keys(S.freq).length) undoable('Beispiel geladen', load); else { load(); save(); render(); } },
 
   speak: async to => {
     clearToast(); if (!hears) { $(to === 'inventar' ? '#stock-entry' : '#entry').focus(); return say('Tippe jetzt auf das Mikrofon deiner Tastatur und sprich, zum Beispiel „Milch Brot Käse“. Danach auf Plus.'); }
@@ -1284,7 +1287,7 @@ const DO = {
       <div><h3>Das bleibt</h3><ul class="plain"><li>Dein gewähltes Aussehen</li></ul></div>
       <p class="notice">Das lässt sich nicht rückgängig machen. Mit einer Sicherung kannst du deine Daten später wieder einspielen.</p>
       <button class="btn line" data-do="export">Erst Sicherung kopieren</button>`,
-    run: () => { const theme = S.opts.theme; S = L.fresh(); S.opts.theme = theme; view = 'liste'; forgetImports(); save(); render(); } }),
+    run: () => { const theme = S.opts.theme; S = L.fresh(); S.opts.theme = theme; view = 'liste'; damaged = ''; forgetImports(); erase(`${KEY}.beschaedigt`).catch(() => toast('Eine alte Kopie beschädigter Daten ließ sich nicht löschen.')); save(); render(); } }),
   'confirm-yes': () => { const { run } = sheetData; closeSheet(); run(); },
 
   undo: () => travel(editor.undo, editor.redo),
@@ -1343,7 +1346,7 @@ const DO = {
   import: () => openSheet('import'),
   'copy-backup': async (text = 'Sicherung kopiert') => { const t = $('#backup'); t.select(); try { await navigator.clipboard.writeText(t.value); toast(text); } catch { toast('Halte den Text gedrückt und wähle Kopieren.'); } },
   'import-run': () => {
-    let next; try { next = L.clean(JSON.parse($('#backup').value)); } catch { return toast('Das ist keine vollständige Sicherung. Kopiere den ganzen Text.'); }
+    let next; try { next = L.mend(L.clean(JSON.parse($('#backup').value))); } catch { return toast('Das ist keine vollständige Sicherung. Kopiere den ganzen Text.'); }
     closeSheet(); undoable('Sicherung eingespielt', () => { S = next; for (const k in order) delete order[k]; }); forgetImports();
   },
   'toast-undo': () => { const f = undoFn; clearToast(); f?.(); },

@@ -97,3 +97,18 @@ test('Laufender Einkauf übersteht Neustart und endet sauber', () => {
   L.finish(back); assert.equal(back.trip, false); assert.equal(back.items.length, s.items.length);
   assert.equal(L.clean({ v: 1, trip: true }).trip, false);
 });
+
+test('Rezept ändern: Gekauftes bleibt im Wagen, solange die Menge reicht', () => {
+  const s = L.fresh(); L.addItems(s, parseList('3 Eier')); const text = '200 g Mehl\n2 Eier';
+  const r = L.saveRecipe(s, null, { name: 'Teig', portions: 2, text }); L.setRecipe(s, r, 2);
+  const eggs = s.items.find(i => i.name === 'Eier'); eggs.done = 5;
+  L.saveRecipe(s, r.id, { name: 'Teig neu', portions: 2, text }); assert.equal(eggs.done, 5); assert.equal(formatAmounts(eggs.parts), '5'); assert.equal(s.onList[r.id], 2);
+  L.setRecipe(s, r, 4); assert.equal(eggs.done, 0); assert.equal(formatAmounts(eggs.parts), '7');
+  for (const i of s.items) i.done = 5;
+  L.setRecipe(s, r, 2); assert.ok(s.items.every(i => i.done)); assert.equal(s.onList[r.id], 2, 'alles im Wagen, Rezept bleibt auf der Liste');
+});
+
+test('Verweise auf fehlende Abteilungen werden neu einsortiert', () => {
+  const s = L.clean({ v: 1, custom: [{ id: 'x1', name: 'Asia' }], learned: { zorbfix: 'weg' }, items: [{ name: 'Milch', cat: 'weg' }, { name: 'Zorbfix', cat: 'weg' }, { name: 'Miso', cat: 'x1' }], stock: [{ name: 'Zorbfix', cat: 'fort' }], stores: [{ shelves: [{ x: 3, y: 3, w: 2, h: 2, cats: ['obst', 'weg'] }] }] });
+  L.mend(s); assert.deepEqual(s.items.map(i => i.cat), ['milch', null, 'x1']); assert.equal(s.stock[0].cat, null); assert.deepEqual({ ...s.learned }, {}); assert.deepEqual(s.stores[0].shelves[0].cats, ['obst']);
+});

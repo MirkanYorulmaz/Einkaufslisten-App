@@ -174,3 +174,25 @@ test('Einstellungen: nichts überlappt auf schmalen Handys', async t => {
   const { over, text } = await page.evaluate(() => { const all = [...document.querySelectorAll('.sheet-body > *')].map(e => e.getBoundingClientRect()); const s = document.querySelector('.switch'); return { over: all.slice(1).some((r, i) => r.top < all[i].bottom), text: s.scrollHeight <= s.clientHeight }; });
   assert.deepEqual([over, text], [false, true]);
 });
+
+test('Das Beispiel überschreibt nichts Eigenes und lässt sich zurücknehmen', async t => {
+  const { page, tab, state, toast } = await open(t, { demo: false });
+  await tab('Inventar'); await page.fill('#stock-entry', 'Milch'); await page.press('#stock-entry', 'Enter'); await tab('Liste');
+  assert.equal(await page.locator('[data-do=demo]').count(), 0); assert.equal((await state()).stock.length, 1);
+  const other = await open(t, { demo: false, state: { v: 1, opts: { frozenLast: true }, freq: { milch: { name: 'Milch', c: 3 } } } });
+  await other.page.click('[data-do=demo]'); assert.match(await other.toast(), /Beispiel geladen/); assert.equal((await other.state()).opts.frozenLast, true);
+  await other.page.click('[data-do=toast-undo]'); const back = await other.state(); assert.equal(back.items.length, 0); assert.equal(back.freq.milch.c, 3);
+});
+
+test('Zurücksetzen löscht auch die Kopie beschädigter Daten', async t => {
+  for (const native of [false, true]) {
+    const { page } = await open(t, { state: '{"v":1,"items":[', native }); await page.click('text=Leer beginnen');
+    await page.click('[data-do=settings]'); await page.click('[data-do=wipe]'); await page.click('[data-do=confirm-yes]');
+    assert.equal(await page.evaluate(k => localStorage.getItem(`${k}.beschaedigt`), KEY), null);
+  }
+});
+
+test('Artikel mit fehlender Abteilung bleiben sichtbar', async t => {
+  const { page, tab } = await open(t, { state: { v: 1, items: [{ name: 'Zorbfix', cat: 'weg' }], stock: [{ name: 'Zorbfix', cat: 'weg' }] } });
+  assert.equal(await page.locator('.items li').count(), 1); await tab('Inventar'); assert.equal(await page.locator('.stock li').count(), 1);
+});
