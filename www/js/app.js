@@ -1283,7 +1283,7 @@ const DO = {
   recipe: id => { const r = recipeBy(id); openSheet('recipe', { id, n: S.onList[id] || r.portions, skip: S.onList[id] ? r.ings.filter(g => g.skip).map(g => keyOf(g.name)) : [] }); },
   portion: d => { sheetData.n = Math.min(99, Math.max(1, sheetData.n + Number(d))); drawSheet(); },
   daytime: k => { daytime = k; render(); app.querySelector('.times [aria-pressed=true]').scrollIntoView({ block: 'nearest', inline: 'nearest' }); },
-  'recipe-sort': () => openSheet('recipeSort'),
+  'recipe-sort': () => { clearToast(); openSheet('recipeSort'); },
   'sort-set': k => { S.opts.sort = k; save(); closeSheet(); render(); },
   'recipe-time': arg => { const [id, time] = arg.split(':'); L.toggleTime(recipeBy(id), time); save(); render(); drawSheet(); },
   // Nur den Knopf umschalten, sonst ginge der eingetippte Text verloren
