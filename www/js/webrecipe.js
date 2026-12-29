@@ -120,7 +120,7 @@ export function findUrl(text) {
     const url = new URL(/^https?:/i.test(raw) ? trimmed(raw) : `https://${raw}`);
     url.protocol = 'https:'; url.username = ''; url.password = '';
     // Nur echte Webseiten, keine Geräte im eigenen Netz
-    return /\.[a-z]{2,}$/i.test(url.hostname) && !/\.(local|localhost|internal|lan|home|arpa)$/i.test(url.hostname) ? url.href : null;
+    return /\.[a-z]{2,}$/i.test(url.hostname) && !/(\.(local|localhost|internal|lan|home|arpa)|(^|\.)(fritz\.(box|nas)|speedport\.ip|(easy|o2|congstar)\.box))$/i.test(url.hostname) ? url.href : null;
   } catch { return null; }
 }
 export const siteOf = url => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; } };

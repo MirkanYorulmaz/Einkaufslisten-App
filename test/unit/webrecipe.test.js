@@ -50,3 +50,8 @@ test('Umgerechnete Mengen sind messbar', () => {
 test('Klammern am Ende eines Links', () => {
   for (const [text, url] of [['https://de.wikipedia.org/wiki/A_(B)', 'https://de.wikipedia.org/wiki/A_(B)'], ['(siehe https://a.de/x).', 'https://a.de/x'], ['(https://a.de/x_(y)), lecker', 'https://a.de/x_(y)'], ['https://a.de/x!', 'https://a.de/x']]) assert.equal(findUrl(text), url);
 });
+
+test('Bekannte Router-Adressen werden nicht aufgerufen', () => {
+  for (const host of ['fritz.box', 'www.fritz.box', 'speedport.ip', 'easy.box']) assert.equal(findUrl(`https://${host}/x`), null, host);
+  assert.equal(findUrl('https://meinfritz.box/x'), 'https://meinfritz.box/x');
+});
