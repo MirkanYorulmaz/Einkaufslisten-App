@@ -8,6 +8,7 @@ import android.app.Instrumentation;
 import android.content.Context;
 import android.content.Intent;
 import android.os.SystemClock;
+import android.view.InputDevice;
 import android.view.MotionEvent;
 import android.webkit.WebView;
 import androidx.test.platform.app.InstrumentationRegistry;
@@ -130,11 +131,16 @@ abstract class Geraet {
 
     private long pressed;
 
+    /**
+     * Schickt eine Berührung wie ein Finger: ohne zu warten, bis die Oberfläche sie verarbeitet hat. Sonst käme das Loslassen bei einem
+     * trägen Emulator so spät, dass aus dem Antippen langes Drücken wird und nichts passiert. Nur auf das Loslassen wird gewartet.
+     */
     private long touch(int action, float x, float y, long down) {
         long now = SystemClock.uptimeMillis();
         if (action == MotionEvent.ACTION_DOWN) pressed = now;
         MotionEvent event = MotionEvent.obtain(down == 0 ? pressed : down, now, action, x, y, 0);
-        device.sendPointerSync(event);
+        event.setSource(InputDevice.SOURCE_TOUCHSCREEN);
+        assertTrue(device.getUiAutomation().injectInputEvent(event, action == MotionEvent.ACTION_UP));
         event.recycle();
         return pressed;
     }
