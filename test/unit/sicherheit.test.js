@@ -93,3 +93,9 @@ test('Abgehakter Artikel: Umbenennen und erneutes Aufnehmen erzeugen nichts Dopp
   const r = saveRecipe(s, null, { name: 'Teig', portions: 1, text: '200 g Mehl' }); setRecipe(s, r, 1);
   s.items.find(i => i.name === 'Mehl').done = 9; addItems(s, parseList('Mehl')); assert.equal(s.onList[r.id], undefined);
 });
+
+test('Größe: Unsinn und Werte außerhalb der Grenzen kommen nicht durch', () => {
+  const size = v => clean({ v: 1, opts: { size: v } }).opts.size;
+  assert.equal(size(110), 110); assert.equal(size(undefined), 100); assert.equal(size('groß'), 100);
+  for (const v of [5000, -3, 0, Infinity, 1e9]) assert.ok(size(v) >= 80 && size(v) <= 130, String(v));
+});
