@@ -82,8 +82,17 @@ const byId = id => S.items.find(i => i.id === id);
 const catIcon = id => drawCat(id, L.catInfo(S, id).icon);
 const picture = (id, cat) => drawPicture(id, cat, L.catInfo(S, cat).icon);
 
+// Schmal ist der Bildschirm auch dann, wenn alles größer gestellt ist
+function applySize() {
+  const size = S.opts.size / 100; const root = document.documentElement;
+  const width = window.innerWidth / size;
+  root.style.setProperty('--size', size); root.classList.toggle('narrow', width <= 350); root.classList.toggle('tight', width <= 310);
+}
+window.addEventListener('resize', applySize);
+
 // ---------- Ansichten ----------
 function render() {
+  applySize();
   document.documentElement.dataset.look = LOOKS.some(l => l[0] === S.opts.theme) ? S.opts.theme : 'markthalle';
   document.body.style.removeProperty('--low');
   if (editor) return renderEditor();
@@ -418,8 +427,9 @@ function followNext(wait) {
   clearTimeout(follow);
   follow = setTimeout(() => {
     const li = shopping && app.querySelector('.walk .next'); if (!li) return;
-    const before = li.previousElementSibling; const peek = before ? Math.min(before.offsetHeight, 130, (window.innerHeight - $('.dock').offsetHeight) * 0.3) : 0;
-    const top = li.getBoundingClientRect().top + window.scrollY - $('.dock').offsetHeight - peek - 14;
+    const before = li.previousElementSibling; const tall = el => el.getBoundingClientRect().height; const dock = tall($('.dock'));   // offsetHeight kennt die eingestellte Größe nicht
+    const peek = before ? Math.min(tall(before), 130, (window.innerHeight - dock) * 0.3) : 0;
+    const top = li.getBoundingClientRect().top + window.scrollY - dock - peek - 14;
     const calm = !wait || matchMedia('(prefers-reduced-motion:reduce)').matches;
     if (!wait || top > window.scrollY) window.scrollTo({ top, behavior: calm ? 'auto' : 'smooth' });
   }, wait);
@@ -529,7 +539,7 @@ function editorMove(e) {
   if (!drag || e.pointerId !== drag.id) return;
   if (press && Math.hypot(e.clientX - drag.at[0], e.clientY - drag.at[1]) > 8) endPress();   // Finger zittern etwas
   if (press) return;
-  if (drag.kind === 'pan') { const b = $('.editbox'); b.scrollLeft = drag.left + drag.x - e.clientX; b.scrollTop = drag.top + drag.y - e.clientY; if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 6) drag.panned = true; return; }
+  if (drag.kind === 'pan') { const b = $('.editbox'); const k = S.opts.size / 100; b.scrollLeft = drag.left + (drag.x - e.clientX) / k; b.scrollTop = drag.top + (drag.y - e.clientY) / k; if (Math.hypot(e.clientX - drag.x, e.clientY - drag.y) > 6) drag.panned = true; return; }
   const p = cellAt(e); const m = editor.store;
   const dx = Math.round(p.x - drag.p.x); const dy = Math.round(p.y - drag.p.y);
   if (drag.kind === 'draw') {
@@ -920,6 +930,7 @@ const SHEETS = {
 
   settings: () => ['Einstellungen', `
     <div><h3 style="margin-bottom:10px">Aussehen</h3>${lookGrid()}</div>
+    <div class="row"><span class="grow"><b style="font-weight:600">Größe</b><br><span class="soft small">Schrift, Knöpfe und Bilder in der ganzen App.</span></span><div class="stepper size"><button class="icon" data-do="size" data-arg="-1" aria-label="Kleiner"${S.opts.size <= L.SIZE[0] ? ' disabled' : ''}>${ui('minus')}</button><b role="status">${S.opts.size} %</b><button class="icon" data-do="size" data-arg="1" aria-label="Größer"${S.opts.size >= L.SIZE[1] ? ' disabled' : ''}>${ui('plus')}</button></div></div>
     <button class="switch" role="switch" aria-checked="${S.opts.frozenLast}" data-do="frozen"><span><b style="font-weight:600">Tiefkühl zuletzt</b><br><span class="soft small">Gefrorenes kommt kurz vor der Kasse dran, auch wenn der Weg dadurch länger wird.</span></span><i></i></button>
     <div class="row"><span class="grow"><b style="font-weight:600">Gedrückt halten</b><br><span class="soft small">So lange hältst du im Marktplan ein Regal, bis das Menü aufgeht.</span></span><div class="stepper hold"><button class="icon" data-do="hold-time" data-arg="-1" aria-label="Kürzer halten">${ui('minus')}</button><label class="secs"><input id="hold-secs" inputmode="decimal" enterkeyhint="done" autocomplete="off" maxlength="5" aria-label="Haltedauer in Sekunden">s</label><button class="icon" data-do="hold-time" data-arg="1" aria-label="Länger halten">${ui('plus')}</button></div></div>
     <div><h3>Sicherung</h3><p class="soft small" style="margin:2px 0 10px">Alles liegt nur auf diesem Gerät. Mit einer Sicherung nimmst du Liste, Inventar, Rezepte, Wochenplan und Märkte auf ein anderes mit.</p><div class="row wrap"><button class="btn line small" data-do="export">Sicherung kopieren</button><button class="btn line small" data-do="import">Sicherung einspielen</button></div></div>
@@ -1141,6 +1152,11 @@ const DO = {
   'cat-pic': icon => { sheetData.icon = icon; showLook(); },
   'drop-cat': id => { undoable(`${L.catInfo(S, id).name} gelöscht`, () => L.dropCat(S, id)); drawSheet(); },
   look: id => { S.opts.theme = id; save(); render(); drawSheet(); },
+  size: d => {
+    const [min, max, step] = L.SIZE; const top = () => sheet.querySelector('.size').getBoundingClientRect().top; const before = top();
+    S.opts.size = Math.min(max, Math.max(min, (Math.round(S.opts.size / step) + Number(d)) * step)); save(); render(); drawSheet();
+    sheet.querySelector('.sheet-body').scrollTop += (top() - before) / S.opts.size * 100;   // der Knopf bleibt unter dem Finger
+  },
   'hold-time': d => { const [,, step] = L.HOLD; const at = S.opts.hold / step; setHold((d > 0 ? Math.floor(at) + 1 : Math.ceil(at) - 1) * step); showHold(); },
   frozen: () => { S.opts.frozenLast = !S.opts.frozenLast; for (const k in order) delete order[k]; save(); render(); drawSheet(); },
   demo: () => { const load = () => { const { opts } = S; S = demo(); S.opts = opts; }; if (Object.keys(S.freq).length) undoable('Beispiel geladen', load); else { load(); save(); render(); } },
@@ -1320,10 +1336,10 @@ const DO = {
   'market-delete': () => openSheet('confirm', { title: 'Markt löschen?', text: `${editor.store.name} und der eingezeichnete Plan werden gelöscht.`, yes: 'Markt löschen', run: () => { const id = editor.store.id; editor = null; S.stores = S.stores.filter(m => m.id !== id); if (S.storeId === id) S.storeId = S.stores[0]?.id || null; save(); render(); } }),
   wipe: () => openSheet('confirm', { title: 'App zurücksetzen?', text: 'Danach ist die App leer, wie beim ersten Start.', yes: 'Zurücksetzen',
     more: `<div><h3>Das wird gelöscht</h3><ul class="plain"><li>Einkaufsliste und Inventar</li><li>Rezepte und Wochenplan</li><li>Märkte mit ihren Plänen</li><li>Eigene Artikel, Abteilungen und Bilder</li></ul></div>
-      <div><h3>Das bleibt</h3><ul class="plain"><li>Dein gewähltes Aussehen</li></ul></div>
+      <div><h3>Das bleibt</h3><ul class="plain"><li>Dein gewähltes Aussehen und die Größe</li></ul></div>
       <p class="notice">Das lässt sich nicht rückgängig machen. Mit einer Sicherung kannst du deine Daten später wieder einspielen.</p>
       <button class="btn line" data-do="export">Erst Sicherung kopieren</button>`,
-    run: () => { const theme = S.opts.theme; S = L.fresh(); S.opts.theme = theme; view = 'liste'; damaged = ''; forgetImports(); erase(`${KEY}.beschaedigt`).catch(() => toast('Eine alte Kopie beschädigter Daten ließ sich nicht löschen.')); save(); render(); } }),
+    run: () => { const { theme, size } = S.opts; S = L.fresh(); Object.assign(S.opts, { theme, size }); view = 'liste'; damaged = ''; forgetImports(); erase(`${KEY}.beschaedigt`).catch(() => toast('Eine alte Kopie beschädigter Daten ließ sich nicht löschen.')); save(); render(); } }),
   'confirm-yes': () => { const { run } = sheetData; closeSheet(); run(); },
 
   undo: () => travel(editor.undo, editor.redo),
