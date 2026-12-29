@@ -35,7 +35,7 @@ test('Nein beendet nur, Schließen lässt den Einkauf weiterlaufen, Rückgängig
 
 test('Unlesbarer, unsicherer und ausgetauschter Bon', async t => {
   const { page, state } = await open(t, { native: true }); await shopTwo(page); const pic = file(await shot(page));
-  await choose(page, pic); await page.waitForSelector('text=kein Endbetrag zu erkennen'); assert.equal(await page.inputValue('#t-sum'), '');
+  await choose(page, pic); await page.waitForSelector('text=am Bild liegt es nicht'); await reads(page, [line('Danke', 10)]); await choose(page, pic); await page.waitForSelector('text=kein Endbetrag zu erkennen'); assert.equal(await page.inputValue('#t-sum'), '');
   await reads(page, [line('4,20', 10)]); await choose(page, pic); await page.waitForSelector('text=nicht sicher'); assert.equal(await page.inputValue('#t-sum'), '4,20');
   await choose(page, { name: 'x.png', mimeType: 'image/png', buffer: Buffer.from('kein Bild') }); await page.waitForSelector('#toast >> text=lässt sich nicht öffnen');
   await reads(page, [line('Summe 9,99', 10)], 400); await choose(page, pic); await page.waitForSelector('text=wird gelesen'); await page.click('[data-do=bill-drop]'); await page.waitForTimeout(500);

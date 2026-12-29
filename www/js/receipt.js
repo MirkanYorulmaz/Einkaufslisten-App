@@ -58,8 +58,8 @@ export function findTotal(rows) {
     // Mehrere Beträge: eine Zeile der Steuertabelle, der größte ist brutto
     if (found.length) return vote(Math.max(...found), 1);
     // Steht der Betrag groß darunter, ist er allein in seiner Zeile
-    const next = text[i + 1] || ''; const below = amounts(next);
-    if (below.length === 1 && !/[a-z]/.test(next.replace(/eur(o)?/g, ''))) vote(below[0], weight - 1);
+    const lone = row => { const [n, ...more] = amounts(row || ''); return n && !more.length && !/[a-z]/.test(row.replace(/eur(o)?/g, '')) ? n : 0; };
+    if (lone(text[i + 1])) vote(lone(text[i + 1]), weight - 1); else if (lone(text[i - 1])) vote(lone(text[i - 1]), 1);   // darüber nur auf geknickten Bons
   });
   const [best] = [...score].sort((a, b) => strong.has(b[0]) - strong.has(a[0]) || b[1] - a[1] || b[0] - a[0]);
   return best ? { cents: best[0], sure: strong.has(best[0]) } : null;
