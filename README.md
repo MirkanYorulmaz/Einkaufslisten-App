@@ -54,6 +54,6 @@ Für die Oberflächentests muss Chrome installiert sein. GitHub führt alle Test
 
 GitHub baut bei jeder Änderung an `main` eine APK. Mit den Secrets `KEYSTORE_BASE64` und `KEYSTORE_PASSWORD` (Alias `laufliste`) wird sie signiert und unter „Releases“ veröffentlicht. Ohne die Secrets entsteht eine Test-APK mit wechselndem Schlüssel; vor jeder neuen Version muss die alte dann deinstalliert werden.
 
-Der eigene Android-Baustein in `native/` verschickt und speichert Dateien und nimmt sie entgegen, wenn die App mit einer Datei geöffnet wird. `.github/prepare-android.sh` kopiert ihn in das frisch erzeugte Android-Projekt.
+Die eigenen Android-Bausteine liegen in `native/`: `DateiPlugin` verschickt und speichert Dateien und nimmt sie entgegen, wenn die App mit einer Datei geöffnet wird. `SeitePlugin` lädt Rezeptseiten, höchstens 4 MB. `.github/prepare-android.sh` kopiert sie in das frisch erzeugte Android-Projekt.
 
 Schriften: Gabarito und Young Serif, beide unter der SIL Open Font License (`www/fonts`).
