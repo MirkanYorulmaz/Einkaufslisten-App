@@ -1,6 +1,6 @@
 import { CATS, keyOf, suggest, words } from './catalog.js';
 import { parseList, parseAmounts, recognise, formatAmounts, formatAmount, stepAmount, sumAmounts, parseIngredients, kitchenAmount, splitWords, twoThings } from './parse.js';
-import { plan, unreachable } from './route.js';
+import { plan, planOnce, unreachable } from './route.js';
 import * as L from './list.js';
 import { TEMPLATES, mirror } from './templates.js';
 import { demo, newStore, DEMO_STEPS, SAMPLE_PAGE } from './demo.js';
@@ -68,7 +68,7 @@ function currentPlan(store = market()) {
   if (!store) return null;
   const open = S.items.filter(i => !i.done);
   const last = S.items.filter(i => i.done && i.at?.store === store.id).sort((a, b) => b.done - a.done)[0];
-  const p = plan(store, open.map(i => ({ id: i.id, ...forRoute(S, i), last: S.opts.frozenLast && i.cat === 'tk' })), {
+  const p = planOnce(store, open.map(i => ({ id: i.id, ...forRoute(S, i), last: S.opts.frozenLast && i.cat === 'tk' })), {
     from: shopping && last && last.at.cell < store.w * store.h ? last.at.cell : undefined, prev: order[store.id],
   });
   order[store.id] = p.stops.map(s => s.seg.id);

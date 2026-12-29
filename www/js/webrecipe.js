@@ -104,16 +104,23 @@ export function readRecipe(html) {
   return { name: (best.name || plain(title).split(/\s[|–-]\s/)[0]).slice(0, 80), portions: best.portions, ingredients: best.ingredients.slice(0, 100), steps: best.steps };
 }
 
+// Satzzeichen hinter dem Link gehören nicht dazu, eine Klammer nur, wenn sie im Link auch aufgeht
+function trimmed(url) {
+  const count = c => url.split(c).length;
+  while (/[.,;!]$/.test(url) || (url.endsWith(')') && count(')') > count('('))) url = url.slice(0, -1);
+  return url;
+}
+
 /** Findet die Adresse in kopiertem Text, auch in „Schau mal: https://…“ */
 export function findUrl(text) {
   text = String(text ?? '').slice(0, 5000);
   const raw = text.match(/https?:\/\/[^\s<>"']+/i)?.[0] || text.trim().match(/^(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/\S*)?$/i)?.[0];
   if (!raw) return null;
   try {
-    const url = new URL(/^https?:/i.test(raw) ? raw.replace(/[).,;!]+$/, '') : `https://${raw}`);
+    const url = new URL(/^https?:/i.test(raw) ? trimmed(raw) : `https://${raw}`);
     url.protocol = 'https:'; url.username = ''; url.password = '';
     // Nur echte Webseiten, keine Geräte im eigenen Netz
-    return /\.[a-z]{2,}$/i.test(url.hostname) && !/\.(local|localhost|internal|lan|home|arpa)$/i.test(url.hostname) ? url.href : null;
+    return /\.[a-z]{2,}$/i.test(url.hostname) && !/(\.(local|localhost|internal|lan|home|arpa)|(^|\.)(fritz\.(box|nas)|speedport\.ip|(easy|o2|congstar)\.box))$/i.test(url.hostname) ? url.href : null;
   } catch { return null; }
 }
 export const siteOf = url => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; } };

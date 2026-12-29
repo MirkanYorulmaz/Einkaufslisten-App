@@ -209,6 +209,14 @@ export function plan(store, items, options = {}) {
   return { stops, missing, cost: best.cost, path };
 }
 
+let known = { key: '', result: null };
+/** Wie plan, rechnet aber nur neu, wenn sich Markt, Artikel oder Standort geändert haben. Mengen spielen für den Weg keine Rolle. */
+export function planOnce(store, items, options = {}) {
+  const key = JSON.stringify([store, items, options.from ?? null]);
+  if (key !== known.key) known = { key, result: plan(store, items, options) };
+  return known.result;
+}
+
 // Exakte Lösung (Held-Karp) über alle Teilmengen der Haltepunkte
 function exact({ G, nodes, N, D, S, E }) {
   const full = 2 ** G.length - 1;
