@@ -21,4 +21,19 @@ if ! timeout 420 "$adb" wait-for-device shell 'while [ "$(getprop sys.boot_compl
 fi
 for scale in window_animation_scale transition_animation_scale animator_duration_scale; do "$adb" shell settings put global "$scale" 0; done
 "$adb" shell input keyevent 82   # Sperrbildschirm
-(cd android && ./gradlew --console=plain :app:connectedDebugAndroidTest) || { "$adb" logcat -d -t 400 '*:W'; exit 1; }
+"$adb" logcat -G 8M
+if ! (cd android && ./gradlew --console=plain :app:connectedDebugAndroidTest); then
+  echo "::group::Meldungen der App"
+  "$adb" logcat -d -s TestRunner chromium Capacitor Capacitor/Console Capacitor/Plugin AndroidRuntime | tail -400
+  echo "::endgroup::"
+  # Gescheiterte Tests mit Grund, damit niemand den Bericht herunterladen muss
+  python3 - android/app/build/outputs/androidTest-results/connected <<'EOF'
+import pathlib, sys
+import xml.etree.ElementTree as ET
+for file in pathlib.Path(sys.argv[1]).rglob('TEST-*.xml'):
+    for case in ET.parse(file).iter('testcase'):
+        for failure in case.findall('failure'):
+            print(f"\nGESCHEITERT {case.get('classname')}.{case.get('name')} nach {case.get('time')} s\n{(failure.text or '')[:2500]}")
+EOF
+  exit 1
+fi
