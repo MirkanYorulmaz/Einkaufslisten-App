@@ -7,14 +7,14 @@ Einkaufsliste für Android, die deinen Supermarkt kennt: Sie sortiert die Artike
 - **Liste:** Artikel eintippen („2 Milch, 500 g Mehl“) oder eine ganze Liste einfügen. Jeder Artikel wird automatisch einer Abteilung zugeordnet.
 - **Eingabe:** tippen, einfügen oder sprechen, auch ohne Kommas (`2 Milch Brot Käse`). Jeder Artikel bekommt ein Bild, für Unbekanntes gibt es eine Palette.
 - **Inventar:** Alles, was der Haushalt regelmäßig braucht. Was fehlt, wird angetippt und steht auf der Einkaufsliste; nach dem Einkauf gilt es wieder als vorhanden.
-- **Rezepte:** Zutaten einmal hinterlegen, mit einem Tipp auf die Liste setzen und genauso wieder herunternehmen. Einzelne Zutaten lassen sich abwählen, gleiche werden zusammengezählt. Rezepte können per Link von Webseiten geladen werden. Sie lassen sich morgens, mittags und abends zuordnen, danach filtern und sortieren.
+- **Rezepte:** Zutaten einmal hinterlegen, mit einem Tipp auf die Liste setzen und genauso wieder herunternehmen. Einzelne Zutaten lassen sich abwählen, gleiche werden zusammengezählt. Rezepte können per Link von Webseiten geladen werden, samt Bild, wenn die Seite eins anbietet. Eigene Fotos oder Screenshots lassen sich beim Bearbeiten hinzufügen. Sie lassen sich morgens, mittags und abends zuordnen, danach filtern und sortieren.
 - **Wochenplan:** Gerichte auf die nächsten Tage legen, die Zutaten kommen auf die Liste. Gekauftes gilt für das geplante Gericht als vorhanden.
 - **Kochen:** Zubereitung Schritt für Schritt mit umgerechneten Mengen.
 - **Märkte:** Für jeden Supermarkt Regale, Eingang und Kasse einzeichnen, auf Wunsch ausgehend von einer Vorlage. Am Regal selbst lässt sich auswählen, welche Artikel dort stehen, zum Beispiel bei zwei Gemüseregalen. Pläne lassen sich duplizieren und als Datei teilen, zum Beispiel per WhatsApp. Wer die App hat, tippt die Datei an und importiert sie.
 - **Einkauf:** Liste in Laufreihenfolge abhaken, mit Weg auf dem Plan. Ab deinem Standort wird laufend neu geplant.
 - **Teilen:** Einkaufsliste, Inventar und Rezepte (einzeln oder alle zusammen) lassen sich wie Märkte als Datei verschicken, speichern und importieren. Steht etwas doppelt da, entscheidest du: Mengen addieren oder so lassen, im Inventar deine oder die neuen Angaben, bei Rezepten deins behalten, ersetzen oder beide behalten. Der letzte Import lässt sich auch später zurücknehmen und wiederholen.
 
-Alles bleibt auf dem Gerät. Die App braucht kein Konto. Internet nutzt sie nur, wenn du ein Rezept per Link lädst; die Seite wird direkt vom Handy abgerufen. Das Mikrofon fragt sie erst an, wenn du die Spracheingabe antippst. Das Gesprochene wertet die Spracherkennung des Handys aus, je nach Gerät auf dem Handy oder beim Anbieter (Google, Samsung).
+Alles bleibt auf dem Gerät. Die App braucht kein Konto. Internet nutzt sie nur, wenn du ein Rezept oder sein Bild von einer Webseite lädst; beides wird direkt vom Handy abgerufen. Das Mikrofon fragt sie erst an, wenn du die Spracheingabe antippst. Das Gesprochene wertet die Spracherkennung des Handys aus, je nach Gerät auf dem Handy oder beim Anbieter (Google, Samsung).
 
 ## Wie der Weg berechnet wird
 
@@ -43,6 +43,7 @@ Für die Oberflächentests muss Chrome installiert sein. GitHub führt alle Test
 | `www/js/shelf.js` | Artikel einem Regal zuordnen |
 | `www/js/shape.js` | Lage gerader und schräger Regale |
 | `www/js/webrecipe.js` | Rezepte aus Webseiten lesen (schema.org) |
+| `www/js/photo.js` | Fotos zu Rezepten verkleinern und auf dem Gerät speichern |
 | `www/js/share.js` | Märkte, Inventar, Liste und Rezepte teilen und importieren |
 | `www/js/history.js` | Letzten Import zurücknehmen und wiederholen |
 | `www/js/parse.js` | Mengen und eingefügter Text |
@@ -54,6 +55,6 @@ Für die Oberflächentests muss Chrome installiert sein. GitHub führt alle Test
 
 GitHub baut bei jeder Änderung an `main` eine APK. Mit den Secrets `KEYSTORE_BASE64` und `KEYSTORE_PASSWORD` (Alias `laufliste`) wird sie signiert und unter „Releases“ veröffentlicht. Ohne die Secrets entsteht eine Test-APK mit wechselndem Schlüssel; vor jeder neuen Version muss die alte dann deinstalliert werden.
 
-Die eigenen Android-Bausteine liegen in `native/`: `DateiPlugin` verschickt und speichert Dateien und nimmt sie entgegen, wenn die App mit einer Datei geöffnet wird. `SeitePlugin` lädt Rezeptseiten, höchstens 4 MB. `.github/prepare-android.sh` kopiert sie in das frisch erzeugte Android-Projekt.
+Die eigenen Android-Bausteine liegen in `native/`: `DateiPlugin` verschickt und speichert Dateien und nimmt sie entgegen, wenn die App mit einer Datei geöffnet wird. `SeitePlugin` lädt Rezeptseiten, höchstens 4 MB, und ihre Bilder, höchstens 8 MB. `.github/prepare-android.sh` kopiert sie in das frisch erzeugte Android-Projekt.
 
 Schriften: Gabarito und Young Serif, beide unter der SIL Open Font License (`www/fonts`).

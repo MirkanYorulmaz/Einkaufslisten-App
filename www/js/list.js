@@ -212,22 +212,23 @@ export function parseSteps(text) {
   return (blocks.length > 1 ? blocks : blocks[0].split('\n')).map(s => s.replace(/\s+/g, ' ').replace(/^\d{1,2}[.)]\s+/, '').trim().slice(0, 1500)).filter(Boolean).slice(0, 60);
 }
 
-export function saveRecipe(state, id, { name, portions, text, steps = '', url = '', times }) {
+export function saveRecipe(state, id, { name, portions, text, steps = '', url = '', times, photo }) {
   const old = state.recipes.find(r => r.id === id);
-  const recipe = { name: name.trim().slice(0, 80), portions: Math.max(1, Math.round(portions) || 1), ings: parseIngredients(text), steps: parseSteps(steps), url: url || old?.url || '', times };
+  const recipe = { name: name.trim().slice(0, 80), portions: Math.max(1, Math.round(portions) || 1), ings: parseIngredients(text), steps: parseSteps(steps), url: url || old?.url || '', times, photo };
   return old ? swapRecipe(state, old, recipe) : addRecipe(state, recipe);
 }
-export function addRecipe(state, { name, portions, ings, steps, url, times }) {
-  const recipe = { id: uid('r'), name, portions, ings: ings.map(i => ({ ...i, skip: false })), steps, url, times: timesOf(times) };
+export function addRecipe(state, { name, portions, ings, steps, url, times, photo }) {
+  const recipe = { id: uid('r'), name, portions, ings: ings.map(i => ({ ...i, skip: false })), steps, url, times: timesOf(times), ...(photo && { photo }) };
   state.recipes.push(recipe);
   return recipe;
 }
-/** Tauscht den Inhalt eines Rezepts aus. Ohne times bleiben die Tageszeiten. Abgewählte Zutaten bleiben abgewählt, Einkaufsliste und Wochenplan ziehen mit. */
-export function swapRecipe(state, old, { name, portions, ings, steps, url, times = old.times }) {
+/** Tauscht den Inhalt eines Rezepts aus. Abgewählte Zutaten bleiben abgewählt, Einkaufsliste und Wochenplan ziehen mit. photo: leer nimmt das Bild weg, ohne Angabe bleibt es, ebenso die Tageszeiten. */
+export function swapRecipe(state, old, { name, portions, ings, steps, url, times = old.times, photo }) {
   const skip = new Set(old.ings.filter(i => i.skip).map(i => keyOf(i.name)));
   // Abgehakte Schritte gelten nur für dieselbe Zubereitung
   if (state.cook?.id === old.id && steps.join('\n') !== old.steps.join('\n')) state.cook.done = [];
   Object.assign(old, { name, portions, ings: ings.map(i => ({ ...i, skip: skip.has(keyOf(i.name)) })), steps, url, times: timesOf(times) });
+  if (photo) old.photo = photo; else if (photo === '') delete old.photo;
   if (state.onList[old.id]) setRecipe(state, old, state.onList[old.id]);
   for (const m of state.plan) if (m.r === old.id && mealState(state, m) === 'liste') listMeal(state, m);
   return old;
@@ -403,7 +404,7 @@ export function clean(raw) {
   s.recipes = arr(raw.recipes).map(r => ({
     id: recipe(r?.id), name: str(r?.name), portions: int(r?.portions, 1, 99, 1),
     ings: arr(r?.ings).map(i => ({ name: str(i?.name), ...amount(obj(i)), skip: !!i?.skip })).filter(i => i.name),
-    steps: arr(r?.steps).map(x => str(x, 1500)).filter(Boolean).slice(0, 60), url: /^https:\/\/[^\s"'<>]+$/.test(r?.url) ? str(r.url, 500) : '', times: timesOf(r?.times),
+    steps: arr(r?.steps).map(x => str(x, 1500)).filter(Boolean).slice(0, 60), url: /^https:\/\/[^\s"'<>]+$/.test(r?.url) ? str(r.url, 500) : '', times: timesOf(r?.times), ...(ident(r?.photo) && { photo: ident(r.photo) }),
   })).filter(r => r.name);
   const place = once('v'); const seen = new Set();
   s.stock = arr(raw.stock).map(v => ({ id: place(v?.id), name: str(v?.name), key: keyOf(str(v?.name)), cat: ident(v?.cat) || null, ...amount(obj(v)) })).filter(v => v.key && !seen.has(v.key) && seen.add(v.key));

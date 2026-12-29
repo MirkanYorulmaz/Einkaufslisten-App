@@ -16,8 +16,11 @@ const fast = (what, ms, f) => { const t = Date.now(); f(); assert.ok(Date.now() 
 const big = s => s.repeat(Math.ceil(4e6 / s.length)).slice(0, 4e6);
 
 test('Bösartige Webseiten frieren die App nicht ein', () => {
-  for (const s of ['<', '<script type="application/ld+json">', '<script ld+json', '<li itemprop="recipeIngredient">', '<div itemprop="recipeInstructions" ', '<h1', '<h1>a', '<meta og:title" content="', '<a <b ', '&#', '<title>']) fast(s, 3000, () => readRecipe(big(s)));
+  for (const s of ['<', '<script type="application/ld+json">', '<script ld+json', '<li itemprop="recipeIngredient">', '<div itemprop="recipeInstructions" ', '<h1', '<h1>a', '<meta og:title" content="', '<meta "og:image"', '<meta "og:image" content="a">', '<a <b ', '&#', '<title>']) fast(s, 3000, () => readRecipe(big(s)));
   fast('tiefes JSON', 1000, () => readRecipe(`<script type="application/ld+json">${'['.repeat(5000)}${']'.repeat(5000)}</script>`));
+  const sent = text => `<script>self.__next_f.push(${JSON.stringify([1, text])})</script>`;
+  for (const s of ['__next_f.push(', '__next_f.push([1,"a"])</script>']) fast(s, 3000, () => readRecipe(big(s)));
+  for (const s of ['1:Tfffff,{', '"__html":"{', '"__html":"{\\\\', '1:T']) fast(s, 3000, () => readRecipe(sent(big(s).slice(0, 1.5e6))));
   fast('Adresse', 500, () => findUrl(`https://${big('a.')}`));
 });
 test('Riesige Eingaben bleiben schnell und begrenzt', () => {
