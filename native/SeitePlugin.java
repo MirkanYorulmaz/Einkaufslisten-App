@@ -1,5 +1,6 @@
 package io.github.mirkanyorulmaz.laufliste;
 
+import android.util.Base64;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
@@ -15,13 +16,15 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.net.ssl.HttpsURLConnection;
 
-/** Lädt eine Rezeptseite, aber höchstens 4 MB und eine halbe Minute lang. Der Inhalt wird erst in der Oberfläche geprüft. */
+/** Lädt eine Rezeptseite oder ihr Bild, aber höchstens 4 oder 8 MB und eine halbe Minute lang. Der Inhalt wird erst in der Oberfläche geprüft. */
 @CapacitorPlugin(name = "Seite")
 public class SeitePlugin extends Plugin {
 
     static final int MAX_BYTES = 4_000_000;
+    static final int MAX_IMAGE = 8_000_000;
     private static final long MAX_NANOS = 30_000_000_000L;
     private static final Pattern CHARSET = Pattern.compile("charset\\s*=\\s*[\"']?([\\w.:-]+)", Pattern.CASE_INSENSITIVE);
+    private static final Pattern IMAGE = Pattern.compile("^image/[\\w.+-]+", Pattern.CASE_INSENSITIVE);
 
     /** Antwortet mit status und, wenn die Seite da ist, mit data. Eigener Thread, damit das Speichern nicht wartet. */
     @PluginMethod
@@ -36,14 +39,48 @@ public class SeitePlugin extends Plugin {
         }).start();
     }
 
-    private static JSObject load(String url) throws IOException {
+    /** Antwortet mit data, dem Bild als data:-Adresse. */
+    @PluginMethod
+    public void image(PluginCall call) {
+        String url = call.getString("url", "");
+        new Thread(() -> {
+            try {
+                call.resolve(loadImage(url));
+            } catch (IOException | RuntimeException e) {
+                call.reject("Das Bild ist nicht erreichbar.");
+            }
+        }).start();
+    }
+
+    private static HttpsURLConnection open(String url, String accept) throws IOException {
         if (!url.startsWith("https://")) throw new IOException("nur https");
         HttpsURLConnection connection = (HttpsURLConnection) new URL(url).openConnection();
+        connection.setConnectTimeout(15000);
+        connection.setReadTimeout(20000);
+        connection.setRequestProperty("Accept", accept);
+        connection.setRequestProperty("Accept-Language", "de-DE,de;q=0.9,en;q=0.5");
+        return connection;
+    }
+
+    private static JSObject loadImage(String url) throws IOException {
+        HttpsURLConnection connection = open(url, "image/webp,image/jpeg,image/png,image/*;q=0.8");
         try {
-            connection.setConnectTimeout(15000);
-            connection.setReadTimeout(20000);
-            connection.setRequestProperty("Accept", "text/html,application/xhtml+xml");
-            connection.setRequestProperty("Accept-Language", "de-DE,de;q=0.9,en;q=0.5");
+            if (connection.getResponseCode() != HttpsURLConnection.HTTP_OK) throw new IOException("kein Bild");
+            Matcher type = IMAGE.matcher(connection.getContentType() == null ? "" : connection.getContentType());
+            if (!type.find()) throw new IOException("kein Bild");
+            try (InputStream in = connection.getInputStream()) {
+                byte[] data = read(in, MAX_IMAGE, System.nanoTime() + MAX_NANOS);
+                if (data.length == MAX_IMAGE) throw new IOException("zu groß");
+                return new JSObject().put("data", "data:" + type.group() + ";base64," + Base64.encodeToString(data, Base64.NO_WRAP));
+            }
+        } finally {
+            connection.disconnect();
+        }
+    }
+
+    private static JSObject load(String url) throws IOException {
+        HttpsURLConnection connection = open(url, "text/html,application/xhtml+xml");
+        try {
             int status = connection.getResponseCode();
             JSObject answer = new JSObject().put("status", status);
             if (status >= 400) return answer;

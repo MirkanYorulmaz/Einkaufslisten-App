@@ -3,8 +3,9 @@ import { parseList, parseAmounts, recognise, formatAmounts, formatAmount, stepAm
 import { plan, planOnce, unreachable } from './route.js';
 import * as L from './list.js';
 import { TEMPLATES, mirror } from './templates.js';
-import { demo, newStore, DEMO_STEPS, SAMPLE_PAGE } from './demo.js';
-import { findUrl, readRecipe, siteOf } from './webrecipe.js';
+import { demo, newStore, DEMO_STEPS, SAMPLE_PAGE, SAMPLE_PHOTO } from './demo.js';
+import { findUrl, imageUrls, readRecipe, siteOf } from './webrecipe.js';
+import { asDataUrl, bigPhoto, hasPhoto, keepPhoto, openPhotos, photoNow, shrink, thumbOf, tidyPhotos } from './photo.js';
 import { stretched, toLocal, turned } from './shape.js';
 import { dayMonth, dayName, nextDays, plusDays, shortDay, toDay, weekday } from './week.js';
 import { HOUSEHOLD } from './household.js';
@@ -101,6 +102,7 @@ function render() {
   app.innerHTML = { liste: viewList, inventar: viewStock, rezepte: viewRecipes, maerkte: viewMarkets, kochen: viewCook }[view]() + tabs();
   if (view === 'liste') refreshList();
   if (view === 'inventar') refreshStock();
+  sharpen(app);
   app.querySelector('.needbox')?.addEventListener('toggle', e => { showNeeds = e.target.open; });
 }
 
@@ -298,7 +300,7 @@ const plannedFor = r => { const days = planned().filter(m => m.r === r.id && m.d
 const viewRecipes = () => (week ? viewWeek() : `
   <header class="head"><h1>Rezepte</h1><p>Plus setzt alle Zutaten auf die Liste. Tippe auf den Namen, um einzelne abzuwählen.</p>${switcher()}</header>
   <main class="main">
-    ${S.recipes.map(r => { const n = S.onList[r.id]; return `<article class="card"><button class="open" data-do="recipe" data-arg="${esc(r.id)}"><b>${esc(r.name)}</b><span class="soft">${esc(n ? `${plural(n, 'Portion', 'Portionen')} auf der Liste` : plannedFor(r) || plural(r.ings.length, 'Zutat', 'Zutaten'))}</span></button><button class="icon ${n ? 'on' : ''}" style="${n ? '' : 'background:var(--act);color:var(--on-act)'}" data-do="recipe-toggle" data-arg="${esc(r.id)}" aria-pressed="${!!n}" aria-label="${esc(r.name)} ${n ? 'von der Liste nehmen' : 'auf die Liste setzen'}">${ui(n ? 'check' : 'plus')}</button></article>`; }).join('')
+    ${S.recipes.map(r => { const n = S.onList[r.id]; return `<article class="card"><button class="open${withPhoto(r)}" data-do="recipe" data-arg="${esc(r.id)}">${mini(r)}<b>${esc(r.name)}</b><span class="soft">${esc(n ? `${plural(n, 'Portion', 'Portionen')} auf der Liste` : plannedFor(r) || plural(r.ings.length, 'Zutat', 'Zutaten'))}</span></button><button class="icon ${n ? 'on' : ''}" style="${n ? '' : 'background:var(--act);color:var(--on-act)'}" data-do="recipe-toggle" data-arg="${esc(r.id)}" aria-pressed="${!!n}" aria-label="${esc(r.name)} ${n ? 'von der Liste nehmen' : 'auf die Liste setzen'}">${ui(n ? 'check' : 'plus')}</button></article>`; }).join('')
       || '<div class="empty"><h2>Lege dein erstes Rezept an</h2><p>Lade es per Link von einer Webseite oder trage die Zutaten selbst ein.</p></div>'}
     <button class="btn wide" data-do="recipe-link">${ui('link')}Rezept von Webseite laden</button>
     <button class="btn line wide" data-do="recipe-edit">${ui('plus')}Rezept selbst eintragen</button>
@@ -330,7 +332,7 @@ let showNeeds = false;
 const viewCook = () => (cooking() ? viewDish() : viewDishes());
 
 function viewDishes() {
-  const card = r => { const n = stepIds(r).length; return `<button class="card dish" data-do="cook" data-arg="${esc(r.id)}"><span class="open"><b>${esc(r.name)}</b><span class="soft">${n ? plural(n, 'Schritt', 'Schritte') : 'Noch ohne Zubereitung'}, ${plural(r.ings.length, 'Zutat', 'Zutaten')}</span></span>${ui('next')}</button>`; };
+  const card = r => { const n = stepIds(r).length; return `<button class="card dish" data-do="cook" data-arg="${esc(r.id)}"><span class="open${withPhoto(r)}">${mini(r)}<b>${esc(r.name)}</b><span class="soft">${n ? plural(n, 'Schritt', 'Schritte') : 'Noch ohne Zubereitung'}, ${plural(r.ings.length, 'Zutat', 'Zutaten')}</span></span>${ui('next')}</button>`; };
   const now = S.plan.filter(m => m.r && m.day === today()); const first = new Set(now.map(m => m.r));
   const buying = r => S.onList[r.id] || S.plan.some(m => m.r === r.id && L.mealState(S, m) === 'liste');
   const others = S.recipes.filter(r => !first.has(r.id)); const on = others.filter(buying); const rest = others.filter(r => !buying(r));
@@ -348,7 +350,7 @@ function viewDish() {
   const status = !ids.length ? 'Noch ohne Zubereitung' : ready ? 'Alle Schritte erledigt' : `Schritt ${ids.indexOf(now) + 1} von ${ids.length}`;
   return `<header class="bar"><button class="icon" data-do="cook-close" aria-label="Zurück zur Auswahl">${ui('back')}</button><div class="grow"><h1>${esc(r.name)}</h1><p>${status}</p></div></header>
   <div class="progress"><i style="width:${ids.length ? 100 * ids.filter(i => done.includes(i)).length / ids.length : 0}%"></i></div>
-  <main class="main" style="padding-top:18px">
+  <main class="main" style="padding-top:18px">${largePhoto(r)}
     <details class="needbox"${showNeeds ? ' open' : ''}><summary><span>Zutaten für ${plural(n, 'Portion', 'Portionen')}</span>${ui('down')}</summary>
       <div class="row" style="margin-bottom:8px"><span class="grow soft">Portionen</span><div class="stepper"><button class="icon" data-do="cook-portion" data-arg="-1" aria-label="Weniger Portionen">${ui('minus')}</button><b>${n}</b><button class="icon" data-do="cook-portion" data-arg="1" aria-label="Mehr Portionen">${ui('plus')}</button></div></div>
       <ul class="needs">${r.ings.map(g => `<li><b>${esc(formatAmount(kitchenAmount(g, f)))}</b><span>${esc(g.name)}</span></li>`).join('')}</ul></details>
@@ -384,8 +386,58 @@ async function loadRecipe(text) {
 }
 function useRecipe(found, url) {
   if (!found) return false;
-  draft = { ...found, url }; openSheet('recipeEdit', null);
+  const urls = imageUrls(found.images, url);
+  draft = { ...found, url }; shot = {}; openSheet('recipeEdit', null);
+  if (!native) loadPhoto(() => shrink(SAMPLE_PHOTO)); else if (urls.length) loadPhoto(() => webPhoto(urls)); else showPhoto(NO_PHOTO);
   return true;
+}
+
+// ---------- Fotos zu Rezepten ----------
+const mini = r => (hasPhoto(r.photo) ? `<img class="mini" src="${esc(thumbOf(r.photo))}" alt="">` : '');
+const withPhoto = r => (hasPhoto(r.photo) ? ' has-photo' : '');
+const largePhoto = (r, extra = '') => (hasPhoto(r.photo) ? `<div class="photo"><img src="${esc(photoNow(r.photo))}" data-photo="${esc(r.photo)}" alt="Foto von ${esc(r.name)}">${extra}</div>` : '');
+// Das große Bild kommt aus der Datenbank nach, bis dahin steht das kleine da
+function sharpen(root) { for (const img of root.querySelectorAll('img[data-photo]')) bigPhoto(img.dataset.photo).then(src => { if (src && img.getAttribute('src') !== src) img.src = src; }); }
+
+const NO_PHOTO = 'Ein Bild war nicht dabei. Du kannst selbst eins hinzufügen, zum Beispiel einen Screenshot.';
+let shot = {};           // Bild im Formular: { pic, changed, busy, later }
+function showPhoto(note = '') {
+  const box = $('#r-photo'); if (!box) return;
+  const r = recipeBy(sheetData); const old = !shot.changed && r && hasPhoto(r.photo) ? r.photo : ''; const has = old || shot.pic;
+  box.innerHTML = (shot.busy ? '<p class="notice">Das Bild wird geladen …</p>' : has ? `<div class="photo"><img src="${esc(old ? photoNow(old) : shot.pic.big)}"${old ? ` data-photo="${esc(old)}"` : ''} alt="Bild zum Rezept"></div>` : note ? `<p class="soft small">${note}</p>` : '')
+    + (native && r?.url && !has && !shot.busy ? `<button type="button" class="btn line small" data-do="photo-web">${ui('link')}Bild von ${esc(siteOf(r.url))} holen</button>` : '')
+    + `<div class="row wrap"><button type="button" class="btn line small" data-do="photo-pick">${ui('photo')}${has ? 'Anderes Bild' : 'Bild vom Handy wählen'}</button>${has ? `<button type="button" class="btn danger small" data-do="photo-drop">${ui('trash')}Entfernen</button>` : ''}</div>`;
+  sharpen(box);
+}
+async function webPhoto(urls) {
+  for (const url of urls) { try { return await shrink((await native.Seite.image({ url })).data); } catch { /* nächstes versuchen */ } }
+  return null;
+}
+// Lädt im Hintergrund. Wer schon vorher speichert, bekommt das Bild nachgereicht.
+async function loadPhoto(get) {
+  const mine = shot; mine.busy = true; showPhoto();
+  const pic = await get().catch(() => null);
+  if (!mine.busy) return;   // inzwischen selbst eins gewählt
+  mine.busy = false; if (pic) Object.assign(mine, { pic, changed: true });
+  if (!mine.later) { if (shot === mine) showPhoto(pic ? '' : NO_PHOTO); return; }
+  const r = recipeBy(mine.later); if (!pic || !r || hasPhoto(r.photo)) return;
+  r.photo = putPhoto(pic); save();
+  if (['rezepte', 'kochen'].includes(view) && !shopping && !editor) { const y = window.scrollY; render(); window.scrollTo(0, y); }
+  if (sheetName === 'recipe' && sheetData.id === r.id) drawSheet();
+}
+function putPhoto(pic) {
+  const { id, saved } = keepPhoto(pic);
+  saved.then(ok => { if (!ok) toast('Das Bild ließ sich nicht speichern. Es bleibt nur, bis du die App schließt.'); });
+  return id;
+}
+function pickPhoto() {
+  const input = document.createElement('input'); input.type = 'file'; input.accept = 'image/*'; const mine = shot;
+  input.addEventListener('change', async () => {
+    const f = input.files[0]; if (!f) return;
+    let pic; try { if (f.size > 40e6) throw new Error('zu groß'); pic = await shrink(await asDataUrl(f)); } catch { return toast('Dieses Bild lässt sich nicht öffnen. Nimm ein anderes oder mach einen Screenshot davon.'); }
+    Object.assign(mine, { pic, changed: true, busy: false }); if (shot === mine) showPhoto();
+  });
+  input.click();
 }
 
 // ---------- Einkauf ----------
@@ -643,6 +695,7 @@ function drawSheet() {
   sheet.innerHTML = `<div class="sheet-head"><h2 id="sheet-title">${esc(title)}</h2><button class="icon" data-do="close" aria-label="Schließen">${ui('x')}</button></div><div class="sheet-body">${body}</div>${foot ? `<div class="sheet-foot">${foot}</div>` : ''}`;
   sheet.querySelector('.sheet-body').scrollTop = top;
   if (sheetName === 'paste') refreshPaste();
+  if (sheetName === 'recipeEdit') showPhoto(); else sharpen(sheet);
   if (sheetName === 'picture') showChosen();
   if (sheetName === 'catEdit') showLook();
   if (sheetName === 'settings') showHold();
@@ -818,7 +871,7 @@ const SHEETS = {
     const m = sheetData.meal && mealBy(sheetData.meal); const on = m ? L.mealState(S, m) !== 'aus' : S.onList[r.id];
     const home = g => L.stockBy(S, keyOf(g.name)) && !L.needed(S, keyOf(g.name))?.parts.some(p => p.src === 'hand');
     const off = g => skip.includes(keyOf(g.name)); const count = r.ings.filter(g => !off(g)).length;
-    return [r.name, `${m ? dayButton(m) : ''}
+    return [r.name, `${largePhoto(r, `<button class="icon" data-do="recipe-edit" data-arg="${esc(r.id)}" aria-label="Bild ändern">${ui('edit')}</button>`)}${m ? dayButton(m) : ''}
       <div class="row"><div class="stepper"><button class="icon" data-do="portion" data-arg="-1" aria-label="Weniger Portionen">${ui('minus')}</button><b>${n}</b><button class="icon" data-do="portion" data-arg="1" aria-label="Mehr Portionen">${ui('plus')}</button></div><span class="grow">${n === 1 ? 'Portion' : 'Portionen'}</span></div>
       <div><p>Welche Zutaten brauchst du? Nimm den Haken weg bei allem, was du schon zu Hause hast.</p>
       <div class="row" style="margin-top:8px"><span class="soft grow">${count} von ${r.ings.length} ausgewählt</span><button class="chip" data-do="ing-all">${count ? 'Alle abwählen' : 'Alle auswählen'}</button></div>${r.ings.some(g => home(g) && !off(g)) ? '<button class="chip" style="margin-top:8px" data-do="ing-home">Abwählen, was zu Hause ist</button>' : ''}
@@ -832,6 +885,7 @@ const SHEETS = {
     const lines = d ? parseIngredients(d.ingredients.join('\n')) : r?.ings || [];
     return [r ? 'Rezept bearbeiten' : d ? 'Rezept prüfen' : 'Neues Rezept', `${d ? `<p class="notice">Geladen von ${esc(siteOf(d.url))}. Schau kurz drüber und speichere es dann.${d.portions ? '' : ' Die Portionen standen nicht dabei.'}${d.steps.length ? '' : ' Eine Zubereitung stand nicht dabei.'}</p>` : ''}<form data-form="recipe" id="recipe-form" class="stack">
       <div><label for="r-name">Name</label><input id="r-name" required maxlength="80" value="${esc(r?.name ?? (d?.name || ''))}" placeholder="Linsensuppe"></div>
+      <div><b style="display:block;font-weight:600;margin-bottom:6px">Bild</b><div id="r-photo" aria-live="polite"></div></div>
       <div><label for="r-portions">Portionen</label><input id="r-portions" type="number" inputmode="numeric" min="1" max="99" value="${r?.portions || (d && (d.portions || 4)) || 2}"></div>
       <div><label for="r-text">Zutaten, eine je Zeile</label>${d ? '' : clipButton('r-text')}<textarea id="r-text" required placeholder="250 g rote Linsen\n1 Zwiebel\n1 l Gemüsebrühe">${esc(lines.map(g => `${formatAmount(g)} ${g.name}`.trim()).join('\n'))}</textarea></div>
       <div><label for="r-steps">Zubereitung, ein Absatz je Schritt</label>${d ? '' : clipButton('r-steps')}<textarea id="r-steps" placeholder="Zwiebel würfeln und anbraten.\n\nLinsen und Brühe dazugeben.">${esc((d ? d.steps : r?.steps || []).join('\n\n'))}</textarea></div></form>
@@ -943,7 +997,7 @@ const SHEETS = {
     return ['Selbst Angelegtes', (part('Artikel', 'Löschen entfernt sie überall, auch von der Liste und aus dem Inventar.', names.map(n => row('forget', n.key, n.name, pic(n), where(n.key) ? `Steht ${where(n.key)}` : 'Steht nirgends mehr, die App kennt es nur noch')))
       + part('Abteilungen', 'Artikel darin sortiert die App danach wieder selbst ein.', S.custom.map(c => row('drop-cat', c.id, c.name, `<span class="pic-of" style="background:var(--g-${c.group})">${catIcon(c.id)}</span>`, '', `<button class="icon" data-do="cat-edit" data-arg="${esc(c.id)}" aria-label="${esc(c.name)} bearbeiten">${ui('edit')}</button>`)))) || '<p>Du hast noch nichts Eigenes angelegt. Artikel, die die App nicht kennt, und eigene Abteilungen erscheinen hier.</p>', '<button class="btn" data-do="close">Fertig</button>'];
   },
-  export: () => ['Sicherung', `<p>Kopiere den Text und bewahre ihn auf, zum Beispiel in einer Notiz.</p><textarea id="backup" readonly aria-label="Sicherung">${esc(JSON.stringify(S))}</textarea>`, '<button class="btn" data-do="copy-backup">Text kopieren</button>'],
+  export: () => ['Sicherung', `<p>Kopiere den Text und bewahre ihn auf, zum Beispiel in einer Notiz.${S.recipes.some(r => hasPhoto(r.photo)) ? ' Die Bilder deiner Rezepte passen nicht hinein.' : ''}</p><textarea id="backup" readonly aria-label="Sicherung">${esc(JSON.stringify(S))}</textarea>`, '<button class="btn" data-do="copy-backup">Text kopieren</button>'],
   import: () => ['Sicherung einspielen', `<p>Füge den kopierten Text ein. Deine jetzigen Daten werden dabei ersetzt.</p>${clipButton('backup')}<textarea id="backup" aria-label="Sicherung"></textarea>`, '<button class="btn" data-do="import-run">Daten ersetzen</button>'],
   damaged: () => ['Daten nicht lesbar', `<p>Deine gespeicherten Daten sind beschädigt, deshalb startet die App leer. Kopiere diesen Text und bewahre ihn auf, damit sich vielleicht noch etwas retten lässt.</p><textarea id="backup" readonly aria-label="Beschädigte Daten">${esc(damaged)}</textarea>`, '<button class="btn line" data-do="close">Leer beginnen</button><button class="btn" data-do="copy-backup" data-arg="Text kopiert">Text kopieren</button>'],
   confirm: () => [sheetData.title, `<p>${esc(sheetData.text)}</p>${sheetData.more || ''}`, `<button class="btn line" data-do="close">Abbrechen</button><button class="btn danger" data-do="confirm-yes">${esc(sheetData.yes)}</button>`],
@@ -957,7 +1011,7 @@ function parcel() {
     const one = recipes.length === 1; const heading = one ? 'Rezept teilen' : 'Alle Rezepte teilen'; const text = exportRecipes(recipes);
     if (toFile(text).length > MAX_FILE) return { heading, none: 'Für eine einzige Datei sind das zu viele Rezepte. Teile sie einzeln, dafür öffne ein Rezept und tippe auf „Rezept teilen“.' };
     return { heading, file: fileName(one ? `Rezept ${recipes[0].name}` : `Rezepte ${today()}`), text,
-      info: `Wer die App auch hat, tippt die Datei an und übernimmt ${one ? `„${esc(recipes[0].name)}“` : `die ${recipes.length} Rezepte oder einzelne davon`}. Enthalten sind Zutaten und Zubereitung, nicht deine Liste und dein Wochenplan.` };
+      info: `Wer die App auch hat, tippt die Datei an und übernimmt ${one ? `„${esc(recipes[0].name)}“` : `die ${recipes.length} Rezepte oder einzelne davon`}. Enthalten sind Zutaten und Zubereitung, nicht deine ${recipes.some(r => hasPhoto(r.photo)) ? 'Bilder, deine ' : ''}Liste und dein Wochenplan.` };
   }
   if (kind) {
     const list = kind === 'liste'; const n = toShare(S, kind).length; const heading = list ? 'Einkaufsliste teilen' : 'Inventar teilen';
@@ -1279,7 +1333,10 @@ const DO = {
   'recipe-clear': () => { const r = recipeBy(sheetData.id); closeSheet(); DO['recipe-off'](r.id); },
   'recipe-off': id => { const r = recipeBy(id); undoable(`${r.name} von der Liste genommen`, () => L.setRecipe(S, r, 0)); },
   'recipe-toggle': id => { const r = recipeBy(id); if (S.onList[id]) return DO['recipe-off'](id); L.setRecipe(S, r, r.portions, []); save(); render(); toast(`${r.name} steht auf der Liste`, () => DO.recipe(id), 'Zutaten abwählen'); },
-  'recipe-edit': id => { draft = null; openSheet('recipeEdit', id || null); },
+  'photo-pick': pickPhoto,
+  'photo-drop': () => { Object.assign(shot, { pic: null, changed: true }); showPhoto(); },
+  'photo-web': () => { const { url } = recipeBy(sheetData); loadPhoto(async () => webPhoto(imageUrls(readRecipe((await native.Seite.get({ url })).data)?.images || [], url))); },
+  'recipe-edit': id => { draft = null; shot = {}; openSheet('recipeEdit', id || null); },
   'recipe-delete': id => { const r = recipeBy(id); closeSheet(); undoable(`${r.name} gelöscht`, () => L.deleteRecipe(S, id)); },
 
   'choose-market': () => (S.stores.length ? openSheet('chooseMarket') : DO['new-market']()),
@@ -1339,7 +1396,7 @@ const DO = {
       <div><h3>Das bleibt</h3><ul class="plain"><li>Dein gewähltes Aussehen und die Größe</li></ul></div>
       <p class="notice">Das lässt sich nicht rückgängig machen. Mit einer Sicherung kannst du deine Daten später wieder einspielen.</p>
       <button class="btn line" data-do="export">Erst Sicherung kopieren</button>`,
-    run: () => { const { theme, size } = S.opts; S = L.fresh(); Object.assign(S.opts, { theme, size }); view = 'liste'; damaged = ''; forgetImports(); erase(`${KEY}.beschaedigt`).catch(() => toast('Eine alte Kopie beschädigter Daten ließ sich nicht löschen.')); save(); render(); } }),
+    run: () => { const { theme, size } = S.opts; S = L.fresh(); Object.assign(S.opts, { theme, size }); view = 'liste'; damaged = ''; forgetImports(); tidyPhotos(); erase(`${KEY}.beschaedigt`).catch(() => toast('Eine alte Kopie beschädigter Daten ließ sich nicht löschen.')); save(); render(); } }),
   'confirm-yes': () => { const { run } = sheetData; closeSheet(); run(); },
 
   undo: () => travel(editor.undo, editor.redo),
@@ -1479,8 +1536,8 @@ document.addEventListener('submit', e => {
   if (kind === 'recipe') {
     const text = $('#r-text').value;
     if (!parseIngredients(text).length) return toast('Trage mindestens eine Zutat ein.');
-    const r = L.saveRecipe(S, sheetData, { name: $('#r-name').value, portions: Number($('#r-portions').value), text, steps: $('#r-steps').value, url: sheetData ? '' : draft?.url });
-    draft = null;
+    const r = L.saveRecipe(S, sheetData, { name: $('#r-name').value, portions: Number($('#r-portions').value), text, steps: $('#r-steps').value, url: sheetData ? '' : draft?.url, photo: shot.changed ? (shot.pic ? putPhoto(shot.pic) : '') : undefined });
+    draft = null; if (shot.busy) shot.later = r.id;
     save(); render();
     if (view === 'kochen' && cooking()?.r.id === r.id) closeSheet(); else DO.recipe(r.id);
     toast('Rezept gespeichert');
@@ -1512,11 +1569,13 @@ native?.App?.addListener?.('backButton', () => {
   else native.App.minimizeApp?.();
 });
 
-const saved = await load(); await loadImports();
+const saved = await load(); await loadImports(); await openPhotos();
 // In der Vorschau bekommen schon gespeicherte Beispielrezepte ihre Zubereitung nachgereicht
 if (saved && document.documentElement.dataset.demo != null) for (const x of saved.recipes) if (!x.steps.length && DEMO_STEPS[x.name]) x.steps = L.parseSteps(DEMO_STEPS[x.name]);
 if (saved?.cook && !saved.cook.done.length) saved.cook = null;
 S = saved || (document.documentElement.dataset.demo != null ? demo() : L.fresh());
+// Bilder gelöschter Rezepte aufräumen. Erst beim Start, denn bis dahin lässt sich das Löschen rückgängig machen.
+if (saved) tidyPhotos(new Set([...S.recipes.map(r => r.photo), ...(JSON.stringify(imports).match(/"photo":"[\w-]+"/g) || []).map(x => x.slice(9, -1))]));
 render();
 if (damaged) openSheet('damaged');
 native?.Datei?.addListener('incoming', takeIncoming);

@@ -35,6 +35,8 @@ const portionsFrom = v => {
   }
   return null;
 };
+// Bilder stehen als Adresse, als Liste oder als ImageObject da
+const imagesFrom = v => list(v).slice(0, 10).map(x => (typeof x === 'string' ? x : x?.url ?? x?.contentUrl)).map(x => (typeof x === 'string' ? decode(short(x)).trim() : '')).filter(Boolean);
 const ingredientsFrom = v => list(v).flatMap(x => (typeof x === 'string' ? short(x).split(/\r?\n|<br\s*\/?>/i) : [x?.name ?? x?.text ?? '']))
   .map(plain).filter(t => /[a-zäöüß]/i.test(t) && t.length < 200);
 
@@ -75,7 +77,7 @@ function microdata(html) {
     return out;
   };
   const ingredients = ingredientsFrom([...values('recipeIngredient'), ...values('ingredients')].map(v => v.replace(/\n/g, ' ')));
-  return ingredients.length ? { ingredients, portions: portionsFrom(values('recipeYield')), steps: tidySteps(stepsFrom(values('recipeInstructions'))) } : null;
+  return ingredients.length ? { ingredients, images: [], portions: portionsFrom(values('recipeYield')), steps: tidySteps(stepsFrom(values('recipeInstructions'))) } : null;
 }
 
 // Inhalte aller <script type="application/ld+json">
@@ -121,18 +123,20 @@ function streamedBlocks(html) {
   return out;
 }
 
-/** { name, portions, ingredients: [Zeilen], steps: [Schritte] } oder null, wenn die Seite kein lesbares Rezept enthält */
+/** { name, portions, ingredients: [Zeilen], steps: [Schritte], images: [Adressen] } oder null, wenn die Seite kein lesbares Rezept enthält */
 export function readRecipe(html) {
   html = String(html ?? '').slice(0, MAX_PAGE);
   const read = blocks => blocks
     .flatMap(text => findRecipes(parseJson(text)))
-    .map(r => ({ name: plain(list(r.name)[0]), portions: portionsFrom(r.recipeYield ?? r.yield), ingredients: ingredientsFrom(r.recipeIngredient ?? r.ingredients), steps: tidySteps(stepsFrom(r.recipeInstructions)) }))
+    .map(r => ({ name: plain(list(r.name)[0]), images: imagesFrom(r.image), portions: portionsFrom(r.recipeYield ?? r.yield), ingredients: ingredientsFrom(r.recipeIngredient ?? r.ingredients), steps: tidySteps(stepsFrom(r.recipeInstructions)) }))
     .filter(r => r.ingredients.length).sort((a, b) => b.ingredients.length - a.ingredients.length);
   const best = read(jsonBlocks(html))[0] || microdata(html) || read(streamedBlocks(html))[0];
   if (!best) return null;
   const head = html.slice(0, 300000);
   const title = head.match(/<meta[^<>]{1,300}og:title["'][^<>]{0,40}content\s*=\s*"([^"<>]{0,300})"/i)?.[1] || head.match(/<h1\b[^<>]{0,400}>([\s\S]{0,1000}?)<\/h1>/i)?.[1] || head.match(/<title\b[^<>]{0,200}>([^<]{0,300})<\/title>/i)?.[1] || '';
-  return { name: (best.name || plain(title).split(/\s[|–-]\s/)[0]).slice(0, 80), portions: best.portions, ingredients: best.ingredients.slice(0, 100), steps: best.steps };
+  // Das Vorschaubild, das die Seite beim Teilen zeigt
+  const shared = (head.match(/<meta\b[^<>]{1,1500}>/gi) || []).filter(m => /["'](?:og:image(?::secure_url)?|twitter:image)["']/i.test(m)).map(m => m.match(/\bcontent\s*=\s*(?:"([^"]*)"|'([^']*)')/i)).map(m => m?.[1] ?? m?.[2]);
+  return { name: (best.name || plain(title).split(/\s[|–-]\s/)[0]).slice(0, 80), portions: best.portions, ingredients: best.ingredients.slice(0, 100), steps: best.steps, images: [...new Set([...best.images, ...imagesFrom(shared.filter(Boolean))])] };
 }
 
 // Satzzeichen hinter dem Link gehören nicht dazu, eine Klammer nur, wenn sie im Link auch aufgeht
@@ -147,11 +151,16 @@ export function findUrl(text) {
   text = String(text ?? '').slice(0, 5000);
   const raw = text.match(/https?:\/\/[^\s<>"']+/i)?.[0] || text.trim().match(/^(?:www\.)?[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:\/\S*)?$/i)?.[0];
   if (!raw) return null;
+  return safeUrl(/^https?:/i.test(raw) ? trimmed(raw) : `https://${raw}`);
+}
+function safeUrl(raw, page) {
   try {
-    const url = new URL(/^https?:/i.test(raw) ? trimmed(raw) : `https://${raw}`);
+    const url = new URL(raw, page); if (!/^https?:$/.test(url.protocol)) return null;
     url.protocol = 'https:'; url.username = ''; url.password = '';
     // Nur echte Webseiten, keine Geräte im eigenen Netz
     return /\.[a-z]{2,}$/i.test(url.hostname) && !/(\.(local|localhost|internal|lan|home|arpa)|(^|\.)(fritz\.(box|nas)|speedport\.ip|(easy|o2|congstar)\.box))$/i.test(url.hostname) ? url.href : null;
   } catch { return null; }
 }
+/** Adressen der Bilder, wie sie sich laden lassen. Höchstens drei, damit ein Rezept nicht ewig lädt. */
+export const imageUrls = (images, page) => [...new Set(images.map(x => safeUrl(x, page)).filter(Boolean))].slice(0, 3);
 export const siteOf = url => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; } };
