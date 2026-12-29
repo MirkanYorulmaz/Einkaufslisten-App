@@ -24,9 +24,28 @@ test('Beim Eintragen einteilen, der getippte Text bleibt stehen', async t => {
 });
 
 test('Reihenfolge wählen, sie bleibt nach dem Neustart', async t => {
-  const { page, tab } = await open(t); await tab('Rezepte'); assert.deepEqual(await names(page), ['Rote Linsensuppe', 'Spaghetti Bolognese', 'Pfannkuchen']);
+  const { page, tab } = await open(t); await tab('Rezepte'); await page.click('[data-do=recipe-toggle]'); assert.deepEqual(await names(page), ['Rote Linsensuppe', 'Spaghetti Bolognese', 'Pfannkuchen']);
   await page.click('[data-do=recipe-sort]'); await page.click('text=Neueste zuerst'); assert.equal((await names(page))[0], 'Pfannkuchen');
   await page.click('[data-do=recipe-sort]'); await page.click('text=A bis Z'); assert.deepEqual(await names(page), ['Pfannkuchen', 'Rote Linsensuppe', 'Spaghetti Bolognese']);
   await page.reload(); await page.waitForSelector('nav'); await tab('Rezepte'); assert.equal((await names(page))[0], 'Pfannkuchen'); assert.match(await page.innerText('[data-do=recipe-sort]'), /A bis Z/);
-  await tab('Kochen'); assert.match(await page.innerText('#app'), /Weitere Rezepte[\s\S]*Pfannkuchen[\s\S]*Spaghetti/);
+  await tab('Kochen'); assert.match(await page.innerText('#app'), /Deine Rezepte[\s\S]*Pfannkuchen[\s\S]*Spaghetti/);
+});
+
+test('Ausgewählte Rezepte stehen oben, beim Herausnehmen gehen ihre Zutaten von der Liste', async t => {
+  const rec = (id, ings) => ({ id, name: `Gericht ${id}`, portions: 2, ings: ings.map(([n, name]) => ({ name, n, u: '' })), steps: [], url: '' });
+  const recipes = [...Array.from({ length: 20 }, (_, i) => rec(`r${i}`, [[1, 'Ei']])), rec('a', [[2, 'Zwiebeln'], [3, 'Möhren'], [1, 'Gurke']]), rec('b', [[1, 'Zwiebel'], [1, 'Lauch']]), rec('c', [[1, 'Kohl']])];
+  const { page, tab, add, state, toast } = await open(t, { state: { v: 1, recipes } }); await add('4 Möhren'); await tab('Rezepte');
+  const card = n => page.locator('.card', { has: page.locator(`b:text-is("Gericht ${n}")`) }); const flip = n => card(n).locator('[data-do=recipe-toggle]').click();
+  const list = async () => Object.fromEntries((await state()).items.map(i => [i.key, i.parts.reduce((n, p) => n + p.n, 0)]));
+  const has = (l, start) => Object.entries(l).find(([k]) => k.startsWith(start))?.[1];
+  assert.equal(await page.locator('main h3').count(), 0); await card('b').scrollIntoViewIfNeeded(); await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight / 2)); await card('b').scrollIntoViewIfNeeded(); const top = async n => (await card(n).boundingBox()).y;
+  const before = await top('b'); await flip('a'); assert.ok(Math.abs(await top('b') - before) < 2, 'das nächste Rezept bleibt an seinem Platz'); await flip('b');
+  assert.deepEqual((await names(page)).slice(0, 3), ['Gericht a', 'Gericht b', 'Gericht r0']); assert.deepEqual(await page.locator('main h3').allInnerTexts(), ['Auf der Einkaufsliste', 'Weitere Rezepte']);
+  const both = await list(); assert.deepEqual([has(both, 'zwiebel'), has(both, 'm'), Object.keys(both).length], [3, 7, 4]);
+  await flip('a'); assert.match(await toast(), /von der Liste genommen \|/); const one = await list(); assert.deepEqual([has(one, 'zwiebel'), has(one, 'm'), Object.keys(one).length], [1, 4, 3], 'geteilte Zwiebel und eigene Möhren bleiben, die Gurke ist weg');
+  await flip('b'); assert.equal(Object.keys(await list()).length, 1); assert.equal((await names(page))[0], 'Gericht r0');
+  // Aus dem Wochenplan zählt auch, seine Zutaten bleiben beim Herunternehmen und gehen mit dem Plan
+  await card('c').locator('.open').click(); await page.click('text=In den Wochenplan'); await page.click('[data-do=meal-to] >> nth=0'); assert.equal((await names(page))[0], 'Gericht c');
+  await flip('c'); assert.equal(has(await list(), 'k'), 2); await flip('c'); assert.match(await toast(), /Was der Wochenplan braucht, bleibt/); assert.equal(has(await list(), 'k'), 1);
+  await page.click('[data-do=week][data-arg="1"]'); await page.click('.meal'); await page.click('text=Aus dem Plan'); assert.equal(Object.keys(await list()).length, 1);
 });
