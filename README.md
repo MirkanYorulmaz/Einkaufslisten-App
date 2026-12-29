@@ -12,9 +12,10 @@ Einkaufsliste für Android, die deinen Supermarkt kennt: Sie sortiert die Artike
 - **Kochen:** Zubereitung Schritt für Schritt mit umgerechneten Mengen.
 - **Märkte:** Für jeden Supermarkt Regale, Eingang und Kasse einzeichnen, auf Wunsch ausgehend von einer Vorlage. Am Regal selbst lässt sich auswählen, welche Artikel dort stehen, zum Beispiel bei zwei Gemüseregalen. Pläne lassen sich duplizieren und als Datei teilen, zum Beispiel per WhatsApp. Wer die App hat, tippt die Datei an und importiert sie.
 - **Einkauf:** Liste in Laufreihenfolge abhaken, mit Weg auf dem Plan. Ab deinem Standort wird laufend neu geplant.
+- **Historie:** Beim Beenden lässt sich der Einkauf übernehmen, auf Wunsch mit fotografiertem Kassenbon oder Screenshot. Die App liest den Endbetrag ab. Datum, Markt, Artikel und Betrag stehen im Reiter „Historie“ und lassen sich dort ändern. Ein Diagramm zeigt die Ausgaben je Tag, Woche, Monat oder Jahr, aufgeteilt nach Markt.
 - **Teilen:** Einkaufsliste, Inventar und Rezepte (einzeln oder alle zusammen) lassen sich wie Märkte als Datei verschicken, speichern und importieren. Steht etwas doppelt da, entscheidest du: Mengen addieren oder so lassen, im Inventar deine oder die neuen Angaben, bei Rezepten deins behalten, ersetzen oder beide behalten. Der letzte Import lässt sich auch später zurücknehmen und wiederholen.
 
-Alles bleibt auf dem Gerät. Die App braucht kein Konto. Internet nutzt sie nur, wenn du ein Rezept oder sein Bild von einer Webseite lädst; beides wird direkt vom Handy abgerufen. Das Mikrofon fragt sie erst an, wenn du die Spracheingabe antippst. Das Gesprochene wertet die Spracherkennung des Handys aus, je nach Gerät auf dem Handy oder beim Anbieter (Google, Samsung).
+Alles bleibt auf dem Gerät. Die App braucht kein Konto. Internet nutzt sie nur, wenn du ein Rezept oder sein Bild von einer Webseite lädst; beides wird direkt vom Handy abgerufen. Kassenbons liest sie ohne Internet direkt auf dem Handy, mit der Texterkennung ML Kit von Google, die in der App steckt; deren Nutzungsstatistik wird nicht verschickt. Das Mikrofon fragt sie erst an, wenn du die Spracheingabe antippst. Das Gesprochene wertet die Spracherkennung des Handys aus, je nach Gerät auf dem Handy oder beim Anbieter (Google, Samsung).
 
 ## Wie der Weg berechnet wird
 
@@ -43,7 +44,9 @@ Für die Oberflächentests muss Chrome installiert sein. GitHub führt alle Test
 | `www/js/shelf.js` | Artikel einem Regal zuordnen |
 | `www/js/shape.js` | Lage gerader und schräger Regale |
 | `www/js/webrecipe.js` | Rezepte aus Webseiten lesen (schema.org) |
-| `www/js/photo.js` | Fotos zu Rezepten verkleinern und auf dem Gerät speichern |
+| `www/js/photo.js` | Fotos zu Rezepten und Kassenbons verkleinern und auf dem Gerät speichern |
+| `www/js/receipt.js` | Endbetrag aus dem gelesenen Kassenbon heraussuchen |
+| `www/js/spending.js` | Historie der Einkäufe und Summen für das Diagramm |
 | `www/js/share.js` | Märkte, Inventar, Liste und Rezepte teilen und importieren |
 | `www/js/history.js` | Letzten Import zurücknehmen und wiederholen |
 | `www/js/parse.js` | Mengen und eingefügter Text |
@@ -55,6 +58,6 @@ Für die Oberflächentests muss Chrome installiert sein. GitHub führt alle Test
 
 GitHub baut bei jeder Änderung an `main` eine APK. Mit den Secrets `KEYSTORE_BASE64` und `KEYSTORE_PASSWORD` (Alias `laufliste`) wird sie signiert und unter „Releases“ veröffentlicht. Ohne die Secrets entsteht eine Test-APK mit wechselndem Schlüssel; vor jeder neuen Version muss die alte dann deinstalliert werden.
 
-Die eigenen Android-Bausteine liegen in `native/`: `DateiPlugin` verschickt und speichert Dateien und nimmt sie entgegen, wenn die App mit einer Datei geöffnet wird. `SeitePlugin` lädt Rezeptseiten, höchstens 4 MB, und ihre Bilder, höchstens 8 MB. `.github/prepare-android.sh` kopiert sie in das frisch erzeugte Android-Projekt.
+Die eigenen Android-Bausteine liegen in `native/`: `DateiPlugin` verschickt und speichert Dateien und nimmt sie entgegen, wenn die App mit einer Datei geöffnet wird. `SeitePlugin` lädt Rezeptseiten, höchstens 4 MB, und ihre Bilder, höchstens 8 MB. `BonPlugin` liest den Text auf Kassenbons. `.github/prepare-android.sh` kopiert sie in das frisch erzeugte Android-Projekt.
 
 Schriften: Gabarito und Young Serif, beide unter der SIL Open Font License (`www/fonts`).

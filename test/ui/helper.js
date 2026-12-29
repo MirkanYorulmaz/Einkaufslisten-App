@@ -35,6 +35,7 @@ function androidMock({ clip, page, saved, broken, speech, file }) {
     Clipboard: { read: async () => { if (window.clipText == null) throw new Error('leer'); return { type: 'text/plain', value: window.clipText }; } },
     Seite: { get: async o => { calls.push(['http', o]); const a = window.pageAnswer; if (a?.wait) await new Promise(r => setTimeout(r, a.wait)); if (!a || a.fail) throw new Error('offline'); return a; },
       image: async o => { calls.push(['image', o]); const a = window.imageAnswer; if (a?.wait) await new Promise(r => setTimeout(r, a.wait)); if (!a?.data) throw new Error('offline'); return { data: a.data }; } },
+    Bon: { read: async o => { calls.push(['bon', o]); const a = window.bonAnswer; if (a?.wait) await new Promise(r => setTimeout(r, a.wait)); if (!a) throw new Error('unlesbar'); return a; } },
     Datei: {
       send: async o => { calls.push(['send', o]); if (window.sendFails) throw new Error('voll'); }, save: async o => { calls.push(['save', o]); if (window.sendFails) throw new Error('voll'); return { saved: !window.saveCancelled }; },
       take: async () => { const a = window.incoming || {}; window.incoming = null; return a; }, addListener: (n, f) => { window.openFile = a => { window.incoming = a; return f(); }; },

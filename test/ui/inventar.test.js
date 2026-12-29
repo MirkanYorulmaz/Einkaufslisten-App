@@ -15,7 +15,7 @@ test('Was fehlt, steht auf der Liste und ist nach dem Einkauf wieder da', async 
   await e.need('Zahnpasta').click(); assert.equal(await e.need('Zahnpasta').getAttribute('aria-pressed'), 'true'); assert.match(await e.need('Zahnpasta').innerText(), /Fehlt, steht auf der Liste/); assert.ok((await e.names()).includes('Zahnpasta'));
   await e.need('Zahnpasta').click(); assert.ok(!(await e.names()).includes('Zahnpasta')); assert.equal(await e.toast(), 'Zahnpasta von der Liste genommen | Rückgängig'); await page.click('[data-do=toast-undo]'); assert.ok((await e.names()).includes('Zahnpasta'));
   await e.tab('Liste'); await page.click('[data-do=shop]'); await e.tick('Zahnpasta').click(); await page.click('.bar [data-do=leave]'); await e.tab('Inventar'); assert.match(await e.need('Zahnpasta').innerText(), /Liegt schon im Wagen/);
-  await e.tab('Liste'); await page.click('.both [data-do=finish]'); await e.tab('Inventar'); assert.equal(await e.need('Zahnpasta').innerText(), 'Zahnpasta');
+  await e.tab('Liste'); await page.click('.both [data-do=finish]'); await page.click('text=Nein danke'); await e.tab('Inventar'); assert.equal(await e.need('Zahnpasta').innerText(), 'Zahnpasta');
 });
 test('Suchen und ergänzen im selben Feld', async t => {
   const e = await enter(t); const { page } = e;

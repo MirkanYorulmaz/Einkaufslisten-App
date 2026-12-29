@@ -28,7 +28,7 @@ export function toggleTime(recipe, time) { recipe.times = timesOf(recipe.times.i
 
 export const fresh = () => ({
   v: 1, items: [], recipes: [], onList: table([]), stores: [], storeId: null, trip: false, cook: null,
-  learned: table([]), freq: table([]), custom: [], stock: [], plan: [], icons: table([]), opts: { theme: 'markthalle', frozenLast: false, bigMap: true, hold: 1000, size: 100, sort: 'alt' },
+  learned: table([]), freq: table([]), custom: [], stock: [], plan: [], trips: [], icons: table([]), opts: { theme: 'markthalle', frozenLast: false, bigMap: true, hold: 1000, size: 100, sort: 'alt' },
 });
 
 /** Farben für eigene Abteilungen. Es sind die der vorhandenen, damit sie in jedem Aussehen passen. */
@@ -411,6 +411,11 @@ export function clean(raw) {
   s.icons = dict(raw.icons, v => (typeof v === 'string' ? ident(v) || undefined : undefined));
   const dish = once('w');
   s.plan = arr(raw.plan).filter(m => isDay(m?.day)).slice(-600).map(m => ({ id: dish(m.id), day: m.day, r: s.recipes.find(r => r.id === m.r)?.id || '', name: str(m.name), n: int(m.n, 1, 99, 1), on: !!m.on, skip: arr(m.skip).map(k => str(k)).filter(Boolean) })).filter(m => m.r || m.name);
+  const tour = once('t');
+  s.trips = (Array.isArray(raw.trips) ? raw.trips.slice(-3000) : []).filter(t => isDay(t?.day)).map(t => ({
+    id: tour(t.id), day: t.day, store: ident(t.store), market: str(t.market), sum: Number.isFinite(t.sum) && t.sum >= 0 ? int(t.sum, 0, 9999999, 0) : null,
+    items: arr(t.items).map(i => ({ name: str(i?.name), cat: ident(i?.cat) || null, amount: str(i?.amount, 60) })).filter(i => i.name), ...(ident(t.photo) && { photo: ident(t.photo) }),
+  }));
   s.onList = dict(raw.onList, v => int(v, 1, 99, 0));
   for (const id of Object.keys(s.onList)) if (!s.recipes.some(r => r.id === id)) delete s.onList[id];
   if (s.recipes.some(x => x.id === raw.cook?.id)) s.cook = { id: raw.cook.id, n: int(raw.cook.n, 1, 99, 0) || null, done: arr(raw.cook.done).filter(Number.isInteger).slice(0, 60) };

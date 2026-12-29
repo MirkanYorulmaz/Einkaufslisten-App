@@ -3,9 +3,9 @@ import { parseList, parseAmounts, recognise, formatAmounts, formatAmount, stepAm
 import { plan, planOnce, unreachable } from './route.js';
 import * as L from './list.js';
 import { TEMPLATES, mirror } from './templates.js';
-import { demo, newStore, DEMO_STEPS, SAMPLE_PAGE, SAMPLE_PHOTO } from './demo.js';
+import { demo, demoTrips, newStore, DEMO_STEPS, SAMPLE_BILL, SAMPLE_PAGE, SAMPLE_PHOTO } from './demo.js';
 import { findUrl, imageUrls, readRecipe, siteOf } from './webrecipe.js';
-import { asDataUrl, bigPhoto, hasPhoto, keepPhoto, openPhotos, photoNow, shrink, thumbOf, tidyPhotos } from './photo.js';
+import { asDataUrl, bigPhoto, forReading, hasPhoto, keepPhoto, openPhotos, photoNow, shrink, thumbOf, tidyPhotos } from './photo.js';
 import { stretched, toLocal, turned } from './shape.js';
 import { dayMonth, dayName, nextDays, plusDays, shortDay, toDay, weekday } from './week.js';
 import { HOUSEHOLD } from './household.js';
@@ -15,6 +15,8 @@ import { mapSvg, mapInner } from './map.js';
 import { check } from './spell.js';
 import { exportMarkets, readMarkets, addMarkets, twinOf, toFile, fileName, toShare, exportList, readList, compare, mergeList, exportRecipes, readRecipes, compareRecipes, mergeRecipes } from './share.js';
 import { changes, replay } from './history.js';
+import { findTotal, money, plainMoney, readMoney, toRows } from './receipt.js';
+import { UNITS, addTrip, byMarket, marketOf, marketsIn, niceTop, sorted, spans, within } from './spending.js';
 import { allArticles, chosenAt, forRoute, offer, putAt, split, takeFrom } from './shelf.js';
 
 const $ = s => document.querySelector(s);
@@ -30,12 +32,13 @@ const read = async key => (native?.Preferences ? (await native.Preferences.get({
 const write = async (key, value) => { if (native?.Preferences) await native.Preferences.set({ key, value }); else localStorage.setItem(key, value); };
 const erase = async key => { if (native?.Preferences) await native.Preferences.remove({ key }); else localStorage.removeItem(key); };
 let locked = false;      // Lesen schlug fehl: nichts überschreiben
+let hadTrips = false;    // Stand kennt schon die Historie
 let damaged = '';        // Rohtext, falls die Daten nicht mehr lesbar sind
 async function load() {
   let raw;
   try { raw = await read(KEY); } catch { locked = !!native; return null; }
   if (!raw) return null;
-  try { return L.mend(L.clean(JSON.parse(raw))); } catch { damaged = raw; }
+  try { const old = JSON.parse(raw); hadTrips = !!old.trips; return L.mend(L.clean(old)); } catch { damaged = raw; }
   try { await write(`${KEY}.beschaedigt`, raw); } catch { /* der Rohtext steht noch im Fenster */ }
   return null;
 }
@@ -99,14 +102,14 @@ function render() {
   if (editor) return renderEditor();
   if (shopping) return renderShopping();
   app.className = '';
-  app.innerHTML = { liste: viewList, inventar: viewStock, rezepte: viewRecipes, maerkte: viewMarkets, kochen: viewCook }[view]() + tabs();
+  app.innerHTML = { liste: viewList, inventar: viewStock, rezepte: viewRecipes, maerkte: viewMarkets, kochen: viewCook, historie: viewTrips }[view]() + tabs();
   if (view === 'liste') refreshList();
   if (view === 'inventar') refreshStock();
   sharpen(app);
   app.querySelector('.needbox')?.addEventListener('toggle', e => { showNeeds = e.target.open; });
 }
 
-const tabs = () => `<nav class="tabs">${[['liste', 'list', 'Liste'], ['inventar', 'box', 'Inventar'], ['maerkte', 'shop', 'Märkte'], ['rezepte', 'book', 'Rezepte'], ['kochen', 'pot', 'Kochen']]
+const tabs = () => `<nav class="tabs">${[['liste', 'list', 'Liste'], ['inventar', 'box', 'Inventar'], ['maerkte', 'shop', 'Märkte'], ['rezepte', 'book', 'Rezepte'], ['kochen', 'pot', 'Kochen'], ['historie', 'bill', 'Historie']]
   .map(([v, i, t]) => `<button data-do="tab" data-arg="${v}"${view === v ? ' aria-current="page"' : ''}>${ui(i)}${t}</button>`).join('')}</nav>`;
 
 const transferButton = kind => `<button class="icon" data-do="transfer" data-arg="${kind}" aria-label="${kind === 'liste' ? 'Einkaufsliste' : 'Inventar'} teilen oder importieren">${ui('share')}</button>`;
@@ -123,7 +126,7 @@ const viewList = () => `
   <div class="start" id="start"></div>`;
 
 // Das Beispiel ersetzt alles, deshalb gibt es den Knopf nur, solange nichts Eigenes da ist
-const pristine = () => ![S.items, S.stores, S.recipes, S.stock, S.plan, S.custom, Object.keys(S.learned), Object.keys(S.icons)].some(x => x.length);
+const pristine = () => ![S.items, S.stores, S.recipes, S.stock, S.plan, S.trips, S.custom, Object.keys(S.learned), Object.keys(S.icons)].some(x => x.length);
 function refreshList() {
   if (view !== 'liste' || shopping || editor) return;
   const open = S.items.filter(i => !i.done); const done = S.items.filter(i => i.done);
@@ -465,6 +468,91 @@ function pickPhoto() {
   input.click();
 }
 
+// ---------- Historie ----------
+let unit = 'monat'; let back = 0; let bar = -1;   // Diagramm: Einheit, zurückgeblätterte Seiten, angetippter Balken
+let only = '';           // nur dieser Markt
+const HUES = 6;          // so viele Märkte haben eine eigene Farbe, der Rest teilt sich Grau
+const tripBy = id => S.trips.find(t => t.id === id);
+const hue = i => (i >= 0 && i < HUES ? `var(--c${i + 1})` : 'var(--c0)');
+const fullDay = day => `${dayName(day, today())}${dayName(day, today()).includes(',') ? day.slice(0, 4) : ''}`;
+
+function viewTrips() {
+  const markets = marketsIn(S); if (!markets.includes(only)) only = '';
+  const head = '<header class="head"><h1>Historie</h1><p>Deine erledigten Einkäufe und was sie gekostet haben.</p></header>';
+  if (!S.trips.length) return `${head}<main class="main"><div class="empty"><h2>Noch kein Einkauf</h2><p>Wenn du einen Einkauf beendest, fragt dich die App, ob er hier stehen soll. Den Endbetrag liest sie vom Kassenbon ab.</p></div></main>`;
+  const mine = S.trips.filter(t => !only || marketOf(S, t) === only);
+  const bars = spans(unit, today(), back).map(s => ({ ...s, parts: byMarket(S, within(mine, s.from, s.to), markets) }));
+  for (const b of bars) b.sum = b.parts.reduce((n, x) => n + x.sum, 0);
+  const picked = bars[bar]; const [from, to] = picked ? [picked.from, picked.to] : [bars[0].from, bars.at(-1).to];
+  const list = sorted(within(mine, from, to)); const open = list.filter(t => t.sum === null).length;
+  const parts = byMarket(S, list, markets); const total = parts.reduce((n, x) => n + x.sum, 0);
+  const top = niceTop(Math.max(...bars.map(b => b.sum))); const older = mine.some(t => t.day < bars[0].from);
+  const when = picked ? picked.name : unit === 'monat' || unit === 'jahr' ? `${bars[0].name} bis ${bars.at(-1).name}` : `${dayMonth(from)}${from.slice(0, 4)} bis ${dayMonth(to)}${to.slice(0, 4)}`;
+  const say = b => `${b.name}: ${b.sum ? `${money(b.sum)}${b.parts.map(x => `, ${x.market} ${money(x.sum)}`).join('')}` : 'keine Ausgaben'}`;
+  return `${head}<main class="main">
+    <section class="spend"><div class="units" role="group" aria-label="Balken je">${UNITS.map(([k, t]) => `<button data-do="unit" data-arg="${k}" aria-pressed="${unit === k}">${t}</button>`).join('')}</div>
+    ${markets.length > 1 ? `<div class="chips" role="group" aria-label="Nach Markt zeigen">${['', ...markets].map(m => `<button class="chip pick" data-do="only" data-arg="${esc(m)}" aria-pressed="${only === m}">${esc(m || 'Alle Märkte')}</button>`).join('')}</div>` : ''}
+    <div class="row weeknav"><button class="icon" data-do="page" data-arg="1" aria-label="Früher"${older ? '' : ' disabled'}>${ui('back')}</button><div class="grow" role="status"><b class="sum">${money(total)}</b><span class="soft small">${esc(when)}</span></div><button class="icon" data-do="page" data-arg="-1" aria-label="Später"${back ? '' : ' disabled'}>${ui('next')}</button></div>
+    <div class="chart ${unit}" role="group" aria-label="Ausgaben, ${UNITS.find(([k]) => k === unit)[1]}"><div class="axis" aria-hidden="true">${[2, 1, 0].map(k => `<span>${top * k / 200} €</span>`).join('')}</div>
+      <div class="bars">${bars.map((b, i) => `<button data-do="bar" data-arg="${i}" aria-pressed="${bar === i}" aria-label="${esc(say(b))}"><span class="col">${b.sum ? `<i style="height:${100 * b.sum / top}%">${b.parts.map(x => `<u style="flex-grow:${x.sum};background:${hue(markets.indexOf(x.market))}"></u>`).reverse().join('')}</i>` : ''}</span><small>${b.short}</small></button>`).join('')}</div></div>
+    ${unit === 'woche' ? '<p class="soft small">Die Zahlen unten sind Kalenderwochen.</p>' : ''}
+    <ul class="shares">${parts.sort((a, b) => b.sum - a.sum).map(x => `<li><i style="background:${hue(markets.indexOf(x.market))}"></i><span>${esc(x.market)}</span><b>${money(x.sum)}</b></li>`).join('')}</ul>
+    ${open ? `<p class="soft small">${plural(open, 'Einkauf hat', 'Einkäufe haben')} noch keinen Betrag. Tippe unten darauf, um ihn einzutragen.</p>` : ''}</section>
+    <section class="stack" style="gap:10px"><h2>${plural(list.length, 'Einkauf', 'Einkäufe')}</h2>${list.map(tripCard).join('') || '<p class="soft">In diesem Zeitraum hast du nichts eingetragen.</p>'}</section>
+  </main>`;
+}
+const tripCard = t => `<article class="card"><button class="open trip" data-do="trip" data-arg="${esc(t.id)}"><span class="row"><b class="grow">${esc(marketOf(S, t))}</b><b class="price">${t.sum === null ? '<span class="soft">ohne Betrag</span>' : money(t.sum)}</b></span><span class="soft">${esc(fullDay(t.day))}, ${plural(t.items.length, 'Artikel', 'Artikel')}</span><span class="note what">${esc(t.items.map(i => i.name).join(', '))}</span></button></article>`;
+
+// ---------- Kassenbon ----------
+let bill = {};           // im Formular: { pic, changed, busy, note }
+function showBill() {
+  const box = $('#bill'); if (!box) return;
+  const t = sheetName === 'trip' && tripBy(sheetData); const old = !bill.changed && t && hasPhoto(t.photo) ? t.photo : ''; const has = old || bill.pic;
+  box.innerHTML = (bill.busy ? '<p class="notice">Der Endbetrag wird gelesen …</p>' : bill.note ? `<p class="notice">${bill.note}</p>` : '')
+    + (has ? `<div class="photo slip"><img src="${esc(old ? photoNow(old) : bill.pic.big)}"${old ? ` data-photo="${esc(old)}"` : ''} alt="Kassenbon"></div>` : '')
+    + `<div class="row wrap"><button type="button" class="btn line small" data-do="bill-pick" data-arg="kamera">${ui('camera')}${has ? 'Neu fotografieren' : 'Kassenbon fotografieren'}</button><button type="button" class="btn line small" data-do="bill-pick">${ui('photo')}${has ? 'Anderer Screenshot' : 'Screenshot wählen'}</button>${has ? `<button type="button" class="btn danger small" data-do="bill-drop">${ui('trash')}Entfernen</button>` : ''}</div>`
+    + (!native && !has ? '<button type="button" class="btn line small" data-do="bill-sample">Mit einem Beispielbon ausprobieren</button>' : '');
+  sheet.querySelector('.sheet-foot .btn:last-child').disabled = !!bill.busy;
+  sharpen(box);
+}
+function pickBill(camera) {
+  const input = document.createElement('input'); input.type = 'file'; input.accept = 'image/*'; if (camera) input.capture = 'environment'; const mine = bill;
+  input.addEventListener('change', async () => {
+    const f = input.files[0]; if (!f) return;
+    try { if (f.size > 40e6) throw new Error('zu groß'); await useBill(mine, await asDataUrl(f)); } catch { toast('Dieses Bild lässt sich nicht öffnen. Nimm ein anderes oder mach einen Screenshot davon.'); }
+  });
+  input.click();
+}
+const patience = (job, ms) => Promise.race([job, new Promise((_, no) => { setTimeout(() => no(new Error('zu langsam')), ms); })]);
+/** Nimmt das Bild und trägt den Betrag ein. lines: schon gelesener Text, sonst liest ihn das Handy */
+async function useBill(mine, url, lines = null) {
+  const pic = await shrink(url, 1800); if (bill !== mine) return;   // Fenster inzwischen geschlossen
+  const turn = (mine.turn || 0) + 1; Object.assign(mine, { pic, changed: true, turn, note: '', busy: !!(lines || native) });
+  if (!mine.busy) { mine.note = 'Den Betrag kann erst die installierte App ablesen. Trage ihn hier selbst ein.'; return showBill(); }
+  showBill();
+  let found = null;
+  try { found = findTotal(toRows(lines || (await patience(forReading(url).then(data => native.Bon.read({ data })), 30000)).lines)); } catch { /* wie nichts gefunden */ }
+  if (bill !== mine || mine.turn !== turn) return;
+  mine.busy = false; const field = $('#t-sum');
+  mine.note = !found ? 'Auf dem Bild war kein Endbetrag zu erkennen. Trage ihn selbst ein oder nimm ein schärferes Bild.'
+    : found.sure ? `Erkannt: <b>${money(found.cents)}</b>. Stimmt das nicht, ändere es unten.` : `Vielleicht <b>${money(found.cents)}</b>? Die App ist nicht sicher, prüfe den Betrag bitte.`;
+  if (found) field.value = plainMoney(found.cents);
+  showBill(); field.scrollIntoView({ block: 'nearest' });
+}
+const billFields = t => `<div><b style="display:block;font-weight:600;margin-bottom:6px">Kassenbon</b><div id="bill" aria-live="polite"></div></div>
+  <div><label for="t-sum">Endbetrag in Euro</label><input id="t-sum" class="cash" inputmode="decimal" autocomplete="off" enterkeyhint="done" maxlength="12" placeholder="0,00" value="${plainMoney(t?.sum ?? null)}"></div>`;
+/** Betrag und Bild aus dem Formular, oder null bei einer unlesbaren Zahl */
+function readBill() {
+  const sum = readMoney($('#t-sum').value); if (sum === undefined) { toast('Schreibe den Betrag als Zahl, zum Beispiel 23,45.'); return null; }
+  return { sum, photo: bill.changed ? (bill.pic ? putPhoto(bill.pic) : '') : undefined };
+}
+function endTrip(entry) {
+  const left = S.items.filter(i => !i.done).length; closeSheet(); shopping = false; native?.KeepAwake?.allowSleep?.();
+  const rest = left ? `, ${left} Artikel bleiben auf der Liste` : '';
+  undoable(entry ? `In der Historie gespeichert${rest}` : left ? `Beendet${rest}` : 'Einkauf beendet, die Liste ist leer', () => { if (entry) addTrip(S, { ...entry, day: today(), store: market() }); L.finish(S); });
+  window.scrollTo(0, 0);
+}
+
 // ---------- Einkauf ----------
 function renderShopping() {
   const m = market(); const p = currentPlan(m); const at = i => S.items.indexOf(i);
@@ -722,7 +810,7 @@ function drawSheet() {
   sheet.innerHTML = `<div class="sheet-head"><h2 id="sheet-title">${esc(title)}</h2><button class="icon" data-do="close" aria-label="Schließen">${ui('x')}</button></div><div class="sheet-body">${body}</div>${foot ? `<div class="sheet-foot">${foot}</div>` : ''}`;
   sheet.querySelector('.sheet-body').scrollTop = top;
   if (sheetName === 'paste') refreshPaste();
-  if (sheetName === 'recipeEdit') showPhoto(); else sharpen(sheet);
+  if (sheetName === 'recipeEdit') showPhoto(); else if (['finish', 'trip'].includes(sheetName)) showBill(); else sharpen(sheet);
   if (sheetName === 'picture') showChosen();
   if (sheetName === 'catEdit') showLook();
   if (sheetName === 'settings') showHold();
@@ -880,6 +968,21 @@ const SHEETS = {
   route: () => [`Weg durch ${market().name}`, `${mapSvg(S, market(), { plan: shown, here: shown.here, first: shown.first, active: new Set(shown.stops.map(s => s.seg.id)), label: 'Plan mit deinem Weg' })}<p class="soft small">Kräftige Linie: Weg zum nächsten Halt. Blasse Linie: der Rest bis zur Kasse.${shown.here != null ? ' Der Punkt zeigt, wo du bist.' : ''}</p>`],
   more: () => ['Etwas vergessen?', `<form data-form="more"><label for="more-text">Artikel</label><div class="row"><input id="more-text" autocomplete="off" enterkeyhint="done" placeholder="Butter, 2 Zitronen"><button class="btn">Dazu</button></div></form><p class="soft">Der Weg wird ab deinem Standort neu berechnet.</p>`],
 
+  finish: () => {
+    const n = S.items.filter(i => i.done).length; const left = S.items.length - n;
+    return ['In die Historie übernehmen?', `<p>Möchtest du diesen Einkauf in deine Historie übernehmen? <b>${esc(market()?.name || 'Ohne Markt')}</b>, heute, ${plural(n, 'Artikel', 'Artikel')}.${left ? ` ${plural(left, 'Artikel bleibt', 'Artikel bleiben')} auf der Liste.` : ''}</p>
+      <form data-form="finish" id="finish-form" class="stack">${billFields()}</form><p class="soft small">Beides ist freiwillig und lässt sich später in der Historie nachtragen. Der Kassenbon bleibt auf deinem Handy.</p>`,
+      '<button class="btn line" data-do="finish-no">Nein danke</button><button class="btn" form="finish-form">Übernehmen</button>'];
+  },
+  trip: () => {
+    const t = tripBy(sheetData); const name = marketOf(S, t);
+    return [`Einkauf vom ${dayMonth(t.day)}${t.day.slice(0, 4)}`, `<form data-form="trip" id="trip-form" class="stack">${billFields(t)}
+      <div><label for="t-market">Markt</label><input id="t-market" maxlength="80" autocomplete="off" enterkeyhint="done" value="${esc(name)}">${S.stores.length ? `<div class="catlist" style="margin-top:8px">${S.stores.map(m => `<button type="button" class="chip" data-do="trip-market" data-arg="${esc(m.name)}">${esc(m.name)}</button>`).join('')}</div>` : ''}</div>
+      <div><label for="t-day">Datum</label><input id="t-day" type="date" required max="${today()}" value="${t.day}"></div></form>
+      <div><h3 style="margin-bottom:4px">${plural(t.items.length, 'Artikel', 'Artikel')}</h3><ul class="mine">${t.items.map(i => `<li>${pic(i)}<span class="grow"><b>${esc(i.name)}</b></span><span class="soft">${esc(i.amount)}</span></li>`).join('')}</ul></div>`,
+      `<button class="btn danger" data-do="trip-delete">${ui('trash')}Löschen</button><button class="btn" form="trip-form">Speichern</button>`];
+  },
+
   mealAdd: () => {
     const { day } = sheetData;
     return [`Was gibt es ${onDay(day)}?`, `<form data-form="meal" class="row"><input id="meal-text" maxlength="80" placeholder="Suchen oder frei eintragen" aria-label="Rezept suchen oder frei eintragen" autocomplete="off" enterkeyhint="done"><button class="btn small" id="meal-go" disabled>Eintragen</button></form>
@@ -1019,7 +1122,7 @@ const SHEETS = {
     <div class="row"><span class="grow"><b style="font-weight:600">Größe</b><br><span class="soft small">Schrift, Knöpfe und Bilder in der ganzen App.</span></span><div class="stepper size"><button class="icon" data-do="size" data-arg="-1" aria-label="Kleiner"${S.opts.size <= L.SIZE[0] ? ' disabled' : ''}>${ui('minus')}</button><b role="status">${S.opts.size} %</b><button class="icon" data-do="size" data-arg="1" aria-label="Größer"${S.opts.size >= L.SIZE[1] ? ' disabled' : ''}>${ui('plus')}</button></div></div>
     <button class="switch" role="switch" aria-checked="${S.opts.frozenLast}" data-do="frozen"><span><b style="font-weight:600">Tiefkühl zuletzt</b><br><span class="soft small">Gefrorenes kommt kurz vor der Kasse dran, auch wenn der Weg dadurch länger wird.</span></span><i></i></button>
     <div class="row"><span class="grow"><b style="font-weight:600">Gedrückt halten</b><br><span class="soft small">So lange hältst du im Marktplan ein Regal, bis das Menü aufgeht.</span></span><div class="stepper hold"><button class="icon" data-do="hold-time" data-arg="-1" aria-label="Kürzer halten">${ui('minus')}</button><label class="secs"><input id="hold-secs" inputmode="decimal" enterkeyhint="done" autocomplete="off" maxlength="5" aria-label="Haltedauer in Sekunden">s</label><button class="icon" data-do="hold-time" data-arg="1" aria-label="Länger halten">${ui('plus')}</button></div></div>
-    <div><h3>Sicherung</h3><p class="soft small" style="margin:2px 0 10px">Alles liegt nur auf diesem Gerät. Mit einer Sicherung nimmst du Liste, Inventar, Rezepte, Wochenplan und Märkte auf ein anderes mit.</p><div class="row wrap"><button class="btn line small" data-do="export">Sicherung kopieren</button><button class="btn line small" data-do="import">Sicherung einspielen</button></div></div>
+    <div><h3>Sicherung</h3><p class="soft small" style="margin:2px 0 10px">Alles liegt nur auf diesem Gerät. Mit einer Sicherung nimmst du Liste, Inventar, Rezepte, Wochenplan, Märkte und Historie auf ein anderes mit.</p><div class="row wrap"><button class="btn line small" data-do="export">Sicherung kopieren</button><button class="btn line small" data-do="import">Sicherung einspielen</button></div></div>
     <div><h3>Selbst Angelegtes</h3><p class="soft small" style="margin:2px 0 10px">Eigene Artikel und Abteilungen ansehen und löschen.</p><button class="btn line small" data-do="mine"${hasOwn() ? '' : ' disabled'}>${hasOwn() ? 'Verwalten' : 'Noch nichts angelegt'}</button></div>
     <button class="btn danger" data-do="wipe">App zurücksetzen</button>`],
   mine: () => {
@@ -1029,7 +1132,7 @@ const SHEETS = {
     return ['Selbst Angelegtes', (part('Artikel', 'Löschen entfernt sie überall, auch von der Liste und aus dem Inventar.', names.map(n => row('forget', n.key, n.name, pic(n), where(n.key) ? `Steht ${where(n.key)}` : 'Steht nirgends mehr, die App kennt es nur noch')))
       + part('Abteilungen', 'Artikel darin sortiert die App danach wieder selbst ein.', S.custom.map(c => row('drop-cat', c.id, c.name, `<span class="pic-of" style="background:var(--g-${c.group})">${catIcon(c.id)}</span>`, '', `<button class="icon" data-do="cat-edit" data-arg="${esc(c.id)}" aria-label="${esc(c.name)} bearbeiten">${ui('edit')}</button>`)))) || '<p>Du hast noch nichts Eigenes angelegt. Artikel, die die App nicht kennt, und eigene Abteilungen erscheinen hier.</p>', '<button class="btn" data-do="close">Fertig</button>'];
   },
-  export: () => ['Sicherung', `<p>Kopiere den Text und bewahre ihn auf, zum Beispiel in einer Notiz.${S.recipes.some(r => hasPhoto(r.photo)) ? ' Die Bilder deiner Rezepte passen nicht hinein.' : ''}</p><textarea id="backup" readonly aria-label="Sicherung">${esc(JSON.stringify(S))}</textarea>`, '<button class="btn" data-do="copy-backup">Text kopieren</button>'],
+  export: () => ['Sicherung', `<p>Kopiere den Text und bewahre ihn auf, zum Beispiel in einer Notiz.${S.recipes.some(r => hasPhoto(r.photo)) ? ' Die Bilder deiner Rezepte passen nicht hinein.' : ''}${S.trips.some(t => hasPhoto(t.photo)) ? ' Die Bilder deiner Kassenbons passen nicht hinein.' : ''}</p><textarea id="backup" readonly aria-label="Sicherung">${esc(JSON.stringify(S))}</textarea>`, '<button class="btn" data-do="copy-backup">Text kopieren</button>'],
   import: () => ['Sicherung einspielen', `<p>Füge den kopierten Text ein. Deine jetzigen Daten werden dabei ersetzt.</p>${clipButton('backup')}<textarea id="backup" aria-label="Sicherung"></textarea>`, '<button class="btn" data-do="import-run">Daten ersetzen</button>'],
   damaged: () => ['Daten nicht lesbar', `<p>Deine gespeicherten Daten sind beschädigt, deshalb startet die App leer. Kopiere diesen Text und bewahre ihn auf, damit sich vielleicht noch etwas retten lässt.</p><textarea id="backup" readonly aria-label="Beschädigte Daten">${esc(damaged)}</textarea>`, '<button class="btn line" data-do="close">Leer beginnen</button><button class="btn" data-do="copy-backup" data-arg="Text kopiert">Text kopieren</button>'],
   confirm: () => [sheetData.title, `<p>${esc(sheetData.text)}</p>${sheetData.more || ''}`, `<button class="btn line" data-do="close">Abbrechen</button><button class="btn danger" data-do="confirm-yes">${esc(sheetData.yes)}</button>`],
@@ -1228,7 +1331,7 @@ function stayAwake() { if (view === 'kochen' && cooking()) native?.KeepAwake?.ke
 
 // ---------- Aktionen ----------
 const DO = {
-  tab: v => { clearToast(); stockText = ''; if (v === 'rezepte' && view === v) week = false; weekStart = 0; if (v === 'kochen' && view === v) S.cook = null; view = v; stayAwake(); render(); window.scrollTo(0, 0); },
+  tab: v => { clearToast(); stockText = ''; if (v === 'rezepte' && view === v) week = false; weekStart = 0; if (v === 'kochen' && view === v) S.cook = null; if (v === 'historie') { back = 0; bar = -1; } view = v; stayAwake(); render(); window.scrollTo(0, 0); },
   close: closeSheet,
   settings: () => openSheet('settings'),
   looks: () => openSheet('looks'),
@@ -1437,7 +1540,7 @@ const DO = {
   zoom: () => { editor.zoom = !editor.zoom; $('.editbox').classList.toggle('zoomed', editor.zoom); drawEditor(); if (editor.zoom && sel()) showSelected(); },
   'market-delete': () => openSheet('confirm', { title: 'Markt löschen?', text: `${editor.store.name} und der eingezeichnete Plan werden gelöscht.`, yes: 'Markt löschen', run: () => { const id = editor.store.id; editor = null; S.stores = S.stores.filter(m => m.id !== id); if (S.storeId === id) S.storeId = S.stores[0]?.id || null; save(); render(); } }),
   wipe: () => openSheet('confirm', { title: 'App zurücksetzen?', text: 'Danach ist die App leer, wie beim ersten Start.', yes: 'Zurücksetzen',
-    more: `<div><h3>Das wird gelöscht</h3><ul class="plain"><li>Einkaufsliste und Inventar</li><li>Rezepte und Wochenplan</li><li>Märkte mit ihren Plänen</li><li>Eigene Artikel, Abteilungen und Bilder</li></ul></div>
+    more: `<div><h3>Das wird gelöscht</h3><ul class="plain"><li>Einkaufsliste und Inventar</li><li>Rezepte und Wochenplan</li><li>Märkte mit ihren Plänen</li><li>Historie mit Kassenbons</li><li>Eigene Artikel, Abteilungen und Bilder</li></ul></div>
       <div><h3>Das bleibt</h3><ul class="plain"><li>Dein gewähltes Aussehen und die Größe</li></ul></div>
       <p class="notice">Das lässt sich nicht rückgängig machen. Mit einer Sicherung kannst du deine Daten später wieder einspielen.</p>
       <button class="btn line" data-do="export">Erst Sicherung kopieren</button>`,
@@ -1494,7 +1597,19 @@ const DO = {
     }
     save(); render(); followNext(900);
   },
-  finish: () => { const left = S.items.filter(i => !i.done).length; shopping = false; native?.KeepAwake?.allowSleep?.(); undoable(left ? `Beendet, ${left} Artikel bleiben auf der Liste` : 'Einkauf beendet, die Liste ist leer', () => L.finish(S)); window.scrollTo(0, 0); },
+  // Ohne etwas im Wagen gibt es nichts zu merken
+  finish: () => { clearToast(); if (!S.items.some(i => i.done)) return endTrip(); bill = {}; openSheet('finish'); },
+  'finish-no': () => endTrip(),
+  'bill-pick': how => pickBill(how === 'kamera'),
+  'bill-drop': () => { Object.assign(bill, { pic: null, changed: true, busy: false, note: '', turn: (bill.turn || 0) + 1 }); showBill(); },
+  'bill-sample': () => useBill(bill, SAMPLE_BILL.url, SAMPLE_BILL.lines),
+  unit: k => { unit = k; back = 0; bar = -1; render(); },
+  only: m => { const at = app.querySelector('.spend .chips').scrollLeft; only = m; bar = -1; render(); app.querySelector('.spend .chips').scrollLeft = at; },
+  page: d => { back += Number(d); bar = -1; render(); },
+  bar: i => { bar = bar === Number(i) ? -1 : Number(i); render(); },
+  trip: id => { clearToast(); bill = {}; openSheet('trip', id); },
+  'trip-market': name => { $('#t-market').value = name; },
+  'trip-delete': () => { const id = sheetData; closeSheet(); undoable('Einkauf aus der Historie gelöscht', () => { S.trips = S.trips.filter(t => t.id !== id); }); },
 
   export: () => openSheet('export'),
   import: () => openSheet('import'),
@@ -1585,6 +1700,14 @@ document.addEventListener('submit', e => {
   if (kind === 'more') { const items = addText($('#more-text').value); if (items.length) { closeSheet(); save(); render(); toast(`${items.map(i => i.name).join(', ')} eingeplant`); } }
   if (kind === 'item') { if (applyItem()) { save(); render(); closeSheet(); } }
   if (kind === 'meal') { const text = $('#meal-text').value; const r = S.recipes.find(x => keyOf(x.name) === keyOf(text)); planMeal(sheetData.day, r ? { recipe: r } : { name: text }); }
+  if (kind === 'finish' && !bill.busy) { const entry = readBill(); if (entry) endTrip(entry); }
+  if (kind === 'trip' && !bill.busy) {
+    const entry = readBill(); if (!entry) return;
+    const t = tripBy(sheetData); const name = $('#t-market').value.trim(); const day = $('#t-day').value;
+    if (name !== marketOf(S, t)) Object.assign(t, { market: name, store: S.stores.find(m => m.name === name)?.id || '' });
+    Object.assign(t, { sum: entry.sum, day }); if (entry.photo) t.photo = entry.photo; else if (entry.photo === '') delete t.photo;
+    save(); render(); closeSheet(); toast('Einkauf gespeichert');
+  }
   if (kind === 'link') loadRecipe($('#link-text').value);
   if (kind === 'recipe') {
     const text = $('#r-text').value;
@@ -1627,9 +1750,10 @@ const saved = await load(); await loadImports(); await openPhotos();
 // In der Vorschau bekommen schon gespeicherte Beispielrezepte ihre Zubereitung nachgereicht
 if (saved && document.documentElement.dataset.demo != null) for (const x of saved.recipes) if (!x.steps.length && DEMO_STEPS[x.name]) x.steps = L.parseSteps(DEMO_STEPS[x.name]);
 if (saved?.cook && !saved.cook.done.length) saved.cook = null;
+if (saved && !hadTrips && document.documentElement.dataset.demo != null) saved.trips = demoTrips(saved.stores[0]);
 S = saved || (document.documentElement.dataset.demo != null ? demo() : L.fresh());
 // Bilder gelöschter Rezepte aufräumen. Erst beim Start, denn bis dahin lässt sich das Löschen rückgängig machen.
-if (saved) tidyPhotos(new Set([...S.recipes.map(r => r.photo), ...(JSON.stringify(imports).match(/"photo":"[\w-]+"/g) || []).map(x => x.slice(9, -1))]));
+if (saved) tidyPhotos(new Set([...[...S.recipes, ...S.trips].map(x => x.photo), ...(JSON.stringify(imports).match(/"photo":"[\w-]+"/g) || []).map(x => x.slice(9, -1))]));
 render();
 if (damaged) openSheet('damaged');
 native?.Datei?.addListener('incoming', takeIncoming);
