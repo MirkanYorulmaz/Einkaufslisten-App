@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { exportMarkets, readMarkets, addMarkets, toFile, fileName, exportList, readList, compare, mergeList, addedUp } from '../../www/js/share.js';
 import { demo, newStore } from '../../www/js/demo.js';
-import { addItems, addStock, fresh, saveRecipe, setRecipe, teach } from '../../www/js/list.js';
+import { addItems, addStock, fresh, ownCat, saveRecipe, setRecipe, teach } from '../../www/js/list.js';
 import { formatAmounts, parseList } from '../../www/js/parse.js';
 import { TEMPLATES } from '../../www/js/templates.js';
 
@@ -92,9 +92,17 @@ test('Inventar: Gleiches, Neues und Unterschiede bei Menge oder Abteilung', () =
 
 test('Große Listen gehen, Beschädigtes und Untergeschobenes nicht', () => {
   const big = n => { const s = fresh(); s.stock = Array.from({ length: n }, (_, i) => ({ id: `v${i}`, key: `ding ${i}q`, name: `Ding ${i}q`, cat: 'haushalt', n: null, u: '' })); return s; };
-  const target = fresh(); const start = Date.now(); assert.equal(mergeList(target, readList(target, exportList(big(1000), 'inventar'))).length, 1000); assert.ok(Date.now() - start < 5000, 'bleibt flüssig'); assert.deepEqual(readList(target, exportList(big(1001), 'inventar')), { broken: true });
+  const target = fresh(); const start = Date.now(); assert.equal(mergeList(target, readList(target, exportList(big(2000), 'inventar'))).length, 2000); assert.ok(Date.now() - start < 5000, 'bleibt flüssig'); assert.deepEqual(readList(target, exportList(big(2001), 'inventar')), { broken: true });
   const text = exportList(list('Milch'), 'liste'); assert.equal(readList(fresh(), 'Milch'), null); for (const bad of [text.slice(0, -3), 'LL2:abc.', `LL2:${btoa('["X",[],[]]')}.`, `LL2:${btoa('null')}.`]) assert.deepEqual(readList(fresh(), bad), { broken: true });
   const evil = readList(fresh(), `LL2:${btoa(JSON.stringify(['L', [['obst', 'Neu', 'x" onclick=', '<b>']], [['__proto__', 'constructor', '<i>', 1e99, 'Eimer', -4, 'g'], [7, 'a/b', {}], ['milch', 'obst', '', 1, ''], ['Milch', '', '', 2, '']]]))}.`);
   assert.deepEqual(evil.items.map(x => x.name), ['__proto__', 'milch']); assert.equal(evil.items[0].cat, null); assert.deepEqual(evil.items[0].amounts, [{ n: 99999, u: '' }]); assert.deepEqual(evil.items[1].amounts, [{ n: 3, u: '' }]);
   const s = fresh(); mergeList(s, evil); assert.equal(s.items.length, 2); assert.equal({}.name, undefined);
+});
+
+test('Teilen: viele Artikel, viele eigene Abteilungen und Kennzeichen im Namen', () => {
+  const many = fresh(); addStock(many, Array.from({ length: 2000 }, (_, i) => ({ name: `Zorb${i}` }))); assert.equal(readList(fresh(), exportList(many, 'inventar')).items.length, 2000);
+  const own = fresh(); own.custom = Array.from({ length: 40 }, (_, i) => ownCat({ id: `x${i}`, name: `Eigen${i}` })); addStock(own, own.custom.map((c, i) => ({ name: `Zorb${i}`, cat: c.id })));
+  const got = readList(fresh(), exportList(own, 'inventar')); assert.equal(got.custom.length, 40); assert.ok(got.items.every(i => i.cat));
+  const odd = fresh(); addItems(odd, [{ name: 'LL2: Milch' }]); assert.deepEqual(readList(fresh(), exportList(odd, 'liste')).items.map(i => i.name), ['LL2: Milch']);
+  odd.stores.push(newStore('LL1: Markt', TEMPLATES[0])); const { found, broken } = readMarkets(fresh(), exportMarkets(odd, odd.stores)); assert.deepEqual([found[0].store.name, broken], ['LL1: Markt', 0]);
 });

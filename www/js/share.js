@@ -11,7 +11,7 @@ const ownCats = (state, used) => state.custom.filter(c => used.has(c.id)).map(c 
 /** Eigene Abteilungen des anderen: gleichnamige zusammenführen, neue unter neuer Kennung anlegen */
 function bringCats(mine, own) {
   const custom = []; const ids = new Map();
-  for (const [id, label, group, icon] of own.slice(0, 30)) {
+  for (const [id, label, group, icon] of own.slice(0, 200)) {
     const known = [...mine, ...custom].find(c => keyOf(c.name) === keyOf(String(label)));
     const c = known || ownCat({ id: uid('x'), name: String(label), group, icon });
     if (!known) custom.push(c);
@@ -19,6 +19,9 @@ function bringCats(mine, own) {
   }
   return { custom, cat: id => ids.get(id) || (Object.hasOwn(CAT, id) ? id : null) };
 }
+
+// Steht das Kennzeichen des Codes zufällig in einem Namen, fände die App beim Lesen die falsche Stelle
+const readable = s => s.replace(/LL(?=[12]:)/g, 'LL ');
 
 /** Eine Zeile für Menschen, eine für die App. Der Punkt am Ende zeigt, dass nichts abgeschnitten wurde. */
 export function exportMarket(state, m) {
@@ -31,7 +34,7 @@ export function exportMarket(state, m) {
   // Eigene Abteilungen wären beim anderen leer, deshalb gehen ihre Artikel mit
   const taught = Object.entries(state.learned).filter(([, cat]) => own.some(([id]) => id === cat)).map(([key, cat]) => [state.freq[key]?.name || key, cat]);
   const shelves = m.shelves.map(s => [s.x, s.y, s.w, s.h, s.cats.join(' '), ...(s.a ? [s.a] : [])]);
-  return `Marktplan „${m.name}“ für die App Laufliste\nLL1:${encode([m.name, m.w, m.h, m.entry.x, m.entry.y, m.exit.x, m.exit.y, shelves, place, own, m.sample ? 1 : 0, taught])}.`;
+  return `Marktplan „${readable(m.name)}“ für die App Laufliste\nLL1:${encode([m.name, m.w, m.h, m.entry.x, m.entry.y, m.exit.x, m.exit.y, shelves, place, own, m.sample ? 1 : 0, taught])}.`;
 }
 export const exportMarkets = (state, stores) => stores.map(m => exportMarket(state, m)).join('\n\n');
 
@@ -91,7 +94,7 @@ export function addMarkets(state, found, replace = new Set()) {
 }
 
 // ---------- Inventar und Einkaufsliste ----------
-const MAX_ROWS = 1000;
+const MAX_ROWS = 2000;   // so viele fasst auch das Inventar
 const LISTS = { liste: 'L', inventar: 'I' };
 /** Was beim Teilen mitgeht: das ganze Inventar oder alles, was auf der Liste noch fehlt */
 export const toShare = (state, kind) => (kind === 'liste' ? state.items.filter(i => !i.done) : state.stock);
@@ -101,7 +104,7 @@ export function exportList(state, kind) {
   const list = toShare(state, kind); const amounts = x => (kind === 'liste' ? sumAmounts(x.parts) : x.n ? [{ n: x.n, u: x.u }] : []);
   const rows = list.map(x => [x.name, x.cat || '', state.icons[x.key] || '', ...amounts(x).flatMap(a => [a.n, a.u])]);
   const lines = list.map(x => `${kind === 'liste' ? formatAmounts(x.parts) : formatAmount(x)} ${x.name}`.trim());
-  return `${kind === 'liste' ? 'Einkaufsliste' : 'Inventar'} aus der App Laufliste\n${lines.join('\n')}\n\nLL2:${encode([LISTS[kind], ownCats(state, new Set(list.map(x => x.cat))), rows])}.`;
+  return `${kind === 'liste' ? 'Einkaufsliste' : 'Inventar'} aus der App Laufliste\n${readable(lines.join('\n'))}\n\nLL2:${encode([LISTS[kind], ownCats(state, new Set(list.map(x => x.cat))), rows])}.`;
 }
 
 /** Liest Inventar oder Einkaufsliste. null: nichts davon im Text. broken: abgeschnitten oder beschädigt */
