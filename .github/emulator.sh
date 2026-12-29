@@ -9,6 +9,10 @@ yes | "$tools/sdkmanager" --licenses > /dev/null || true
 export ANDROID_AVD_HOME="$HOME/.android/avd"
 mkdir -p "$ANDROID_AVD_HOME"
 echo no | "$tools/avdmanager" create avd --force --name test --package "$image" --device "$device"
+# Ohne Angabe will der Emulator über 7 GB Platz für seine Daten, so viel ist auf GitHub nicht immer frei
+config="$ANDROID_AVD_HOME/test.avd/config.ini"
+sed -i '/^disk.dataPartition.size/d' "$config"
+echo 'disk.dataPartition.size=2G' >> "$config"
 "$ANDROID_HOME/emulator/emulator" -avd test -no-window -no-audio -no-boot-anim -no-snapshot -no-metrics -gpu swiftshader_indirect -memory 3072 > emulator.log 2>&1 &
 emulator=$!
 trap 'kill "$emulator" 2> /dev/null || true' EXIT
