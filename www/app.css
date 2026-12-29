@@ -258,6 +258,7 @@ a{color:inherit;font-weight:600;text-underline-offset:3px}
 .line{display:flex;align-items:center;border-top:1px solid var(--line)}
 .line .icon{color:var(--soft);margin-right:-10px}
 h3+.line{border-top:0}
+.line:has(>.chip){flex-wrap:wrap}.line>.chip{margin:0 0 10px 42px}
 .notice{background:var(--mark);border-radius:16px;padding:14px 16px}
 details summary{min-height:48px;display:flex;align-items:center;font-weight:600;cursor:pointer}
 .finish{position:sticky;bottom:0;background:var(--bg);padding:12px 20px calc(12px + var(--safe-bottom));border-top:2px solid var(--line);z-index:3}
