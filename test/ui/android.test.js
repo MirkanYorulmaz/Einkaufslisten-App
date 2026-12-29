@@ -13,7 +13,7 @@ test('Display bleibt beim Einkaufen und Kochen an, sonst nicht', async t => {
   const { page, tab } = await open(t, { native: true }); const last = () => page.evaluate(() => window.calls.filter(c => ['wach', 'schlaf'].includes(c[0])).at(-1)?.[0]);
   await page.click('text=Einkauf starten'); assert.equal(await last(), 'wach'); await page.click('[data-do=leave]'); assert.equal(await last(), 'schlaf');
   await tab('Kochen'); assert.equal(await last(), 'schlaf'); await page.click('.dish >> nth=0'); assert.equal(await last(), 'wach'); await tab('Liste'); assert.equal(await last(), 'schlaf');
-  await page.click('text=Fortsetzen'); await page.click('.end'); assert.equal(await last(), 'schlaf');
+  await page.click('text=Fortsetzen'); await page.click('.end'); await page.click('text=Nein danke'); assert.equal(await last(), 'schlaf');
 });
 
 test('Leere Zwischenablage', async t => {

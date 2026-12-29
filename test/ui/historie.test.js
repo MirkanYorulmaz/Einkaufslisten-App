@@ -13,7 +13,7 @@ const cash = s => s.replace(/\s/g, ' ');
 
 test('Beenden fragt nach der Historie, der Betrag kommt vom fotografierten Bon', async t => {
   const { page, state, toast, calls } = await open(t, { native: true }); const before = (await state()).trips.length; await shopTwo(page);
-  assert.match(await page.innerText('#sheet'), /Mein Supermarkt, heute, 2 Artikel. 14 Artikel bleiben/); assert.equal((await state()).items.length, 16, 'noch nichts beendet');
+  assert.match(await page.innerText('#sheet'), /Mein Supermarkt, heute, 2 Artikel im Wagen/); assert.equal((await state()).items.length, 16, 'noch nichts beendet');
   await reads(page, [line('SUMME EUR', 100), line('28,94', 102, 300), line('Brot 3,00', 50)], 300);
   await page.evaluate(() => { const f = HTMLInputElement.prototype.click; HTMLInputElement.prototype.click = function () { window.capture = this.capture; return f.call(this); }; });
   await choose(page, file(await shot(page, 3000, 6000)), 'kamera'); assert.equal(await page.evaluate(() => window.capture), 'environment');
@@ -66,9 +66,17 @@ test('Diagramm: Einheiten, Markt, Balken, Blättern', async t => {
 
 test('Leere Historie, Vorschau mit Beispielbon, Zurücksetzen und Sicherung', async t => {
   const { page, tab, add, state } = await open(t, { state: { v: 1, stores: [{ id: 'm', name: 'Laden' }], items: [{ name: 'Milch', cat: 'milch' }] } });
-  await tab('Historie'); assert.match(await page.innerText('main'), /Noch kein Einkauf/); await tab('Liste'); await add('Brot'); await page.click('text=Einkauf starten'); await page.click('.end'); assert.equal(await page.evaluate(() => document.querySelector('#sheet').open), false, 'nichts im Wagen, keine Frage');
+  await tab('Historie'); assert.match(await page.innerText('main'), /Noch kein Einkauf/); await tab('Liste'); await add('Brot'); await page.click('text=Einkauf starten'); await page.click('.end'); assert.match(await page.innerText('#sheet'), /nichts abgehakt/); await page.click('text=Nein danke'); assert.equal((await state()).items.length, 2);
   await page.click('text=Einkauf starten'); for (const n of [0, 1]) await page.locator('.tick').nth(n).click(); await page.click('.finish .btn');
   await choose(page, file(await shot(page))); await page.waitForSelector('text=erst die installierte App'); await page.click('[data-do=bill-drop]');
   await page.click('text=Beispielbon'); await page.waitForSelector('text=Erkannt'); assert.equal(await page.inputValue('#t-sum'), '15,02'); await page.click('text=Übernehmen >> nth=-1'); assert.equal((await state()).trips[0].sum, 1502);
   await page.click('[data-do=settings]'); await page.click('text=Sicherung kopieren'); assert.match(await page.innerText('#sheet'), /Kassenbons passen nicht hinein/); assert.match(await page.inputValue('#backup'), /1502/);
+});
+
+test('Unten beenden geht jederzeit, offene Artikel lassen sich als gekauft übernehmen', async t => {
+  const { page, state, toast } = await open(t); const n = (await state()).trips.length; await page.click('text=Einkauf starten'); await page.click('.tick >> nth=0');
+  const button = page.locator('.finish .btn'); assert.equal(await button.innerText(), 'Einkauf beenden'); assert.equal(await button.evaluate(b => b.getBoundingClientRect().top > innerHeight), true, 'steht unten, verdeckt nichts');
+  await button.scrollIntoViewIfNeeded(); await button.click(); const all = page.locator('[data-do=finish-all]'); assert.match(await all.innerText(), /Auch die 15 offenen Artikel gekauft/); await all.click(); await all.click(); assert.equal(await all.getAttribute('aria-checked'), 'false'); await all.click();
+  await page.fill('#t-sum', '20'); await page.click('text=Übernehmen >> nth=-1'); assert.match(await toast(), /^In der Historie gespeichert \|/); let s = await state(); assert.deepEqual([s.trips.at(-1).items.length, s.items.length, s.trips.length], [16, 0, n + 1]);
+  await page.click('[data-do=toast-undo]'); s = await state(); assert.deepEqual([s.items.length, s.items.filter(i => i.done).length, s.trips.length], [16, 1, n]);
 });
