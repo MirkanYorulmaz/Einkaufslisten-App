@@ -111,7 +111,7 @@ label{display:block;font-weight:600;margin-bottom:6px}
 .head .row{align-items:flex-start;gap:2px}.head .row .icon:last-child{margin-right:-10px}
 .main{flex:1;padding:4px 20px 24px;display:grid;gap:20px;align-content:start}
 
-.tabs{position:sticky;bottom:0;z-index:3;display:grid;grid-template-columns:repeat(5,1fr);background:var(--bg);border-top:2px solid var(--line);padding-bottom:var(--safe-bottom)}
+.tabs{position:sticky;bottom:0;z-index:3;display:grid;grid-template-columns:repeat(6,1fr);background:var(--bg);border-top:2px solid var(--line);padding-bottom:var(--safe-bottom)}
 .tabs button{min-height:60px;display:grid;justify-items:center;align-content:center;gap:2px;font-size:14px;font-weight:600;color:var(--soft)}
 .tabs button[aria-current]{color:var(--ink)}
 .tabs button[aria-current] .ui{background:var(--mark);border-radius:14px;box-shadow:0 0 0 4px var(--mark);width:32px}
@@ -198,6 +198,23 @@ label{display:block;font-weight:600;margin-bottom:6px}
 .meals{display:grid;gap:4px}.meal{text-align:left;min-height:46px;padding:3px 0;width:100%}.meal+.meal{border-top:1px solid var(--line)}
 .today .meal+.meal{border-color:color-mix(in srgb,var(--ink) 18%,transparent)}
 .meal b{font-weight:600;font-size:18px;line-height:1.2;overflow-wrap:anywhere}
+
+/* ---------- Historie ----------
+   Farben der Märkte im Diagramm: geprüft auf Abstand bei Farbsehschwäche, Reihenfolge nicht ändern */
+.main{--c0:#8b8b8b;--c1:#257de0;--c2:#f47230;--c3:#00b894;--c4:#f2a600;--c5:#ee7fac;--c6:#008a17}
+:is([data-look=abendmarkt],[data-look=nachthafen]) .main{--c1:#338ced;--c2:#e76624;--c3:#00a888;--c4:#d28e05;--c5:#e24d8b;--c6:#0aac23}
+.spend{display:grid;gap:14px}.spend .weeknav{margin:0 -10px}.sum{display:block;font-size:34px;font-weight:700;line-height:1.15}.weeknav .icon:disabled{opacity:.25}
+.units{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;padding:4px;border-radius:15px;box-shadow:inset 0 0 0 2px var(--line)}
+.units button{min-height:44px;border-radius:11px;font-weight:600;font-size:16px}.units [aria-pressed=true]{background:var(--act);color:var(--on-act)}
+.chart{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px;--high:170px}
+.axis{height:var(--high);display:flex;flex-direction:column;justify-content:space-between;text-align:right;font-size:13px;color:var(--soft);font-variant-numeric:tabular-nums;white-space:nowrap}.axis span{line-height:0}
+.bars{display:flex;position:relative}.bars::before{content:"";position:absolute;inset:0 0 auto;height:var(--high);pointer-events:none;border-bottom:1px solid var(--soft);background:linear-gradient(var(--line),var(--line)) 0 0/100% 1px no-repeat,linear-gradient(var(--line),var(--line)) 0 50%/100% 1px no-repeat}
+.bars button{flex:1;display:grid;grid-template-rows:var(--high) auto;gap:6px;position:relative;border-radius:8px}.bars small{font-size:13px;color:var(--soft);text-align:center}.monat small{font-size:11.5px}
+.col{display:flex;align-items:flex-end;justify-content:center}.col i{width:68%;max-width:24px;min-height:3px;display:flex;flex-direction:column;gap:2px;border-radius:4px 4px 0 0;overflow:hidden}.col u{flex-basis:0;min-height:0}
+.bars:has([aria-pressed=true]) button:not([aria-pressed=true]) .col{opacity:.35}.bars [aria-pressed=true] small{color:var(--ink);font-weight:700}
+.shares li{display:flex;align-items:center;gap:10px;padding:5px 0}.shares i{width:14px;height:14px;border-radius:4px;flex:none}.shares span{flex:1;overflow-wrap:anywhere}.shares b{font-weight:600;font-variant-numeric:tabular-nums}
+.trip .row{align-items:baseline}.trip .price{flex:none;font-variant-numeric:tabular-nums}.trip .what{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;margin-top:3px}
+#bill{display:grid;gap:10px}.slip img{height:auto;max-height:calc(30*var(--dvh));object-fit:contain}.cash{font-size:22px;font-weight:600}
 
 /* ---------- Kochen ---------- */
 .dish{width:100%;text-align:left;min-height:76px}.dish .open{display:block}.dish .ui{color:var(--route)}
@@ -345,6 +362,8 @@ label+.clip{margin-bottom:10px}
 #toast div{background:var(--ink);color:var(--bg);border-radius:14px;padding:6px 8px 6px 18px;min-height:48px;display:flex;align-items:center;gap:12px;box-shadow:0 4px 16px rgb(30 5 40/.3)}
 #toast button{flex:none;min-height:40px;padding:0 12px;font-weight:700;color:var(--bg);text-decoration:underline;text-underline-offset:3px}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.tabs button{font-size:13px}.narrow .tabs button{font-size:11.5px}.tight .tabs button{font-size:10.5px}
+.narrow .units button{font-size:14px}.narrow .monat small{font-size:10px}
 .narrow .head h1{font-size:27px}.narrow .look span::after,.narrow .add .paste span{display:none}
 
 /* Große Darstellung auf schmalem Bildschirm: weniger nebeneinander, damit nichts abgeschnitten wird */

@@ -32,7 +32,7 @@ test('Vom Rezept aus planen und den Hinweis sehen', async t => {
 });
 test('Nach dem Einkauf ist alles da und wird nicht doppelt gekauft', async t => {
   const e = await enter(t, { demo: true }); const { page } = e; await e.plus(1); await page.click('#meal-list >> text=Pfannkuchen'); await e.tab('Liste'); await page.click('[data-do=shop]');
-  for (const n of ['Mehl', 'Eier', 'Salz', 'Butter', 'Milch']) await e.tick(n).click(); await page.click('.bar [data-do=finish]'); await e.go(); assert.match(await e.day(1).innerText(), /alles da/);
+  for (const n of ['Mehl', 'Eier', 'Salz', 'Butter', 'Milch']) await e.tick(n).click(); await page.click('.bar [data-do=finish]'); await page.click('text=Nein danke'); await e.go(); assert.match(await e.day(1).innerText(), /alles da/);
   await page.click('.meal'); assert.match(await page.innerText('.sheet-body'), /0 von 5/); await page.click('[data-do=meal-put]'); assert.ok(!(await e.names()).includes('Mehl'));
 });
 test('Ohne Rezepte und auf schmalem Bildschirm', async t => {

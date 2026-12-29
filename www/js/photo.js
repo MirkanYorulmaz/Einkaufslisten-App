@@ -2,7 +2,7 @@
 // So bleiben die übrigen Daten klein, denn die werden bei jedem Antippen neu gespeichert.
 import { uid } from './list.js';
 
-const BIG = 1000; const SMALL = 168; const LEAST = 120;
+const BIG = 1000; const READ = 8e6; const SMALL = 168; const LEAST = 120;
 const thumbs = new Map();  // alle kleinen Bilder für die Übersicht
 const bigs = new Map();    // zuletzt gezeigte große Bilder
 let base = null;           // ohne Datenbank bleiben Bilder nur bis zum Schließen
@@ -51,16 +51,23 @@ export async function tidyPhotos(used = new Set()) {
 }
 
 export const asDataUrl = file => new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = () => no(r.error); r.readAsDataURL(file); });
+async function open(url) { const img = new Image(); img.src = url; await img.decode(); return img; }
+function paint(img, width, height, sx, sy, sw, sh, quality) {
+  const c = document.createElement('canvas'); c.width = width; c.height = height; const g = c.getContext('2d');
+  g.fillStyle = '#fff'; g.fillRect(0, 0, width, height); g.imageSmoothingQuality = 'high'; g.drawImage(img, sx, sy, sw, sh, 0, 0, width, height);
+  return c.toDataURL('image/jpeg', quality);
+}
+/** Fassung zum Lesen von Text: aufrecht gedreht und scharf, aber höchstens 8 Millionen Punkte */
+export async function forReading(url) {
+  const img = await open(url); const { naturalWidth: w, naturalHeight: h } = img; const f = Math.min(1, Math.sqrt(READ / (w * h)));
+  return paint(img, Math.max(1, Math.round(w * f)), Math.max(1, Math.round(h * f)), 0, 0, w, h, 0.92);
+}
 /** Verkleinert ein Bild (data:-Adresse) für die Übersicht und die große Ansicht. Wirft, wenn es kein brauchbares Bild ist. */
-export async function shrink(url) {
-  const img = new Image(); img.src = url; await img.decode();
+export async function shrink(url, most = BIG) {
+  const img = await open(url);
   const { naturalWidth: w, naturalHeight: h } = img;
   if (Math.min(w, h) < LEAST) throw new Error('zu klein');
-  const draw = (width, height, sx, sy, sw, sh, quality) => {
-    const c = document.createElement('canvas'); c.width = width; c.height = height; const g = c.getContext('2d');
-    g.fillStyle = '#fff'; g.fillRect(0, 0, width, height); g.imageSmoothingQuality = 'high'; g.drawImage(img, sx, sy, sw, sh, 0, 0, width, height);
-    return c.toDataURL('image/jpeg', quality);
-  };
-  const f = Math.min(1, BIG / Math.max(w, h)); const side = Math.min(w, h);
+  const draw = (...a) => paint(img, ...a);
+  const f = Math.min(1, most / Math.max(w, h)); const side = Math.min(w, h);
   return { big: draw(Math.max(1, Math.round(w * f)), Math.max(1, Math.round(h * f)), 0, 0, w, h, 0.82), small: draw(SMALL, SMALL, (w - side) / 2, (h - side) / 2, side, side, 0.75) };
 }

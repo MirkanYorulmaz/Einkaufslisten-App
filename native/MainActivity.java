@@ -7,6 +7,7 @@ public class MainActivity extends BridgeActivity {
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
+        registerPlugin(BonPlugin.class);
         registerPlugin(DateiPlugin.class);
         registerPlugin(SeitePlugin.class);
         super.onCreate(savedInstanceState);

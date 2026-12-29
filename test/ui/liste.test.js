@@ -166,7 +166,7 @@ test('Passt auf schmale Handys, Fokus bleibt nach dem Neuzeichnen', async t => {
 
 test('Reihenfolge der Leiste unten', async t => {
   const { page } = await open(t);
-  assert.deepEqual((await page.locator('nav button').allInnerTexts()).map(s => s.trim()), ['Liste', 'Inventar', 'Märkte', 'Rezepte', 'Kochen']);
+  assert.deepEqual((await page.locator('nav button').allInnerTexts()).map(s => s.trim()), ['Liste', 'Inventar', 'Märkte', 'Rezepte', 'Kochen', 'Historie']);
 });
 
 test('Einstellungen: nichts überlappt auf schmalen Handys', async t => {

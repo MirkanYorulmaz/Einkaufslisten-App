@@ -7,7 +7,7 @@ test('Abhaken in Laufreihenfolge bis zur Kasse', async t => {
   const { page, state } = await begin(t); const order = [];
   while (await page.locator('.next .tick[aria-checked=false]').count()) { const x = page.locator('.next .tick[aria-checked=false]').first(); order.push(await x.locator('b').innerText()); await x.evaluate(el => el.click()); }
   assert.equal(order.length, 16); assert.ok(order.indexOf('Bananen') < order.indexOf('Fladenbrot') && order.indexOf('Milch') < order.indexOf('Tiefkühlpizza'));
-  assert.match(await page.innerText('.hint'), /Zur Kasse/); await page.click('.finish .btn'); const s = await state(); assert.deepEqual([s.items.length, s.trip, Object.keys(s.onList).length], [0, false, 0]);
+  assert.match(await page.innerText('.hint'), /Zur Kasse/); await page.click('.finish .btn'); await page.click('text=Nein danke'); const s = await state(); assert.deepEqual([s.items.length, s.trip, Object.keys(s.onList).length], [0, false, 0]);
   await page.click('[data-do=toast-undo]'); assert.equal((await state()).items.length, 16);
 });
 
@@ -23,7 +23,7 @@ test('Fortsetzen, Beenden, Neustart', async t => {
   const { page, tick, state } = await begin(t); await tick('Bananen').click(); await page.click('[data-do=leave]');
   assert.match(await page.innerText('#start'), /Einkauf läuft, 1 von 16/); await page.click('summary'); assert.match(await page.innerText('details'), /Bananen/);
   await page.reload(); await page.waitForSelector('#start b'); await page.click('text=Fortsetzen'); assert.equal(await page.innerText('.bar p'), '1 von 16 im Wagen');
-  await page.click('.end'); assert.match(await page.innerText('#toast'), /15 Artikel bleiben/); assert.equal((await state()).items.length, 15); assert.match(await page.innerText('#start'), /Einkauf starten/);
+  await page.click('.end'); await page.click('text=Nein danke'); assert.match(await page.innerText('#toast'), /15 Artikel bleiben/); assert.equal((await state()).items.length, 15); assert.match(await page.innerText('#start'), /Einkauf starten/);
   await page.click('text=Einkauf starten'); await page.click('[data-do=leave]'); await page.click('text=Beenden'); assert.equal((await state()).trip, false);
 });
 
