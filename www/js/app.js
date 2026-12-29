@@ -364,11 +364,11 @@ async function loadRecipe(text) {
   const run = ++loading; const b = $('#link-go'); b.disabled = true; b.textContent = 'Lädt …'; $('#link-out').innerHTML = '';
   let page;
   try {
-    page = await native.CapacitorHttp.get({ url, responseType: 'text', connectTimeout: 15000, readTimeout: 20000, headers: { Accept: 'text/html,application/xhtml+xml', 'Accept-Language': 'de-DE,de;q=0.9,en;q=0.5' } });
+    page = await native.Seite.get({ url });
   } catch { if (run === loading) out('<p class="notice">Die Seite ist nicht erreichbar. Prüfe deine Internetverbindung und den Link.</p>'); return; }
   if (run !== loading || sheetName !== 'recipeLink') return;
   if (page.status >= 400) return out(`<div class="notice stack" style="gap:12px"><p>${esc(siteOf(url))} ${page.status === 404 ? 'kennt diese Adresse nicht. Prüfe den Link.' : 'lässt sich von der App nicht laden. Kopiere Zutaten und Zubereitung von Hand.'}</p>${byHand}</div>`);
-  if (!useRecipe(readRecipe(typeof page.data === 'string' ? page.data : JSON.stringify(page.data ?? '')), url)) out(`<div class="notice stack" style="gap:12px"><p>Auf dieser Seite steckt kein Rezept, das die App lesen kann. Kopiere Zutaten und Zubereitung von Hand.</p>${byHand}</div>`);
+  if (!useRecipe(readRecipe(page.data), url)) out(`<div class="notice stack" style="gap:12px"><p>Auf dieser Seite steckt kein Rezept, das die App lesen kann. Kopiere Zutaten und Zubereitung von Hand.</p>${byHand}</div>`);
 }
 function useRecipe(found, url) {
   if (!found) return false;

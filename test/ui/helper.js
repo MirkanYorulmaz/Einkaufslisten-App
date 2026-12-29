@@ -33,7 +33,7 @@ function androidMock({ clip, page, saved, broken, speech, file }) {
   window.Capacitor = { isNativePlatform: () => true, Plugins: {
     Preferences: { get: async ({ key }) => { if (broken === 'read') throw new Error('kaputt'); return { value: localStorage.getItem(key) }; }, set: async ({ key, value }) => { if (broken === 'write') throw new Error('voll'); localStorage.setItem(key, value); }, remove: async ({ key }) => localStorage.removeItem(key) },
     Clipboard: { read: async () => { if (window.clipText == null) throw new Error('leer'); return { type: 'text/plain', value: window.clipText }; } },
-    CapacitorHttp: { get: async o => { calls.push(['http', o]); const a = window.pageAnswer; if (a?.wait) await new Promise(r => setTimeout(r, a.wait)); if (!a || a.fail) throw new Error('offline'); return a; } },
+    Seite: { get: async o => { calls.push(['http', o]); const a = window.pageAnswer; if (a?.wait) await new Promise(r => setTimeout(r, a.wait)); if (!a || a.fail) throw new Error('offline'); return a; } },
     Datei: {
       send: async o => { calls.push(['send', o]); if (window.sendFails) throw new Error('voll'); }, save: async o => { calls.push(['save', o]); if (window.sendFails) throw new Error('voll'); return { saved: !window.saveCancelled }; },
       take: async () => { const a = window.incoming || {}; window.incoming = null; return a; }, addListener: (n, f) => { window.openFile = a => { window.incoming = a; return f(); }; },
