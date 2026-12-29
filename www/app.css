@@ -287,6 +287,7 @@ h3+.line{border-top:0}
 .notice{background:var(--mark);border-radius:16px;padding:14px 16px}
 details summary{min-height:48px;display:flex;align-items:center;font-weight:600;cursor:pointer}
 .finish{position:sticky;bottom:0;background:var(--bg);padding:12px 20px calc(12px + var(--safe-bottom));border-top:2px solid var(--line);z-index:3}
+.finish.calm{position:static;border-top:0}
 .cheer{text-align:center;padding:34px 20px 20px;display:grid;gap:10px;justify-items:center}
 
 /* ---------- Markt einzeichnen ---------- */

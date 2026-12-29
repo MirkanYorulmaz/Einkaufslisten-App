@@ -547,9 +547,10 @@ function readBill() {
   return { sum, photo: bill.changed ? (bill.pic ? putPhoto(bill.pic) : '') : undefined };
 }
 function endTrip(entry) {
-  const left = S.items.filter(i => !i.done).length; closeSheet(); shopping = false; native?.KeepAwake?.allowSleep?.();
+  const all = sheetName === 'finish' && !!sheet.querySelector('[data-do=finish-all][aria-checked=true]');
+  const left = all ? 0 : S.items.filter(i => !i.done).length; closeSheet(); shopping = false; native?.KeepAwake?.allowSleep?.();
   const rest = left ? `, ${left} Artikel bleiben auf der Liste` : '';
-  undoable(entry ? `In der Historie gespeichert${rest}` : left ? `Beendet${rest}` : 'Einkauf beendet, die Liste ist leer', () => { if (entry) addTrip(S, { ...entry, day: today(), store: market() }); L.finish(S); });
+  undoable(entry ? `In der Historie gespeichert${rest}` : left ? `Beendet${rest}` : 'Einkauf beendet, die Liste ist leer', () => { if (all) for (const i of S.items) i.done ||= Date.now(); if (entry) addTrip(S, { ...entry, day: today(), store: market() }); L.finish(S); });
   window.scrollTo(0, 0);
 }
 
@@ -583,7 +584,7 @@ function renderShopping() {
       ${p.stops.map((s, n) => `<li class="${n ? '' : 'next'}"><span class="num">${first + n}</span>${title(s.seg.cat)}${rows([...s.items.map(i => byId(i.id)), ...(n ? [] : here)])}</li>`).join('')}
       ${missing.length ? `<li class="${next ? '' : 'next'}"><span class="num">?</span><h3>Platz unbekannt</h3><p class="soft small">Tippe auf die drei Punkte und zeige einmal, wo es steht.</p>${rows(missing)}</li>` : ''}
       <li class="${finished ? 'next' : ''}"><span class="num end">${ui('go')}</span><h3>Kasse</h3></li></ol>
-    ${finished ? '<div class="finish"><button class="btn wide" data-do="finish">Einkauf beenden</button></div>' : ''}`;
+    <div class="finish${finished ? '' : ' calm'}"><button class="btn wide${finished ? '' : ' line'}" data-do="finish">Einkauf beenden</button></div>`;
   window.scrollTo(0, scroll);
 }
 // Rückt den nächsten Halt ins Bild, der zuletzt erledigte bleibt darüber sichtbar
@@ -970,7 +971,8 @@ const SHEETS = {
 
   finish: () => {
     const n = S.items.filter(i => i.done).length; const left = S.items.length - n;
-    return ['In die Historie übernehmen?', `<p>Möchtest du diesen Einkauf in deine Historie übernehmen? <b>${esc(market()?.name || 'Ohne Markt')}</b>, heute, ${plural(n, 'Artikel', 'Artikel')}.${left ? ` ${plural(left, 'Artikel bleibt', 'Artikel bleiben')} auf der Liste.` : ''}</p>
+    return ['In die Historie übernehmen?', `<p>Möchtest du diesen Einkauf in deine Historie übernehmen? <b>${esc(market()?.name || 'Ohne Markt')}</b>, heute, ${n ? `${plural(n, 'Artikel', 'Artikel')} im Wagen` : 'nichts abgehakt'}.</p>
+      ${left ? `<button class="switch" role="switch" aria-checked="false" data-do="finish-all"><span><b style="font-weight:600">${left === 1 ? 'Auch den offenen Artikel gekauft' : `Auch die ${left} offenen Artikel gekauft`}</b><br><span class="soft small">Sonst ${left === 1 ? 'bleibt er' : 'bleiben sie'} auf der Liste.</span></span><i></i></button>` : ''}
       <form data-form="finish" id="finish-form" class="stack">${billFields()}</form><p class="soft small">Beides ist freiwillig und lässt sich später in der Historie nachtragen. Der Kassenbon bleibt auf deinem Handy.</p>`,
       '<button class="btn line" data-do="finish-no">Nein danke</button><button class="btn" form="finish-form">Übernehmen</button>'];
   },
@@ -1597,9 +1599,9 @@ const DO = {
     }
     save(); render(); followNext(900);
   },
-  // Ohne etwas im Wagen gibt es nichts zu merken
-  finish: () => { clearToast(); if (!S.items.some(i => i.done)) return endTrip(); bill = {}; openSheet('finish'); },
+  finish: () => { clearToast(); bill = {}; openSheet('finish'); },
   'finish-no': () => endTrip(),
+  'finish-all': () => { const b = sheet.querySelector('[data-do=finish-all]'); b.setAttribute('aria-checked', b.getAttribute('aria-checked') !== 'true'); },
   'bill-pick': how => pickBill(how === 'kamera'),
   'bill-drop': () => { Object.assign(bill, { pic: null, changed: true, busy: false, note: '', turn: (bill.turn || 0) + 1 }); showBill(); },
   'bill-sample': () => useBill(bill, SAMPLE_BILL.url, SAMPLE_BILL.lines),

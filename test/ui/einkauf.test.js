@@ -24,7 +24,7 @@ test('Fortsetzen, Beenden, Neustart', async t => {
   assert.match(await page.innerText('#start'), /Einkauf läuft, 1 von 16/); await page.click('summary'); assert.match(await page.innerText('details'), /Bananen/);
   await page.reload(); await page.waitForSelector('#start b'); await page.click('text=Fortsetzen'); assert.equal(await page.innerText('.bar p'), '1 von 16 im Wagen');
   await page.click('.end'); await page.click('text=Nein danke'); assert.match(await page.innerText('#toast'), /15 Artikel bleiben/); assert.equal((await state()).items.length, 15); assert.match(await page.innerText('#start'), /Einkauf starten/);
-  await page.click('text=Einkauf starten'); await page.click('[data-do=leave]'); await page.click('text=Beenden'); assert.equal((await state()).trip, false);
+  await page.click('text=Einkauf starten'); await page.click('[data-do=leave]'); await page.click('text=Beenden'); await page.click('text=Nein danke'); assert.equal((await state()).trip, false);
 });
 
 test('Unterwegs hinzufügen, umplanen, Platz zeigen', async t => {
