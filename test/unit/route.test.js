@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { plan, segments, unreachable, cellOf } from '../../www/js/route.js';
+import { plan, segments, unreachable, cellOf, planOnce } from '../../www/js/route.js';
 import { TEMPLATES, mirror } from '../../www/js/templates.js';
 import { CATS } from '../../www/js/catalog.js';
 
@@ -120,4 +120,11 @@ test('Eingemauertes Regal gilt als nicht erreichbar', () => {
 test('Fächer teilen ein Regal der Länge nach', () => {
   const [a, b] = segments({ id: 'q', x: 2, y: 3, w: 2, h: 9, cats: ['x', 'y'] });
   assert.deepEqual([a.y, a.h, b.y, b.h], [3, 4.5, 7.5, 4.5]);
+});
+
+test('Der Weg wird nur neu berechnet, wenn sich etwas daran ändert', () => {
+  const store = { w: 10, h: 10, entry: { x: 0, y: 9 }, exit: { x: 9, y: 9 }, places: {}, shelves: [{ id: 'a', x: 2, y: 2, w: 2, h: 2, cats: ['obst'] }, { id: 'b', x: 6, y: 2, w: 2, h: 2, cats: ['milch'] }] };
+  const items = () => [{ id: '1', key: 'apfel', cat: 'obst' }]; const first = planOnce(store, items()); assert.equal(planOnce(structuredClone(store), items()), first);
+  assert.notEqual(planOnce(store, items(), { from: 5 }), first); assert.equal(planOnce(store, [...items(), { id: '2', key: 'milch', cat: 'milch' }]).stops.length, 2);
+  store.shelves[0].x = 1; assert.notDeepEqual(planOnce(store, items()).stops[0].seg.x, first.stops[0].seg.x);
 });
