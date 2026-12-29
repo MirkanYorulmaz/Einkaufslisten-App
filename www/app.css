@@ -132,6 +132,10 @@ label{display:block;font-weight:600;margin-bottom:6px}
 [data-look=markthalle] .tile{background:var(--card)}
 .tile .ui{color:var(--act)}:is([data-look=abendmarkt],[data-look=nachthafen]) .tile .ui{color:var(--shelf-ink)}
 .items li{display:flex;flex-wrap:wrap;align-items:center;border-top:1px solid var(--line)}
+.items li{position:relative;touch-action:pan-y;transition:transform .15s}.items li.swipe{transition:none;user-select:none;-webkit-user-select:none}
+.items .swipe::before,.items .swipe::after{content:"Entfernen";position:absolute;top:0;bottom:0;width:100%;display:flex;align-items:center;padding:0 16px;font-weight:650;color:var(--route)}
+.items .swipe::before{right:100%;justify-content:flex-end}.items .swipe::after{left:100%}.items .far::before,.items .far::after{background:var(--route);color:var(--on-route)}
+.tip{color:var(--soft);font-size:15px;margin-bottom:14px}
 .pic-of{width:38px;height:38px;border-radius:11px;background:var(--tile);display:grid;place-items:center;flex:none}.pic-of .ci{width:28px;height:28px}
 [data-look=markthalle] .pic-of,.stock .pic-of{background:var(--card)}
 :is([data-look=abendmarkt],[data-look=nachthafen]) .stock .pic-of{background:var(--tile)}

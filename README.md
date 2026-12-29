@@ -4,7 +4,7 @@ Einkaufsliste für Android, die deinen Supermarkt kennt: Sie sortiert die Artike
 
 ## Was die App kann
 
-- **Liste:** Artikel eintippen („2 Milch, 500 g Mehl“) oder eine ganze Liste einfügen. Jeder Artikel wird automatisch einer Abteilung zugeordnet.
+- **Liste:** Artikel eintippen („2 Milch, 500 g Mehl“) oder eine ganze Liste einfügen. Jeder Artikel wird automatisch einer Abteilung zugeordnet. Zur Seite wischen entfernt einen Artikel samt Menge.
 - **Eingabe:** tippen, einfügen oder sprechen, auch ohne Kommas (`2 Milch Brot Käse`). Jeder Artikel bekommt ein Bild, für Unbekanntes gibt es eine Palette.
 - **Inventar:** Alles, was der Haushalt regelmäßig braucht. Was fehlt, wird angetippt und steht auf der Einkaufsliste; nach dem Einkauf gilt es wieder als vorhanden.
 - **Rezepte:** Zutaten einmal hinterlegen, mit einem Tipp auf die Liste setzen und genauso wieder herunternehmen. Einzelne Zutaten lassen sich abwählen, gleiche werden zusammengezählt. Kennt die App eine Zutat noch nicht, ordnest du sie direkt im Rezept einer Abteilung zu. Rezepte können per Link von Webseiten geladen werden, samt Bild, wenn die Seite eins anbietet. Eigene Fotos oder Screenshots lassen sich beim Bearbeiten hinzufügen. Sie lassen sich morgens, mittags und abends zuordnen, danach filtern und sortieren.

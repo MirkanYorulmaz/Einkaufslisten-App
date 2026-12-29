@@ -146,6 +146,7 @@ function refreshList() {
   }
   const on = S.recipes.filter(r => S.onList[r.id]); const meals = planned().filter(x => L.mealState(S, x) === 'liste');
   $('#items').innerHTML = (on.length + meals.length ? `<div class="chips" style="margin-bottom:18px">${on.map(r => `<button class="chip" data-do="recipe-off" data-arg="${esc(r.id)}" aria-label="${esc(r.name)} von der Liste nehmen">${ui('book')}${esc(r.name)}${ui('x')}</button>`).join('')}${meals.map(x => `<button class="chip" data-do="meal-off" data-arg="${esc(x.id)}" aria-label="${esc(mealName(x))} am ${weekday(x.day)} von der Liste nehmen">${ui('week')}${shortDay(x.day)}: ${esc(mealName(x))}${ui('x')}</button>`).join('')}</div>` : '')
+    + (open.length && !S.opts.swiped ? '<p class="tip">Zum Entfernen den Artikel zur Seite wischen.</p>' : '')
     + groups.map(g => `<section class="dept"><h3>${esc(L.catInfo(S, g.cat).name)}${g.note ? ` <span class="soft small">${g.note}</span>` : ''}</h3><ul class="items">${g.items.map(itemRow).join('')}</ul></section>`).join('')
     + (done.length ? `<details style="margin-top:18px"><summary>Schon im Wagen (${done.length})</summary><ul class="items">${done.map(itemRow).join('')}</ul></details>` : '')
     + (S.items.length ? '' : `<div class="empty"><h2>Was brauchst du?</h2><p>Tippe oben etwas ein oder füge eine ganze Liste auf einmal ein. Jeder Artikel landet von selbst in seiner Abteilung.</p>${pristine() ? '<button class="btn line" data-do="demo">Beispiel ansehen</button>' : ''}</div>`);
@@ -161,7 +162,7 @@ function refreshList() {
 
 const itemRow = i => {
   const fewer = !!L.lessOf(i);
-  return `<li class="${flash.has(i.id) ? 'flash' : ''}"><button class="name" data-do="item" data-arg="${esc(i.id)}">${pic(i)}<b>${esc(i.name)}</b></button><div class="qty"><button class="icon" data-do="less" data-hold data-arg="${esc(i.id)}" aria-label="${esc(i.name)} ${fewer ? 'weniger' : 'entfernen'}">${ui(fewer ? 'minus' : 'x')}</button><span>${esc(amountOf(i) || '1')}</span><button class="icon" data-do="more-of" data-hold data-arg="${esc(i.id)}" aria-label="${esc(i.name)} mehr">${ui('plus')}</button></div>${i.cat ? '' : `<button class="chip" data-do="assign" data-arg="${esc(i.id)}">Abteilung zuordnen</button>`}</li>`;
+  return `<li class="${flash.has(i.id) ? 'flash' : ''}" data-swipe="${esc(i.id)}"><button class="name" data-do="item" data-arg="${esc(i.id)}">${pic(i)}<b>${esc(i.name)}</b></button><div class="qty"><button class="icon" data-do="less" data-hold data-arg="${esc(i.id)}" aria-label="${esc(i.name)} ${fewer ? 'weniger' : 'entfernen'}">${ui(fewer ? 'minus' : 'x')}</button><span>${esc(amountOf(i) || '1')}</span><button class="icon" data-do="more-of" data-hold data-arg="${esc(i.id)}" aria-label="${esc(i.name)} mehr">${ui('plus')}</button></div>${i.cat ? '' : `<button class="chip" data-do="assign" data-arg="${esc(i.id)}">Abteilung zuordnen</button>`}</li>`;
 };
 
 // Beim Tippen zählt nur der letzte Artikel, eine Menge davor bleibt erhalten
@@ -1653,6 +1654,34 @@ document.addEventListener('click', e => {
   // Nach dem Neuzeichnen bleibt der Fokus am selben Knopf, wichtig für Vorlese-Funktion und Tastatur
   if (!b.isConnected && document.activeElement === document.body) [...document.querySelectorAll(`[data-do="${act}"]`)].find(x => x.dataset.arg === arg)?.focus({ preventScroll: true });
 });
+// Artikel zur Seite wischen entfernt ihn samt Menge. Senkrecht scrollt weiter die Seite.
+let swipe = null; let wiped = false;
+document.addEventListener('pointerdown', e => {
+  wiped = false; const row = e.isPrimary && e.target.closest('[data-swipe]');
+  swipe = row ? { row, id: e.pointerId, x: e.clientX, y: e.clientY, dx: 0, on: false } : null;
+});
+document.addEventListener('pointermove', e => {
+  if (!swipe || e.pointerId !== swipe.id) return;
+  const dx = e.clientX - swipe.x;
+  if (!swipe.on) {
+    if (Math.abs(e.clientY - swipe.y) > 12 || held) { swipe = null; return; }
+    if (Math.abs(dx) < 12) return;
+    swipe.on = wiped = true; stopHold(); swipe.row.classList.add('swipe');
+  }
+  swipe.dx = dx; swipe.row.style.transform = `translateX(${dx * 100 / S.opts.size}px)`;
+  swipe.row.classList.toggle('far', farEnough(swipe));
+});
+const farEnough = ({ row, dx }) => Math.abs(dx) > row.getBoundingClientRect().width * 0.35;
+function endSwipe(remove) {
+  const s = swipe; swipe = null; if (!s?.on) return;
+  setTimeout(() => { wiped = false; }, 300); s.row.classList.remove('swipe', 'far'); s.row.style.transform = '';
+  if (!remove || !farEnough(s) || !byId(s.row.dataset.swipe)) return;
+  S.opts.swiped = true; const y = window.scrollY; DO.remove(s.row.dataset.swipe); window.scrollTo(0, y);
+}
+document.addEventListener('pointerup', () => endSwipe(true));
+document.addEventListener('pointercancel', () => endSwipe(false));
+// Das Loslassen nach dem Wischen ist kein Antippen
+document.addEventListener('click', e => { if (wiped) { wiped = false; e.stopPropagation(); e.preventDefault(); } }, true);
 // Gedrückt halten wiederholt den Schritt, alles zusammen ist ein einziges „Rückgängig“
 let hold = null; let held = false;
 const stopHold = () => { clearTimeout(hold); hold = null; };

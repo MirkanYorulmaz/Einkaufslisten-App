@@ -28,7 +28,7 @@ export function toggleTime(recipe, time) { recipe.times = timesOf(recipe.times.i
 
 export const fresh = () => ({
   v: 1, items: [], recipes: [], onList: table([]), stores: [], storeId: null, trip: false, cook: null,
-  learned: table([]), freq: table([]), custom: [], stock: [], plan: [], trips: [], icons: table([]), opts: { theme: 'markthalle', frozenLast: false, bigMap: true, hold: 1000, size: 100, sort: 'alt' },
+  learned: table([]), freq: table([]), custom: [], stock: [], plan: [], trips: [], icons: table([]), opts: { theme: 'markthalle', frozenLast: false, bigMap: true, hold: 1000, size: 100, sort: 'alt', swiped: false },
 });
 
 /** Farben für eigene Abteilungen. Es sind die der vorhandenen, damit sie in jedem Aussehen passen. */
@@ -438,6 +438,6 @@ export function clean(raw) {
   s.learned = dict(raw.learned, ident);
   s.freq = dict(raw.freq, v => (str(v?.name) ? { name: str(v.name), c: int(v.c, 0, 1e6, 1) } : null));
   const o = obj(raw.opts);
-  s.opts = { theme: str(o.theme) || 'markthalle', frozenLast: !!o.frozenLast, bigMap: o.bigMap !== false, hold: int(o.hold, HOLD[0], HOLD[1], 1000), size: int(o.size, SIZE[0], SIZE[1], 100), sort: SORTS.some(([k]) => k === o.sort) ? o.sort : 'alt' };
+  s.opts = { theme: str(o.theme) || 'markthalle', frozenLast: !!o.frozenLast, bigMap: o.bigMap !== false, hold: int(o.hold, HOLD[0], HOLD[1], 1000), size: int(o.size, SIZE[0], SIZE[1], 100), sort: SORTS.some(([k]) => k === o.sort) ? o.sort : 'alt', swiped: !!o.swiped };
   return s;
 }
