@@ -108,15 +108,18 @@ abstract class Geraet {
         touch(MotionEvent.ACTION_UP, at[0] + way, at[1], down);
     }
 
-    /** Mitte und Breite in Bildschirmpunkten */
+    /** Mitte und Breite in Bildschirmpunkten, sobald das Element ruhig steht und nichts darüber liegt (die Tastatur verschiebt beim Auf- und Zugehen alles) */
     private float[] spot(String selector) {
         String find = "document.querySelector(" + JSONObject.quote(selector) + ")";
         waitFor(find);
-        js(find + ".scrollIntoView({ block: 'center' }); 1");
-        SystemClock.sleep(400);
-        // Liegt etwas darüber, träfe die Berührung etwas anderes und der Test scheiterte erst später und rätselhaft
-        waitFor("(r => " + find + ".contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)))(" + find + ".getBoundingClientRect())");
-        JSONArray box = (JSONArray) js("(r => [r.x + r.width / 2, r.y + r.height / 2, r.width, innerWidth])(" + find + ".getBoundingClientRect())");
+        String measure = "(e => { e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(), x = r.x + r.width / 2, y = r.y + r.height / 2; return [x, y, r.width, innerWidth, e.contains(document.elementFromPoint(x, y))]; })(" + find + ")";
+        JSONArray box = (JSONArray) js(measure);
+        String before = "";
+        for (long end = SystemClock.uptimeMillis() + PATIENCE; !box.optBoolean(4) || !box.toString().equals(before); box = (JSONArray) js(measure)) {
+            if (SystemClock.uptimeMillis() > end) fail("Verdeckt oder in Bewegung: " + selector + " " + box + "\nZu sehen war: " + js("document.body.innerText.slice(0, 1500)"));
+            before = box.toString();
+            SystemClock.sleep(400);
+        }
         int[] corner = new int[2];
         web().getLocationOnScreen(corner);
         float scale = web().getWidth() / (float) box.optDouble(3);

@@ -23,6 +23,7 @@ import org.junit.runner.RunWith;
 public class AppTest extends Geraet {
 
     private void add(String text) {
+        tap("#entry");
         js("document.querySelector('#entry').value = '" + text + "'; 1");
         tap("form.add .field button:not(.mic)");
         waitFor("[...document.querySelectorAll('.items b')].some(b => b.textContent === '" + text + "')");

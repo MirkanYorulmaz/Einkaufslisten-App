@@ -44,6 +44,7 @@ public class BausteineTest extends Geraet {
     @After
     public void nichtMehrAbfangen() {
         if (watcher != null) device.removeMonitor(watcher);
+        watcher = null;
     }
 
     /** Fängt Fenster anderer Apps ab. null heißt: nicht abfangen, Android entscheidet. */
@@ -189,6 +190,7 @@ public class BausteineTest extends Geraet {
         // Das Foto des Bons übersteht das Speichern in der Datenbank der App
         tap(".sheet-foot .btn:last-child");
         waitFor("document.querySelector('#toast').innerText.includes('In der Historie gespeichert')");
+        nichtMehrAbfangen();   // sonst würde auch der Neustart der App selbst abgefangen
         schliessen();
         start();
         tap("nav [data-arg=historie]");
