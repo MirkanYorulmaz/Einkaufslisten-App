@@ -176,6 +176,12 @@ label{display:block;font-weight:600;margin-bottom:6px}
 .shop{align-items:stretch;flex-wrap:wrap}.shop .more{flex-basis:100%;display:grid;grid-template-columns:1fr 1fr;gap:8px}.shop .more .btn{padding:0 8px}.shop .thumb{width:92px;flex:none}.shop .thumb svg{display:block;width:100%}
 .shop .side{flex:1;display:grid;align-content:space-between;gap:10px}
 .shop.active{box-shadow:inset 0 0 0 3px var(--route)!important}
+/* Foto des Gerichts: klein auf der Karte, groß im Rezept */
+.open.has-photo{position:relative;padding-left:76px;min-height:64px}.dish .open.has-photo{display:grid;align-content:center}
+.open .mini{position:absolute;left:0;top:50%;width:64px;height:64px;margin-top:-32px;border-radius:12px;object-fit:cover}
+.photo{position:relative}.photo img{display:block;width:100%;height:clamp(150px,52vw,280px);object-fit:cover;border-radius:16px;background:var(--line)}
+.photo .icon{position:absolute;right:8px;bottom:8px;background:var(--act);color:var(--on-act)}
+#r-photo{display:grid;gap:10px}
 
 /* ---------- Wochenplan ---------- */
 .seg2{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:14px;padding:4px;border-radius:15px;background:var(--bg);color:var(--ink)}
