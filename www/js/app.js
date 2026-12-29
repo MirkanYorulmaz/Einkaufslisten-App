@@ -27,6 +27,7 @@ const KEY = 'laufliste.v1';
 const native = window.Capacitor?.isNativePlatform?.() ? window.Capacitor.Plugins : null;
 const read = async key => (native?.Preferences ? (await native.Preferences.get({ key })).value : localStorage.getItem(key));
 const write = async (key, value) => { if (native?.Preferences) await native.Preferences.set({ key, value }); else localStorage.setItem(key, value); };
+const erase = async key => { if (native?.Preferences) await native.Preferences.remove({ key }); else localStorage.removeItem(key); };
 let locked = false;      // Lesen schlug fehl: nichts überschreiben
 let damaged = '';        // Rohtext, falls die Daten nicht mehr lesbar sind
 async function load() {
@@ -1286,7 +1287,7 @@ const DO = {
       <div><h3>Das bleibt</h3><ul class="plain"><li>Dein gewähltes Aussehen</li></ul></div>
       <p class="notice">Das lässt sich nicht rückgängig machen. Mit einer Sicherung kannst du deine Daten später wieder einspielen.</p>
       <button class="btn line" data-do="export">Erst Sicherung kopieren</button>`,
-    run: () => { const theme = S.opts.theme; S = L.fresh(); S.opts.theme = theme; view = 'liste'; forgetImports(); save(); render(); } }),
+    run: () => { const theme = S.opts.theme; S = L.fresh(); S.opts.theme = theme; view = 'liste'; damaged = ''; forgetImports(); erase(`${KEY}.beschaedigt`).catch(() => toast('Eine alte Kopie beschädigter Daten ließ sich nicht löschen.')); save(); render(); } }),
   'confirm-yes': () => { const { run } = sheetData; closeSheet(); run(); },
 
   undo: () => travel(editor.undo, editor.redo),

@@ -183,3 +183,11 @@ test('Das Beispiel überschreibt nichts Eigenes und lässt sich zurücknehmen', 
   await other.page.click('[data-do=demo]'); assert.match(await other.toast(), /Beispiel geladen/); assert.equal((await other.state()).opts.frozenLast, true);
   await other.page.click('[data-do=toast-undo]'); const back = await other.state(); assert.equal(back.items.length, 0); assert.equal(back.freq.milch.c, 3);
 });
+
+test('Zurücksetzen löscht auch die Kopie beschädigter Daten', async t => {
+  for (const native of [false, true]) {
+    const { page } = await open(t, { state: '{"v":1,"items":[', native }); await page.click('text=Leer beginnen');
+    await page.click('[data-do=settings]'); await page.click('[data-do=wipe]'); await page.click('[data-do=confirm-yes]');
+    assert.equal(await page.evaluate(k => localStorage.getItem(`${k}.beschaedigt`), KEY), null);
+  }
+});
