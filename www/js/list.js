@@ -172,8 +172,16 @@ export function setRecipe(state, recipe, portions, skip = null) {
   delete state.onList[recipe.id];
   if (!portions) return [];
   const f = portions / recipe.portions;
-  const added = addItems(state, recipe.ings.filter(i => !i.skip).map(i => ({ ...i, n: i.n && i.n * f })), src);
-  if (added.length) state.onList[recipe.id] = portions;
+  const wanted = recipe.ings.filter(i => !i.skip).map(i => ({ ...i, n: i.n && i.n * f }));
+  const got = new Set();
+  // Was dafür schon im Wagen liegt, bleibt dort. Reicht die Menge nicht mehr, wird der Artikel wieder offen.
+  for (const item of state.items.filter(i => i.done && i.parts.some(p => p.src === src))) {
+    const need = sumAmounts(wanted.filter(i => keyOf(i.name) === item.key)); const have = sumAmounts(item.parts.filter(p => p.src === src));
+    if (need.every(a => have.some(h => h.u === a.u && h.n >= a.n - 1e-6))) { got.add(item.key); continue; }
+    Object.assign(item, { done: 0, at: null, parts: item.parts.filter(p => p.src !== src) });
+  }
+  const added = addItems(state, wanted.filter(i => !got.has(keyOf(i.name))), src);
+  if (added.length || got.size) state.onList[recipe.id] = portions;
   return added;
 }
 
