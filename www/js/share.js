@@ -194,7 +194,7 @@ export function exportRecipes(recipes) {
   const [r] = recipes;
   const text = recipes.length > 1 ? `Rezepte aus der App Laufliste\n${recipes.map(x => x.name).join('\n')}`
     : [`${r.name}, Rezept aus der App Laufliste`, `Zutaten für ${r.portions} ${r.portions === 1 ? 'Portion' : 'Portionen'}:\n${r.ings.map(i => `${formatAmount(i)} ${i.name}`.trim()).join('\n')}`, r.steps.join('\n\n'), r.url].filter(Boolean).join('\n\n');
-  return `${readable(text)}\n\nLL3:${encode(recipes.map(x => [x.name, x.portions, amountsOf(x), x.steps, x.url]))}.`;
+  return `${readable(text)}\n\nLL3:${encode(recipes.map(x => [x.name, x.portions, amountsOf(x), x.steps, x.url, x.times]))}.`;
 }
 
 const content = r => JSON.stringify([r.portions, amountsOf(r), r.steps]);
@@ -205,7 +205,7 @@ export function readRecipes(text) {
     const rows = decode(part.match(/^([A-Za-z0-9+/=\s]+)\./)[1].replace(/\s/g, ''));
     if (rows.length > MAX_ROWS) throw new Error('zu groß');
     // Dieselbe Prüfung wie bei einer Sicherung, Feld für Feld
-    const { recipes } = clean({ v: 1, recipes: rows.map(([name, portions, ings, steps, url]) => ({ name, portions, ings: ings.map(([n, amount, u]) => ({ name: n, n: amount, u })), steps, url })) });
+    const { recipes } = clean({ v: 1, recipes: rows.map(([name, portions, ings, steps, url, times]) => ({ name, portions, ings: ings.map(([n, amount, u]) => ({ name: n, n: amount, u })), steps, url, times })) });
     const seen = new Set(); const fresh = r => { const k = `${r.name.trim().toLowerCase()} ${content(r)}`; return !seen.has(k) && seen.add(k); };
     return { kind: 'rezepte', items: recipes.filter(fresh) };
   } catch { return { broken: true }; }
@@ -216,10 +216,12 @@ export function compareRecipes(state, items) {
   return items.map((r, i) => {
     // „Suppe (2)“ ist die Suppe, die bei einem früheren Import neben der eigenen gelandet ist
     const named = state.recipes.filter(x => sameName(x.name.replace(/ \(\d+\)$/, ''), r.name) || sameName(x.name, r.name));
-    if (named.some(x => content(x) === content(r))) return { r, i, state: 'gleich' };
+    // Kommt ein Rezept ohne Tageszeit, gibt es daran nichts zu entscheiden: die eigene bleibt
+    const times = x => r.times.length > 0 && x.times.join() !== r.times.join();
+    if (named.some(x => content(x) === content(r) && !times(x))) return { r, i, state: 'gleich' };
     const mine = named.find(x => sameName(x.name, r.name)); if (!mine) return { r, i, state: 'neu' };
     const other = (a, b) => JSON.stringify(a) !== JSON.stringify(b);
-    return { r, i, state: 'doppelt', mine, differs: [other(mine.portions, r.portions) && 'Portionen', other(amountsOf(mine), amountsOf(r)) && 'Zutaten', other(mine.steps, r.steps) && 'Zubereitung'].filter(Boolean) };
+    return { r, i, state: 'doppelt', mine, differs: [other(mine.portions, r.portions) && 'Portionen', other(amountsOf(mine), amountsOf(r)) && 'Zutaten', other(mine.steps, r.steps) && 'Zubereitung', times(mine) && 'Tageszeit'].filter(Boolean) };
   });
 }
 
@@ -228,7 +230,7 @@ export function mergeRecipes(state, items, { skip = new Set(), how = new Map() }
   const rows = compareRecipes(state, items).filter(x => (x.state === 'neu' ? !skip.has(x.i) : x.state === 'doppelt' && how.has(x.i)));
   const done = new Set();
   return rows.map(({ r, i, mine }) => {
-    if (how.get(i) === 'ersetzen' && !done.has(mine)) { done.add(mine); return swapRecipe(state, mine, r); }
+    if (how.get(i) === 'ersetzen' && !done.has(mine)) { done.add(mine); return swapRecipe(state, mine, r.times.length ? r : { ...r, times: mine.times }); }
     let { name } = r; let n = 2;
     while (state.recipes.some(x => sameName(x.name, name))) name = `${r.name.slice(0, 74)} (${n++})`;
     return addRecipe(state, { ...r, name });
