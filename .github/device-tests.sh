@@ -17,7 +17,7 @@ import xml.etree.ElementTree as ET
 for file in pathlib.Path(sys.argv[1]).rglob('TEST-*.xml'):
     for case in ET.parse(file).iter('testcase'):
         for failure in case.findall('failure'):
-            print(f"\nGESCHEITERT {case.get('classname')}.{case.get('name')} nach {case.get('time')} s\n{(failure.text or '')[:2500]}")
+            print(f"\nGESCHEITERT {case.get('classname')}.{case.get('name')} nach {case.get('time')} s\n{(failure.text or '')[:9000]}")
 EOF
   exit 1
 fi
