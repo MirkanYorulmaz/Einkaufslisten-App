@@ -8,8 +8,8 @@ const UNITS = {
   stk: '', stück: '', stücke: '', st: '', x: '', mal: '',
   pck: 'Pck.', pkg: 'Pck.', pkt: 'Pck.', packung: 'Pck.', packungen: 'Pck.', päckchen: 'Pck.', paket: 'Pck.', pakete: 'Pck.', pack: 'Pck.',
   dose: 'Dose', dosen: 'Dose', glas: 'Glas', gläser: 'Glas', flasche: 'Flasche', flaschen: 'Flasche', fl: 'Flasche',
-  becher: 'Becher', bund: 'Bund', zehe: 'Zehe', zehen: 'Zehe', prise: 'Prise', prisen: 'Prise', scheibe: 'Scheibe', scheiben: 'Scheibe',
-  tüte: 'Tüte', tüten: 'Tüte', beutel: 'Beutel', netz: 'Netz', kopf: 'Kopf', köpfe: 'Kopf', tafel: 'Tafel', tafeln: 'Tafel',
+  becher: 'Becher', bund: 'Bund', bünde: 'Bund', zehe: 'Zehe', zehen: 'Zehe', prise: 'Prise', prisen: 'Prise', scheibe: 'Scheibe', scheiben: 'Scheibe',
+  tüte: 'Tüte', tüten: 'Tüte', beutel: 'Beutel', netz: 'Netz', netze: 'Netz', kopf: 'Kopf', köpfe: 'Kopf', tafel: 'Tafel', tafeln: 'Tafel',
   kasten: 'Kasten', kästen: 'Kasten', kiste: 'Kiste', kisten: 'Kiste', rolle: 'Rolle', rollen: 'Rolle', handvoll: 'Handvoll', schuss: 'Schuss', spritzer: 'Spritzer', msp: 'Msp.', messerspitze: 'Msp.', messerspitzen: 'Msp.',
   zweig: 'Zweig', zweige: 'Zweig', stiel: 'Stiel', stiele: 'Stiel', stange: 'Stange', stangen: 'Stange', würfel: 'Würfel', blatt: 'Blatt', blätter: 'Blatt', topf: 'Topf', töpfe: 'Topf', ecke: 'Ecke', cm: 'cm', tasse: 'Tasse', tassen: 'Tasse',
 };
