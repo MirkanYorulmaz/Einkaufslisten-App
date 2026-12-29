@@ -356,6 +356,7 @@ label+.clip{margin-bottom:10px}
 .astext>*+*{margin-top:10px}.astext textarea{min-height:110px;font-size:14px}.astext summary{color:var(--soft)}
 .choice{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:15px;box-shadow:inset 0 0 0 2px var(--line)}
 .choice button{min-height:44px;padding:5px 8px;border-radius:11px;font-weight:600;font-size:15px;line-height:1.2;text-align:center}
+.choice.three{grid-template-columns:1fr 1fr 1fr}.choice.three button{padding:5px 4px;font-size:14px}
 .choice [aria-pressed=true]{background:var(--act);color:var(--on-act)}
 .twin{display:grid;gap:8px;margin:0 0 10px}
 .twins{margin-top:6px}.twins li{display:grid;gap:8px;padding:12px 0;border-top:1px solid var(--line)}.twins li:first-child{border-top:0}.twins b{font-weight:600;overflow-wrap:anywhere}
