@@ -64,37 +64,6 @@ public class AppTest extends Geraet {
     }
 
     @Test
-    public void voruebergehendVielfach() {
-        StringBuilder bad = new StringBuilder();
-        int count = 0;
-        java.util.concurrent.atomic.AtomicBoolean busy = new java.util.concurrent.atomic.AtomicBoolean(true);
-        java.util.concurrent.atomic.AtomicBoolean pause = new java.util.concurrent.atomic.AtomicBoolean(true);
-        for (int t = 0; t < 24; t++) new Thread(() -> { double x = 1; while (busy.get()) { if (pause.get()) android.os.SystemClock.sleep(20); else x = Math.sin(x) + 1; } }).start();
-        for (int i = 0; i < 40; i++) {
-            leer();
-            start();
-            tap("[data-do=demo]");
-            tap("#start [data-do=shop]");
-            pause.set(i % 4 == 0);
-            android.os.SystemClock.sleep(300);
-            long before = android.os.SystemClock.uptimeMillis();
-            tap(".walk .tick");
-            long took = android.os.SystemClock.uptimeMillis() - before;
-            pause.set(true);
-            android.os.SystemClock.sleep(2500);
-            if (!Integer.valueOf(1).equals(js("document.querySelectorAll('.tick[aria-checked=true]').length"))) {
-                count++;
-                bad.append("\nLauf ").append(i).append(" tap ").append(took).append(" ms: ").append(js("window.touches.slice(-14).join(' | ')"));
-            }
-            else bad.append("\nLauf ").append(i).append(" gut ").append(took).append(" ms: ").append(js("window.touches.slice(-4).join(' | ')"));
-            schliessen();
-        }
-        busy.set(false);
-        assertEquals("Fehler: " + count + bad, 1, 0);
-        assertEquals(bad.toString(), 0, count);
-    }
-
-    @Test
     public void einkaufMitMarktUndHistorie() {
         start();
         tap("[data-do=demo]");

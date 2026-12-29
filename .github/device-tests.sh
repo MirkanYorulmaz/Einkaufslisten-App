@@ -21,3 +21,15 @@ for file in pathlib.Path(sys.argv[1]).rglob('TEST-*.xml'):
 EOF
   exit 1
 fi
+
+# VORÜBERGEHEND: echte Reihenfolge, jedes Mal frisch geleert
+(cd android && ./gradlew -q --console=plain :app:installDebug :app:installDebugAndroidTest)
+app=io.github.mirkanyorulmaz.laufliste
+bad=0
+for i in $(seq 10); do
+  "$adb" shell pm clear "$app" > /dev/null
+  "$adb" shell am instrument -w -e class "$app.AppTest" "$app.test/androidx.test.runner.AndroidJUnitRunner" > lauf.txt || true
+  if grep -q '^OK (' lauf.txt; then echo "Lauf $i gut $(grep '^Time' lauf.txt)"; else bad=$((bad + 1)); echo "Lauf $i GESCHEITERT"; grep -vE '^\s+at (android|java|org.junit|androidx)' lauf.txt | head -60; fi
+done
+echo "Fehler: $bad"
+[ "$bad" = 0 ]
