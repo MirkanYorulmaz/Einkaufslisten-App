@@ -20,11 +20,15 @@ if ! timeout 420 "$adb" wait-for-device shell 'while [ "$(getprop sys.boot_compl
   exit 1
 fi
 for scale in window_animation_scale transition_animation_scale animator_duration_scale; do "$adb" shell settings put global "$scale" 0; done
-"$adb" shell input keyevent 82   # Sperrbildschirm
+"$adb" shell settings put global hide_error_dialogs 1   # „System reagiert nicht“ nach dem ersten Start läge sonst über der App
+"$adb" shell input keyevent KEYCODE_WAKEUP
+"$adb" shell wm dismiss-keyguard
 "$adb" logcat -G 8M
 if ! (cd android && ./gradlew --console=plain :app:connectedDebugAndroidTest); then
   echo "::group::Meldungen der App"
   "$adb" logcat -d -s TestRunner chromium Capacitor Capacitor/Console Capacitor/Plugin AndroidRuntime | tail -400
+  "$adb" shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp|Window #' || true
+  "$adb" logcat -d -s ActivityManager:E WindowManager:W | tail -60
   echo "::endgroup::"
   # Gescheiterte Tests mit Grund, damit niemand den Bericht herunterladen muss
   python3 - android/app/build/outputs/androidTest-results/connected <<'EOF'

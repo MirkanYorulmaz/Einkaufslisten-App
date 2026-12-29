@@ -114,6 +114,8 @@ abstract class Geraet {
         waitFor(find);
         js(find + ".scrollIntoView({ block: 'center' }); 1");
         SystemClock.sleep(400);
+        // Liegt etwas darüber, träfe die Berührung etwas anderes und der Test scheiterte erst später und rätselhaft
+        waitFor("(r => " + find + ".contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)))(" + find + ".getBoundingClientRect())");
         JSONArray box = (JSONArray) js("(r => [r.x + r.width / 2, r.y + r.height / 2, r.width, innerWidth])(" + find + ".getBoundingClientRect())");
         int[] corner = new int[2];
         web().getLocationOnScreen(corner);

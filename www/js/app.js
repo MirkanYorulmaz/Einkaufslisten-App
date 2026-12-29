@@ -589,8 +589,14 @@ function renderShopping() {
       ${missing.length ? `<li class="${next ? '' : 'next'}"><span class="num">?</span><h3>Platz unbekannt</h3><p class="soft small">Tippe auf die drei Punkte und zeige einmal, wo es steht.</p>${rows(missing)}</li>` : ''}
       <li class="${finished ? 'next' : ''}"><span class="num end">${ui('go')}</span><h3>Kasse</h3></li></ol>
     <div class="finish${finished ? '' : ' calm'}"><button class="btn wide${finished ? '' : ' line'}" data-do="finish">Einkauf beenden</button></div>`;
+  dockSize.observe($('.dock'));
   window.scrollTo(0, scroll);
 }
+// Was angesprungen wird, hält zwischen dem feststehenden Plan und dem Knopf unten. Außerhalb des Einkaufs gilt wieder der Abstand aus app.css.
+const dockSize = new ResizeObserver(() => {
+  const space = el => `${Math.ceil(el.getBoundingClientRect().height) + 8}px`; const dock = $('.dock');
+  document.documentElement.style.scrollPadding = dock ? `${space(dock)} 0 ${space($('.finish'))}` : '';
+});
 // Rückt den nächsten Halt ins Bild, der zuletzt erledigte bleibt darüber sichtbar
 let follow;
 function followNext(wait) {
