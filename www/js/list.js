@@ -14,9 +14,21 @@ export const HOLD = [300, 3000, 250];
 /** Größe der App in Prozent: kleinste, größte und Schritt */
 export const SIZE = [80, 130, 10];
 
+/** Tageszeiten für Rezepte */
+export const TIMES = [['morgens', 'Morgens'], ['mittags', 'Mittags'], ['abends', 'Abends']];
+const timesOf = v => TIMES.map(([t]) => t).filter(t => arr(v).includes(t));
+/** Reihenfolge der Rezepte. S.recipes selbst bleibt so, wie eingetragen wurde. */
+export const SORTS = [['alt', 'Älteste zuerst'], ['neu', 'Neueste zuerst'], ['name', 'A bis Z']];
+export function sortRecipes(state, list = state.recipes) {
+  const { sort } = state.opts;
+  return sort === 'name' ? [...list].sort((a, b) => a.name.localeCompare(b.name, 'de', { numeric: true })) : sort === 'neu' ? [...list].reverse() : list;
+}
+/** Setzt eine Tageszeit bei einem Rezept oder nimmt sie wieder weg */
+export function toggleTime(recipe, time) { recipe.times = timesOf(recipe.times.includes(time) ? recipe.times.filter(t => t !== time) : [...recipe.times, time]); }
+
 export const fresh = () => ({
   v: 1, items: [], recipes: [], onList: table([]), stores: [], storeId: null, trip: false, cook: null,
-  learned: table([]), freq: table([]), custom: [], stock: [], plan: [], icons: table([]), opts: { theme: 'markthalle', frozenLast: false, bigMap: true, hold: 1000, size: 100 },
+  learned: table([]), freq: table([]), custom: [], stock: [], plan: [], icons: table([]), opts: { theme: 'markthalle', frozenLast: false, bigMap: true, hold: 1000, size: 100, sort: 'alt' },
 });
 
 /** Farben für eigene Abteilungen. Es sind die der vorhandenen, damit sie in jedem Aussehen passen. */
@@ -200,22 +212,22 @@ export function parseSteps(text) {
   return (blocks.length > 1 ? blocks : blocks[0].split('\n')).map(s => s.replace(/\s+/g, ' ').replace(/^\d{1,2}[.)]\s+/, '').trim().slice(0, 1500)).filter(Boolean).slice(0, 60);
 }
 
-export function saveRecipe(state, id, { name, portions, text, steps = '', url = '' }) {
+export function saveRecipe(state, id, { name, portions, text, steps = '', url = '', times }) {
   const old = state.recipes.find(r => r.id === id);
-  const recipe = { name: name.trim().slice(0, 80), portions: Math.max(1, Math.round(portions) || 1), ings: parseIngredients(text), steps: parseSteps(steps), url: url || old?.url || '' };
+  const recipe = { name: name.trim().slice(0, 80), portions: Math.max(1, Math.round(portions) || 1), ings: parseIngredients(text), steps: parseSteps(steps), url: url || old?.url || '', times };
   return old ? swapRecipe(state, old, recipe) : addRecipe(state, recipe);
 }
-export function addRecipe(state, { name, portions, ings, steps, url }) {
-  const recipe = { id: uid('r'), name, portions, ings: ings.map(i => ({ ...i, skip: false })), steps, url };
+export function addRecipe(state, { name, portions, ings, steps, url, times }) {
+  const recipe = { id: uid('r'), name, portions, ings: ings.map(i => ({ ...i, skip: false })), steps, url, times: timesOf(times) };
   state.recipes.push(recipe);
   return recipe;
 }
-/** Tauscht den Inhalt eines Rezepts aus. Abgewählte Zutaten bleiben abgewählt, Einkaufsliste und Wochenplan ziehen mit. */
-export function swapRecipe(state, old, { name, portions, ings, steps, url }) {
+/** Tauscht den Inhalt eines Rezepts aus. Ohne times bleiben die Tageszeiten. Abgewählte Zutaten bleiben abgewählt, Einkaufsliste und Wochenplan ziehen mit. */
+export function swapRecipe(state, old, { name, portions, ings, steps, url, times = old.times }) {
   const skip = new Set(old.ings.filter(i => i.skip).map(i => keyOf(i.name)));
   // Abgehakte Schritte gelten nur für dieselbe Zubereitung
   if (state.cook?.id === old.id && steps.join('\n') !== old.steps.join('\n')) state.cook.done = [];
-  Object.assign(old, { name, portions, ings: ings.map(i => ({ ...i, skip: skip.has(keyOf(i.name)) })), steps, url });
+  Object.assign(old, { name, portions, ings: ings.map(i => ({ ...i, skip: skip.has(keyOf(i.name)) })), steps, url, times: timesOf(times) });
   if (state.onList[old.id]) setRecipe(state, old, state.onList[old.id]);
   for (const m of state.plan) if (m.r === old.id && mealState(state, m) === 'liste') listMeal(state, m);
   return old;
@@ -391,7 +403,7 @@ export function clean(raw) {
   s.recipes = arr(raw.recipes).map(r => ({
     id: recipe(r?.id), name: str(r?.name), portions: int(r?.portions, 1, 99, 1),
     ings: arr(r?.ings).map(i => ({ name: str(i?.name), ...amount(obj(i)), skip: !!i?.skip })).filter(i => i.name),
-    steps: arr(r?.steps).map(x => str(x, 1500)).filter(Boolean).slice(0, 60), url: /^https:\/\/[^\s"'<>]+$/.test(r?.url) ? str(r.url, 500) : '',
+    steps: arr(r?.steps).map(x => str(x, 1500)).filter(Boolean).slice(0, 60), url: /^https:\/\/[^\s"'<>]+$/.test(r?.url) ? str(r.url, 500) : '', times: timesOf(r?.times),
   })).filter(r => r.name);
   const place = once('v'); const seen = new Set();
   s.stock = arr(raw.stock).map(v => ({ id: place(v?.id), name: str(v?.name), key: keyOf(str(v?.name)), cat: ident(v?.cat) || null, ...amount(obj(v)) })).filter(v => v.key && !seen.has(v.key) && seen.add(v.key));
@@ -420,6 +432,6 @@ export function clean(raw) {
   s.learned = dict(raw.learned, ident);
   s.freq = dict(raw.freq, v => (str(v?.name) ? { name: str(v.name), c: int(v.c, 0, 1e6, 1) } : null));
   const o = obj(raw.opts);
-  s.opts = { theme: str(o.theme) || 'markthalle', frozenLast: !!o.frozenLast, bigMap: o.bigMap !== false, hold: int(o.hold, HOLD[0], HOLD[1], 1000), size: int(o.size, SIZE[0], SIZE[1], 100) };
+  s.opts = { theme: str(o.theme) || 'markthalle', frozenLast: !!o.frozenLast, bigMap: o.bigMap !== false, hold: int(o.hold, HOLD[0], HOLD[1], 1000), size: int(o.size, SIZE[0], SIZE[1], 100), sort: SORTS.some(([k]) => k === o.sort) ? o.sort : 'alt' };
   return s;
 }
