@@ -1,4 +1,4 @@
-import { CATS, keyOf, suggest, words } from './catalog.js';
+import { CATS, catsWith, keyOf, suggest, words } from './catalog.js';
 import { parseList, parseAmounts, recognise, formatAmounts, formatAmount, stepAmount, sumAmounts, parseIngredients, kitchenAmount, splitWords, twoThings } from './parse.js';
 import { cellOf, isChain, isRough, plan, planOnce, segments, unreachable } from './route.js';
 import * as L from './list.js';
@@ -1001,8 +1001,13 @@ function showLook() {
 // Kennt die App kein Bild, fragt sie nach der Abteilung gleich danach. after: was nach der Auswahl geschieht
 function askPicture(x, after) { if (picId(x)) { closeSheet(); after(); } else openSheet('picture', { key: x.key, name: x.name, cat: x.cat, after }); }
 function filterCats() {
-  const q = keyOf($('#custom-name').value); let same = false;
-  for (const b of sheet.querySelectorAll('.cat')) { b.hidden = !!q && !b.dataset.name.includes(q); if (b.dataset.name === q) same = true; }
+  const q = keyOf($('#custom-name').value); const found = catsWith($('#custom-name').value, S.learned); let same = false;
+  for (const b of sheet.querySelectorAll('.cat')) {
+    // Auch ein Artikel führt zur Abteilung: „Mehl“ zeigt Backzutaten, darunter steht warum
+    const named = b.dataset.name.includes(q); const why = !named && found.get(b.dataset.arg);
+    b.hidden = !!q && !named && !why; if (b.dataset.name === q) same = true;
+    b.querySelector('.why')?.remove(); if (why) b.insertAdjacentHTML('beforeend', `<small class="why">${esc(why)}</small>`);
+  }
   for (const a of sheet.querySelectorAll('.area')) a.hidden = ![...a.querySelectorAll('.cat')].some(b => !b.hidden);
   for (const d of sheet.querySelectorAll('.own')) d.hidden = d.querySelector('.cat').hidden;
   $('#custom-add').disabled = !q; $('#custom-add').textContent = same ? 'Auswählen' : 'Anlegen';

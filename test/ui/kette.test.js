@@ -84,3 +84,11 @@ test('Reihenfolge teilen und wieder importieren', async t => {
   await page.click('[data-do=share-market]'); const text = await page.inputValue('#backup'); await page.click('[data-do=close]'); await page.click('text=Markt importieren'); await page.fill('#load-text', text); assert.match(await page.innerText('#load-out'), /Reihenfolge, 3 Abteilungen/); await page.click('#load-run');
   const s = await ui.state(); assert.deepEqual(s.stores.map(m => [m.name, m.kind, m.shelves.length]), [['Markt am Eck', 'kette', 3], ['Markt am Eck (2)', 'kette', 3]]);
 });
+
+test('Abteilung über einen Artikel finden', async t => {
+  const ui = await build(t, [], { demo: false }); const { page } = ui; const shown = () => page.locator('.cat:visible').evaluateAll(l => l.map(b => b.dataset.arg));
+  for (const name of ['Mehl', 'zucker']) { await page.fill('#custom-name', name); assert.deepEqual(await shown(), ['backen']); }
+  assert.equal(await page.innerText(`${tile('backen')} .why`), 'Zucker'); await page.click(tile('backen')); assert.deepEqual(await cats(ui), ['backen']);
+  await page.fill('#custom-name', 'Backz'); assert.deepEqual(await shown(), ['backen']); assert.equal(await page.locator('.why').count(), 0);
+  await page.fill('#custom-name', ''); assert.ok((await shown()).length > 20);
+});
