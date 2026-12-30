@@ -110,7 +110,7 @@ input[type=search]{appearance:none}input[type=search]::-webkit-search-cancel-but
   -webkit-mask:radial-gradient(circle at 50% 7px,#000 calc(var(--s)/2 - .5px),#0000 calc(var(--s)/2)) 0 0/var(--s) 100% repeat-x;
   mask:radial-gradient(circle at 50% 7px,#000 calc(var(--s)/2 - .5px),#0000 calc(var(--s)/2)) 0 0/var(--s) 100% repeat-x;
   filter:drop-shadow(0 2px 1px color-mix(in srgb,var(--ink) 18%,transparent))}
-.head p{margin-top:3px}
+.head p{margin-top:3px}.head .grow{min-width:0}h1.fit{white-space:nowrap}
 .head .row{align-items:flex-start;gap:2px}.head .row .icon:last-child{margin-right:-10px}
 .main{flex:1;padding:4px 20px 24px;display:grid;gap:20px;align-content:start}
 
@@ -138,6 +138,7 @@ input[type=search]{appearance:none}input[type=search]::-webkit-search-cancel-but
 .items li{position:relative;touch-action:pan-y;transition:transform .15s}.items li.swipe{transition:none;user-select:none;-webkit-user-select:none}
 .items .swipe::before,.items .swipe::after{content:"Entfernen";position:absolute;top:0;bottom:0;width:100%;display:flex;align-items:center;padding:0 16px;font-weight:650;color:var(--route)}
 .items .swipe::before{right:100%;justify-content:flex-end}.items .swipe::after{left:100%}.items .far::before,.items .far::after{background:var(--route);color:var(--on-route)}
+.undobar{display:flex;flex-wrap:wrap;gap:8px}.undobar[hidden]{display:none}.undobar .btn{flex:1 1 auto}
 .tip{color:var(--soft);font-size:15px;margin-bottom:14px}
 .pic-of{width:38px;height:38px;border-radius:11px;background:var(--tile);display:grid;place-items:center;flex:none}.pic-of .ci{width:28px;height:28px}
 [data-look=markthalle] .pic-of,.stock .pic-of{background:var(--card)}
@@ -182,7 +183,7 @@ input[type=search]{appearance:none}input[type=search]::-webkit-search-cancel-but
 .card .open{flex:1;text-align:left;min-height:48px}
 .card .open b{display:block;font-size:19px;font-weight:650;line-height:1.2;overflow-wrap:anywhere}
 .on{background:var(--route);color:var(--on-route)}
-.shop{align-items:stretch;flex-wrap:wrap}.shop .more{flex-basis:100%;display:grid;grid-template-columns:1fr 1fr;gap:8px}.shop .more .btn{padding:0 8px}.shop .thumb{width:92px;flex:none}.shop .thumb svg{display:block;width:100%}
+.shop{align-items:stretch;flex-wrap:wrap}.shop .more{flex-basis:100%;display:grid;grid-template-columns:1fr 1fr;gap:8px}.shop .more .btn{padding:0 8px}.shop .more .danger{grid-column:1/-1}.shop .thumb{width:92px;flex:none}.shop .thumb svg{display:block;width:100%}
 .shop .side{flex:1;display:grid;align-content:space-between;gap:10px}
 .shop.active{box-shadow:inset 0 0 0 3px var(--route)!important}
 /* Foto des Gerichts: klein auf der Karte, groß im Rezept */
