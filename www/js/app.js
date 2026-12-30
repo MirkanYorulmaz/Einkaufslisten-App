@@ -327,6 +327,7 @@ const showAll = () => { daytime = ''; recipeText = ''; withIngs = []; };
 const shownRecipe = r => inTime(r) && L.usesAll(r, withIngs) && L.findsRecipe(r, recipeText);
 const inTime = r => !daytime || (daytime === 'ohne' ? !r.times.length : r.times.includes(daytime));
 const timeChips = (act, on, arg = '') => `<div class="catlist" role="group" aria-label="Tageszeit">${L.TIMES.map(([k, t]) => `<button type="button" class="chip pick" data-do="${act}" data-arg="${esc(arg + k)}" aria-pressed="${on.includes(k)}">${t}</button>`).join('')}</div>`;
+const sortChip = () => `<button class="chip from" data-do="recipe-sort" aria-label="Sortieren, jetzt ${sortName()}">${ui('sort')}${sortName()}</button>`;
 const sortName = () => L.SORTS.find(([k]) => k === S.opts.sort)[1];
 function recipeTools() {
   const some = S.recipes.some(r => r.times.length); const none = S.recipes.some(r => !r.times.length);
@@ -335,7 +336,7 @@ function recipeTools() {
   return `<div class="seek"><div class="field">${ui('find')}<input id="recipe-find" type="search" value="${esc(recipeText)}" maxlength="80" autocomplete="off" enterkeyhint="search" placeholder="Name oder Zutat" aria-label="Rezepte durchsuchen"><button class="icon" id="recipe-clear" data-do="find-clear" aria-label="Suche leeren">${ui('x')}</button></div><button class="chip pick" data-do="recipe-filter" aria-pressed="${withIngs.length > 0}" aria-label="Nach Zutaten filtern${withIngs.length ? `, ${withIngs.length} gewählt` : ''}">${ui('filter')}Filter</button></div>
     ${withIngs.length ? `<div class="catlist" role="group" aria-label="Gewählte Zutaten">${withIngs.map(k => `<button class="chip" data-do="ing-filter" data-arg="${esc(k)}" aria-label="Filter ${esc(names.get(k))} entfernen">${esc(names.get(k))}${ui('x')}</button>`).join('')}</div>` : ''}
     <div class="chips times" role="group" aria-label="Nach Tageszeit zeigen">${picks.map(([k, t]) => `<button class="chip pick" data-do="daytime" data-arg="${k}" aria-pressed="${daytime === k}">${t}</button>`).join('')}</div>
-    <div class="row"><span class="soft grow" id="recipe-count" role="status"></span><button class="chip from" data-do="recipe-sort" aria-label="Sortieren, jetzt ${sortName()}">${ui('sort')}${sortName()}</button></div>`;
+    <div class="row"><span class="soft grow" id="recipe-count" role="status"></span>${sortChip()}</div>`;
 }
 const noneNow = () => (recipeText.trim() || withIngs.length
   ? '<div class="empty"><h2>Kein Rezept gefunden</h2><p>Zu deiner Suche und den gewählten Filtern passt keins deiner Rezepte.</p><button class="btn line" data-do="recipe-all">Alle Rezepte zeigen</button></div>'
@@ -396,12 +397,16 @@ const viewCook = () => (cooking() ? viewDish() : viewDishes());
 
 function viewDishes() {
   const card = r => { const n = stepIds(r).length; return `<button class="card dish" data-do="cook" data-arg="${esc(r.id)}"><span class="open${withPhoto(r)}">${mini(r)}<b>${esc(r.name)}</b><span class="soft">${n ? plural(n, 'Schritt', 'Schritte') : 'Noch ohne Zubereitung'}, ${plural(r.ings.length, 'Zutat', 'Zutaten')}</span></span>${ui('next')}</button>`; };
-  const now = S.plan.filter(m => m.r && m.day === today()); const first = new Set(now.map(m => m.r));
-  const all = L.sortRecipes(S); const others = all.filter(r => !first.has(r.id)); const on = others.filter(buying); const rest = others.filter(r => !buying(r));
-  const part = (title, list) => (list.length ? `<section class="stack" style="gap:10px"><h3>${title}</h3>${list.map(card).join('')}</section>` : '');
+  const first = new Set(S.plan.filter(m => m.r && m.day === today()).map(m => m.r));
+  const bought = L.boughtLately(S).filter(r => !first.has(r.id)); const all = L.sortRecipes(S); const others = all.filter(r => !first.has(r.id));
+  // Sind ohnehin alle danach sortiert, braucht es keinen eigenen Abschnitt
+  const used = S.opts.sort === 'benutzt' ? [] : others.filter(r => L.lastUsed(S, r.id) && !bought.includes(r)).sort((a, b) => L.lastUsed(S, b.id) - L.lastUsed(S, a.id)).slice(0, 3);
+  const rest = others.filter(r => !used.includes(r));
+  const part = (title, list, tool = '') => (list.length ? `<section class="stack" style="gap:10px"><div class="row wrap"><h3 class="grow">${title}</h3>${tool}</div>${list.map(card).join('')}</section>` : '');
+  const strip = bought.length ? `<section class="stack" style="gap:10px"><h3>Diese Rezepte hast du neulich gekauft</h3><div class="chips bought">${bought.map(r => `<article class="card"><button class="open${withPhoto(r)}" data-do="cook" data-arg="${esc(r.id)}">${mini(r)}<b>${esc(r.name)}</b></button><button class="icon" data-do="cook-today" data-arg="${esc(r.id)}" aria-label="${esc(r.name)} für heute einplanen">${ui('plus')}</button></article>`).join('')}</div></section>` : '';
   const add = `<button class="btn line" data-do="recipe-link">${ui('link')}Rezept von Webseite laden</button><button class="btn line" data-do="recipe-edit">${ui('plus')}Rezept selbst eintragen</button>`;
   return `<header class="head"><h1>Was kochst du?</h1><p>${S.recipes.length ? 'Tippe auf ein Rezept, dann siehst du die Zubereitung.' : 'Hier steht die Zubereitung deiner Rezepte.'}</p></header>
-  <main class="main">${S.recipes.length ? part('Heute geplant', all.filter(r => first.has(r.id))) + part('Dafür kaufst du gerade ein', on) + part(on.length || first.size ? 'Weitere Rezepte' : 'Deine Rezepte', rest)
+  <main class="main">${S.recipes.length ? strip + part('Heute geplant', all.filter(r => first.has(r.id))) + part('Zuletzt verwendet', used) + part(used.length || first.size ? 'Weitere Rezepte' : 'Deine Rezepte', rest, rest.length > 1 ? sortChip() : '')
       + `<section class="stack" style="gap:10px"><div><h3>Rezept hinzufügen oder ändern</h3><p class="soft small" style="margin-top:3px">Zum Ändern öffne ein Rezept und tippe ganz unten auf „Rezept bearbeiten“.</p></div>${add}</section>`
     : `<div class="empty"><h2>Noch kein Rezept</h2><p>Speichere ein Rezept, dann kannst du es hier Schritt für Schritt nachkochen.</p>${add.replace('btn line', 'btn')}</div>`}</main>`;
 }
@@ -1637,10 +1642,11 @@ const DO = {
 
   'recipe-link': () => { draft = null; loading++; openSheet('recipeLink'); },
   'sample-page': () => useRecipe(readRecipe(SAMPLE_PAGE), 'https://beispiel.example.org/ofengemuese'),
-  cook: id => { const meal = (sheetName === 'recipe' && sheetData.meal && mealBy(sheetData.meal)) || S.plan.find(m => m.r === id && m.day === today()); if (S.cook?.id !== id) { S.cook = { id, n: meal ? meal.n : null, done: [] }; showNeeds = false; } closeSheet(); save(); view = 'rezepte'; DO.tab('kochen'); },
+  cook: id => { const meal = (sheetName === 'recipe' && sheetData.meal && mealBy(sheetData.meal)) || S.plan.find(m => m.r === id && m.day === today()); if (S.cook?.id !== id) { S.cook = { id, n: meal ? meal.n : (!S.onList[id] && L.boughtLately(S).some(r => r.id === id) && S.bought[id].n) || null, done: [] }; showNeeds = false; } S.cooked[id] = Date.now(); closeSheet(); save(); view = 'rezepte'; DO.tab('kochen'); },
+  'cook-today': id => { const r = recipeBy(id); undoable(`${r.name} ist für heute geplant`, () => L.cookToday(S, r, today())); },
   'cook-close': () => { S.cook = null; save(); DO.tab('kochen'); },
   'cook-portion': d => { const c = cooking(); S.cook.n = Math.min(99, Math.max(1, c.n + Number(d))); save(); const y = window.scrollY; render(); window.scrollTo(0, y); },
-  step: i => { const k = Number(i); const { done } = S.cook; S.cook.done = done.includes(k) ? done.filter(x => x !== k) : [...done, k]; save(); const y = window.scrollY; render(); window.scrollTo(0, y); },
+  step: i => { const k = Number(i); const { done } = S.cook; S.cook.done = done.includes(k) ? done.filter(x => x !== k) : [...done, k]; if (stepIds(recipeBy(S.cook.id)).every(x => S.cook.done.includes(x))) delete S.bought[S.cook.id]; save(); const y = window.scrollY; render(); window.scrollTo(0, y); },
   'recipe-clear': () => { const r = recipeBy(sheetData.id); closeSheet(); DO['recipe-off'](r.id); },
   'recipe-off': id => { const r = recipeBy(id); steady(id, () => undoable(`${r.name} von der Liste genommen${inPlan(r) ? '. Was der Wochenplan braucht, bleibt stehen' : ''}`, () => L.setRecipe(S, r, 0))); },
   'recipe-toggle': id => { const r = recipeBy(id); if (S.onList[id]) return DO['recipe-off'](id); L.setRecipe(S, r, r.portions, []); save(); steady(id, render); toast(`${r.name} steht auf der Liste`, () => DO.recipe(id), 'Zutaten abwählen'); },
