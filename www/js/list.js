@@ -18,16 +18,37 @@ export const SIZE = [80, 130, 10];
 export const TIMES = [['morgens', 'Morgens'], ['mittags', 'Mittags'], ['abends', 'Abends']];
 const timesOf = v => TIMES.map(([t]) => t).filter(t => arr(v).includes(t));
 /** Reihenfolge der Rezepte. S.recipes selbst bleibt so, wie eingetragen wurde. */
-export const SORTS = [['alt', 'Älteste zuerst'], ['neu', 'Neueste zuerst'], ['name', 'A bis Z']];
+export const SORTS = [['alt', 'Älteste zuerst'], ['neu', 'Neueste zuerst'], ['name', 'A bis Z'], ['benutzt', 'Zuletzt verwendet']];
 export function sortRecipes(state, list = state.recipes) {
   const { sort } = state.opts;
-  return sort === 'name' ? [...list].sort((a, b) => a.name.localeCompare(b.name, 'de', { numeric: true })) : sort === 'neu' ? [...list].reverse() : list;
+  return sort === 'name' ? [...list].sort((a, b) => a.name.localeCompare(b.name, 'de', { numeric: true })) : sort === 'neu' ? [...list].reverse() : sort === 'benutzt' ? [...list].sort((a, b) => lastUsed(state, b.id) - lastUsed(state, a.id)) : list;
 }
+
+// ---------- Verwendet: gekocht (cooked: Zeitpunkt) oder eingekauft (bought: Zeitpunkt t und Portionen n) ----------
+const LATELY = 14 * 864e5;
+export const lastUsed = (state, id) => Math.max(state.cooked[id] || 0, state.bought[id]?.t || 0);
+/** Neulich gekauft und noch nicht fertig gekocht, das Neueste zuerst */
+export const boughtLately = (state, now = Date.now()) => state.recipes.filter(r => state.bought[r.id]?.t > now - LATELY).sort((a, b) => state.bought[b.id].t - state.bought[a.id].t);
+/** Legt ein gekauftes Rezept auf heute. Seine Zutaten sind da und kommen nicht noch einmal auf die Liste. War es für später geplant, wird es vorgezogen. */
+export function cookToday(state, recipe, day) {
+  const later = state.plan.filter(m => m.r === recipe.id && m.day > day && mealState(state, m) === 'da').sort((a, b) => (a.day < b.day ? -1 : 1))[0];
+  if (later) { later.day = day; return later; }
+  const meal = { id: uid('w'), day, r: recipe.id, name: '', n: state.bought[recipe.id]?.n || recipe.portions, on: true, skip: [...new Set(recipe.ings.map(i => keyOf(i.name)))] };
+  state.plan.push(meal);
+  return meal;
+}
+/** Als gekauft gilt ein Rezept erst, wenn nichts mehr dafür offen ist */
+function noteBought(state, now) {
+  const mark = (src, id, n) => { const mine = state.items.filter(i => i.parts.some(p => p.src === src)); if (mine.length && mine.every(i => i.done)) state.bought[id] = { t: now, n }; };
+  for (const m of state.plan) if (m.r) mark(mealSrc(m), m.r, m.n);
+  for (const [id, n] of Object.entries(state.onList)) mark(`r:${id}`, id, n);
+}
+
 /** Setzt eine Tageszeit bei einem Rezept oder nimmt sie wieder weg */
 export function toggleTime(recipe, time) { recipe.times = timesOf(recipe.times.includes(time) ? recipe.times.filter(t => t !== time) : [...recipe.times, time]); }
 
 export const fresh = () => ({
-  v: 1, items: [], recipes: [], onList: table([]), stores: [], storeId: null, trip: false, cook: null,
+  v: 1, items: [], recipes: [], onList: table([]), stores: [], storeId: null, trip: false, cook: null, cooked: table([]), bought: table([]),
   learned: table([]), freq: table([]), custom: [], stock: [], plan: [], trips: [], icons: table([]), opts: { theme: 'markthalle', frozenLast: false, bigMap: true, hold: 1000, size: 100, sort: 'alt', swiped: false, free: false },
 });
 
@@ -240,6 +261,7 @@ export function deleteRecipe(state, id) {
   for (const m of state.plan.filter(x => x.r === id)) dropMeal(state, m.id);
   state.recipes = state.recipes.filter(x => x.id !== id);
   if (state.cook?.id === id) state.cook = null;
+  delete state.cooked[id]; delete state.bought[id];
 }
 
 // ---------- Wochenplan: jedes Gericht ist eine eigene Quelle auf der Liste, auch wenn es ein Rezept zweimal gibt ----------
@@ -326,8 +348,8 @@ export function renameStock(state, v, name) {
   return Object.assign(v, { name: name.trim().slice(0, 80), key });
 }
 
-export function finish(state) {
-  state.trip = false;
+export function finish(state, now = Date.now()) {
+  state.trip = false; noteBought(state, now);
   // Gekauftes gilt für das geplante Gericht als vorhanden und kommt nicht noch einmal auf die Liste
   for (const m of state.plan) for (const i of state.items) if (i.done && i.parts.some(p => p.src === mealSrc(m)) && !m.skip.includes(i.key)) m.skip.push(i.key);
   state.items = state.items.filter(i => !i.done);
@@ -423,6 +445,8 @@ export function clean(raw) {
   }));
   s.onList = dict(raw.onList, v => int(v, 1, 99, 0));
   for (const id of Object.keys(s.onList)) if (!s.recipes.some(r => r.id === id)) delete s.onList[id];
+  s.cooked = dict(raw.cooked, v => int(v, 1, 1e15, 0)); s.bought = dict(raw.bought, v => (int(v?.t, 1, 1e15, 0) ? { t: int(v.t, 1, 1e15, 0), n: int(v.n, 1, 99, 1) } : null));
+  for (const t of [s.cooked, s.bought]) for (const id of Object.keys(t)) if (!s.recipes.some(r => r.id === id)) delete t[id];
   if (s.recipes.some(x => x.id === raw.cook?.id)) s.cook = { id: raw.cook.id, n: int(raw.cook.n, 1, 99, 0) || null, done: arr(raw.cook.done).filter(Number.isInteger).slice(0, 60) };
   s.stores = arr(raw.stores).map(t => {
     if (t?.kind === 'kette') {

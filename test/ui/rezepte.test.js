@@ -32,7 +32,7 @@ test('Rezept bearbeiten und löschen', async t => {
 
 test('Kochen: Auswahl, Schritte, Portionen, Fertig', async t => {
   const { page, tab, state } = await open(t);
-  await tab('Kochen'); assert.equal(await page.locator('.dish').count(), 3); assert.match(await page.innerText('#app'), /Dafür kaufst du gerade ein[\s\S]*Rote Linsensuppe[\s\S]*Weitere Rezepte/);
+  await tab('Kochen'); assert.equal(await page.locator('.dish').count(), 3); assert.match(await page.innerText('#app'), /Deine Rezepte[\s\S]*Rote Linsensuppe/);
   await page.click('.dish >> nth=0'); assert.equal(await page.innerText('.bar p'), 'Schritt 1 von 4');
   await page.click('.step >> nth=0'); await page.click('.step >> nth=1'); await page.click('.step >> nth=0'); assert.equal(await page.innerText('.bar p'), 'Schritt 1 von 4'); await page.click('.step >> nth=0'); assert.equal(await page.innerText('.bar p'), 'Schritt 3 von 4');
   await page.click('.needbox summary'); await page.click('[aria-label="Mehr Portionen"]'); assert.match(await page.innerText('.needs'), /315 g\s+Rote Linsen/); assert.match(await page.innerText('.notice'), /gelten für 4 Portionen/);

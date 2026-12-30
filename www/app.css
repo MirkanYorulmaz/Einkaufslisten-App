@@ -99,6 +99,7 @@ label{display:block;font-weight:600;margin-bottom:6px}
 .chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px 20px;margin:0 -20px}
 .times{gap:6px}.times .chip{padding:0 11px}
 .chips::-webkit-scrollbar{display:none}.chips>*{flex:none}
+.bought .card{width:min(270px,82%);padding:10px 10px 10px 16px}.bought .card:only-child{width:100%}.bought .open b{font-size:17px}.bought .icon{background:var(--act);color:var(--on-act)}
 
 /* ---------- Kopf als Markise ---------- */
 .head{--s:34px;color:var(--on-field);background:var(--field);padding:calc(18px + var(--safe-top)) 20px 16px;position:relative;margin-bottom:30px}
