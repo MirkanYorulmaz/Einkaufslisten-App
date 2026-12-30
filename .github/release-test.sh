@@ -24,10 +24,14 @@ if [ "${NUR_BAUEN:-}" = ja ]; then echo "$work"; exit; fi
 # shellcheck source=.github/emulator.sh
 source "$here/emulator.sh" "$2" "$3" google_apis
 "$adb" shell getprop ro.product.cpu.abilist   # Die APK enthält nur Bausteine für Handys, der Emulator übersetzt sie
+# Stürzen die Play-Dienste ab, beendet Android auch jede App, die gerade daran hängt. Die App braucht sie nicht.
+"$adb" shell pm disable-user --user 0 com.google.android.gms
 "$adb" install "$work/app.apk"
 "$adb" install "$work/test.apk"
 "$adb" shell am instrument -w io.github.mirkanyorulmaz.laufliste.kurztest/.Kurztest | tee "$work/ergebnis"
 if ! grep -q 'ergebnis=BESTANDEN' "$work/ergebnis"; then
+  "$adb" logcat -d -b crash | tail -100
+  "$adb" logcat -d | grep -E 'ActivityManager.*(laufliste|has died|not responding)' | tail -40 || true
   "$adb" logcat -d '*:E' | tail -200
   exit 1
 fi
