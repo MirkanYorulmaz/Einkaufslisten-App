@@ -38,7 +38,7 @@ function put(state, part, id, value) {
  * Liefert, wie viele Artikel, Märkte oder Rezepte angepasst wurden und wie viele bleiben, weil sie inzwischen anders sind.
  */
 export function replay(state, list, back) {
-  let done = 0; let kept = 0;
+  let done = 0; let kept = 0; const free = state.storeId === null && state.stores.length > 0;   // bewusst ohne Markt
   // Beim Zurücknehmen zuletzt die eigenen Abteilungen, denn erst dann steht fest, ob sie noch gebraucht werden
   for (const [part, id, before, after] of back ? [...list].reverse() : list) {
     const [from, to] = back ? [after, before] : [before, after]; const counts = ['items', 'stock', 'stores', 'recipes'].includes(part);
@@ -47,6 +47,6 @@ export function replay(state, list, back) {
     if (twin || used || !same(bare(part, at(state, part, id)), bare(part, from))) { if (counts) kept++; continue; }
     put(state, part, id, structuredClone(to)); if (counts) done++;
   }
-  if (!state.stores.some(m => m.id === state.storeId)) state.storeId = state.stores[0]?.id || null;
+  if (!free && !state.stores.some(m => m.id === state.storeId)) state.storeId = state.stores[0]?.id || null;
   return { done, kept };
 }

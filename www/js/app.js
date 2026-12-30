@@ -3,7 +3,7 @@ import { parseList, parseAmounts, recognise, formatAmounts, formatAmount, stepAm
 import { cellOf, isChain, isRough, plan, planOnce, segments, unreachable } from './route.js';
 import * as L from './list.js';
 import { toFine, toRough } from './convert.js';
-import { BLOCKS, CHAINS, ROUGH, TEMPLATES, mirror } from './templates.js';
+import { BLOCKS, CHAINS, DEFAULTS, ROUGH, TEMPLATES, mirror } from './templates.js';
 import { demo, demoTrips, newStore, DEMO_STEPS, SAMPLE_BILL, SAMPLE_PAGE, SAMPLE_PHOTO } from './demo.js';
 import { findUrl, imageUrls, readRecipe, siteOf } from './webrecipe.js';
 import { asDataUrl, bigPhoto, forReading, hasPhoto, keepPhoto, openPhotos, photoNow, shrink, thumbOf, tidyPhotos } from './photo.js';
@@ -25,8 +25,8 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};
 const app = $('#app'); const sheet = $('#sheet'); const toastBox = $('#toast');
 // Wie genau ein Markt angelegt wird: Art, Name, Vorlagen, Erklärung, Hinweis zu den Vorlagen
 const LEVELS = [
-  ['kette', 'Reihenfolge', CHAINS, 'Du legst nur fest, in welcher Reihenfolge du an den Abteilungen vorbeikommst. Geht am schnellsten.', 'Du passt die Reihenfolge gleich an.'],
-  ['grob', 'Grob', ROUGH, 'Du verteilst wenige große Regale mit mehreren Abteilungen. Die App berechnet daraus den Weg.', 'Eine typische Aufteilung, kein echter Grundriss. Du passt sie gleich an.'],
+  ['kette', 'Reihenfolge', CHAINS, 'Du legst nur fest, in welcher Reihenfolge du an den Abteilungen vorbeikommst. Geht am schnellsten.', 'Typische Reihenfolgen, in denen alle Abteilungen schon da sind. Du passt sie gleich an.'],
+  ['grob', 'Grob', ROUGH, 'Du verteilst wenige große Regale mit mehreren Abteilungen. Die App berechnet daraus den Weg.', 'Typische Aufteilungen, keine echten Grundrisse. Du passt sie gleich an.'],
   ['genau', 'Genau', TEMPLATES, 'Du zeichnest jedes Regal, Eingang und Kasse in einen Plan. Die App berechnet daraus den kürzesten Weg.', 'Typische Aufteilungen, keine echten Grundrisse. Du passt sie gleich an.'],
 ];
 const LOOKS = [['markthalle', 'Markthalle'], ['garten', 'Gemüsegarten'], ['konditorei', 'Konditorei'], ['abendmarkt', 'Abendmarkt'],
@@ -71,7 +71,9 @@ let sheetData = null;
 const order = {};        // letzte Fachfolge je Markt
 let shown = null;        // zuletzt gezeigter Weg
 
-const market = () => S.stores.find(m => m.id === S.storeId) || null;
+// Voreinstellung, solange es keinen Markt gibt und „Ohne Markt“ nicht gewählt ist. Zum eigenen Markt wird sie erst mit dem ersten Einkauf.
+const PRESET = { ...DEFAULTS[0], id: 'standard', places: {} };
+const market = () => S.stores.find(m => m.id === S.storeId) || (S.stores.length || S.opts.free ? null : PRESET);
 /** Kommt die Abteilung in der Reihenfolge mehrmals vor, sagt „1 von 2“, welche Stelle gemeint ist */
 function turnOf(m, seg) {
   if (!isChain(m)) return '';
@@ -83,7 +85,7 @@ const amountOf = i => formatAmounts(i.parts);
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
 function currentPlan(store = market()) {
-  if (!store) return null;
+  if (!store) { shown = null; return null; }
   const open = S.items.filter(i => !i.done);
   const last = S.items.filter(i => i.done && i.at?.store === store.id).sort((a, b) => b.done - a.done)[0];
   const p = planOnce(store, open.map(i => ({ id: i.id, ...forRoute(S, i), last: S.opts.frozenLast && i.cat === 'tk' })), {
@@ -96,6 +98,8 @@ function currentPlan(store = market()) {
 }
 const placeOf = (m, key) => (Object.hasOwn(m.places, key) ? m.places[key] : null);
 const byId = id => S.items.find(i => i.id === id);
+/** Ohne Markt gibt es keinen Weg, dann ordnet nur die Abteilung */
+const byDept = items => [...CATS.map(c => c.id), ...S.custom.map(c => c.id), ''].map(cat => ({ cat, items: items.filter(i => (i.cat || '') === cat) })).filter(g => g.items.length);
 
 const catIcon = id => drawCat(id, L.catInfo(S, id).icon);
 const picture = (id, cat) => drawPicture(id, cat, L.catInfo(S, cat).icon);
@@ -155,10 +159,7 @@ function refreshList() {
     const rest = new Map();
     for (const m of p.missing) { const i = byId(m.id); rest.set(i.cat || '', [...(rest.get(i.cat || '') || []), i]); }
     for (const [cat, items] of rest) groups.push({ cat, items, note: cat ? (isChain(market()) ? 'nicht in der Reihenfolge' : 'nicht im Plan') : '' });
-  } else {
-    const ids = [...CATS.map(c => c.id), ...S.custom.map(c => c.id), ''];
-    groups = ids.map(cat => ({ cat, items: open.filter(i => (i.cat || '') === cat) })).filter(g => g.items.length);
-  }
+  } else groups = byDept(open);
   const on = S.recipes.filter(r => S.onList[r.id]); const meals = planned().filter(x => L.mealState(S, x) === 'liste');
   $('#items').innerHTML = (on.length + meals.length ? `<div class="chips" style="margin-bottom:18px">${on.map(r => `<button class="chip" data-do="recipe-off" data-arg="${esc(r.id)}" aria-label="${esc(r.name)} von der Liste nehmen">${ui('book')}${esc(r.name)}${ui('x')}</button>`).join('')}${meals.map(x => `<button class="chip" data-do="meal-off" data-arg="${esc(x.id)}" aria-label="${esc(mealName(x))} am ${weekday(x.day)} von der Liste nehmen">${ui('week')}${shortDay(x.day)}: ${esc(mealName(x))}${ui('x')}</button>`).join('')}</div>` : '')
     + (open.length && !S.opts.swiped ? '<p class="tip">Zum Entfernen den Artikel zur Seite wischen.</p>' : '')
@@ -166,9 +167,9 @@ function refreshList() {
     + (done.length ? `<details style="margin-top:18px"><summary>Schon im Wagen (${done.length})</summary><ul class="items">${done.map(itemRow).join('')}</ul></details>` : '')
     + (S.items.length ? '' : `<div class="empty"><h2>Was brauchst du?</h2><p>Tippe oben etwas ein oder füge eine ganze Liste auf einmal ein. Jeder Artikel landet von selbst in seiner Abteilung.</p>${pristine() ? '<button class="btn line" data-do="demo">Beispiel ansehen</button>' : ''}</div>`);
   flash = new Set();
-  const m = market(); const bar = $('#start'); const running = S.trip || done.length > 0;   // auch wenn der Markt inzwischen gelöscht ist, sonst ließe sich der Einkauf nicht beenden
+  const m = market(); const bar = $('#start'); const running = S.trip || done.length > 0;
   bar.classList.toggle('running', running);
-  bar.innerHTML = `<button class="market" data-do="choose-market">${ui('shop')}<span>${m ? `<b>${esc(m.name)}</b><span class="soft small">${running ? `Einkauf läuft, ${done.length} von ${S.items.length} im Wagen` : 'Markt wechseln'}</span>` : `<b>Kein Markt</b><span class="soft small">${running ? `Einkauf läuft, ${done.length} von ${S.items.length} im Wagen` : 'Markt anlegen'}</span>`}</span></button>`
+  bar.innerHTML = `<button class="market" data-do="choose-market">${ui('shop')}<span>${m ? `<b>${esc(m.name)}</b><span class="soft small">${running ? `Einkauf läuft, ${done.length} von ${S.items.length} im Wagen` : 'Markt wechseln'}</span>` : `<b>Ohne Markt</b><span class="soft small">${running ? `Einkauf läuft, ${done.length} von ${S.items.length} im Wagen` : 'Markt wählen'}</span>`}</span></button>`
     + (running ? '<div class="both"><button class="btn line" data-do="finish">Beenden</button><button class="btn" data-do="shop">Fortsetzen</button></div>'
       : `<button class="btn" data-do="shop"${open.length ? '' : ' disabled'}>Einkauf starten</button>`);
   // Meldungen stehen immer knapp über dieser Leiste
@@ -573,10 +574,29 @@ function endTrip(entry) {
 }
 
 // ---------- Einkauf ----------
+const shopRows = items => [...items].sort((a, b) => S.items.indexOf(a) - S.items.indexOf(b)).map(i => `<div class="line${i.done ? ' isdone' : ''}"><button class="tick" role="checkbox" aria-checked="${!!i.done}" data-do="tick" data-arg="${esc(i.id)}"><span class="box">${ui('check')}</span>${pic(i)}<span><b>${esc(i.name)}</b><span class="amount">${esc(amountOf(i))}</span></span></button><button class="icon" data-do="item" data-arg="${esc(i.id)}" aria-label="${esc(i.name)} bearbeiten">${ui('dots')}</button></div>`).join('');
+const shopTitle = (cat, note = '') => `<h3>${catIcon(cat)}${esc(L.catInfo(S, cat).name)}${note ? ` <span class="soft small">${note}</span>` : ''}</h3>`;
+const shopBar = name => {
+  const total = S.items.length; const done = S.items.filter(i => i.done).length;
+  return `<header class="bar"><button class="icon" data-do="leave" aria-label="Zurück zur Liste">${ui('back')}</button><div class="grow"><h1>${esc(name)}</h1><p>${done} von ${total} im Wagen</p></div><button class="icon" data-do="more" aria-label="Etwas vergessen? Hinzufügen">${ui('plus')}</button><button class="end" data-do="finish">Beenden</button></header>
+    <div class="progress"><i style="width:${total ? 100 * done / total : 0}%"></i></div>`;
+};
+const shopEnd = finished => `<div class="finish${finished ? '' : ' calm'}"><button class="btn wide${finished ? '' : ' line'}" data-do="finish">Einkauf beenden</button></div>`;
+// Ohne Markt: alle Abteilungen auf einmal, Abgehaktes bleibt in seiner Abteilung stehen
+function renderFree() {
+  const scroll = window.scrollY;
+  app.className = 'shopping';
+  app.innerHTML = `
+    <div class="dock">${shopBar('Ohne Markt')}</div>
+    <ul class="walk free grow">${byDept(S.items).map(g => `<li${g.items.every(i => i.done) ? ' class="past"' : ''}>${shopTitle(g.cat)}${shopRows(g.items)}</li>`).join('')}</ul>
+    ${shopEnd(S.items.every(i => i.done))}`;
+  dockSize.observe($('.dock'));
+  window.scrollTo(0, scroll);
+}
 function renderShopping() {
-  const m = market(); const p = currentPlan(m); const at = i => S.items.indexOf(i);
+  const m = market(); const p = currentPlan(m); if (!p) return renderFree();
   const done = S.items.filter(i => i.done).sort((a, b) => a.done - b.done);
-  const total = S.items.length; const now = p.stops[0]?.seg.id;
+  const now = p.stops[0]?.seg.id;
   // Abgehaktes bleibt an seinem Platz: im laufenden Halt neben dem Offenen, danach als erledigter Halt darüber.
   // So lässt es sich jederzeit zurückholen, und unter dem Finger springt nichts.
   const here = done.filter(i => now && i.at?.seg === now && i.at.store === m.id);
@@ -585,24 +605,21 @@ function renderShopping() {
     const seg = i.at?.store === m.id ? i.at.seg : ''; const last = past[past.length - 1];
     if (last && last.seg === seg) last.items.push(i); else past.push({ seg, items: [i] });
   }
-  const rows = items => [...items].sort((a, b) => at(a) - at(b)).map(i => `<div class="line${i.done ? ' isdone' : ''}"><button class="tick" role="checkbox" aria-checked="${!!i.done}" data-do="tick" data-arg="${esc(i.id)}"><span class="box">${ui('check')}</span>${pic(i)}<span><b>${esc(i.name)}</b><span class="amount">${esc(amountOf(i))}</span></span></button><button class="icon" data-do="item" data-arg="${esc(i.id)}" aria-label="${esc(i.name)} bearbeiten">${ui('dots')}</button></div>`).join('');
-  const title = (cat, note = '') => `<h3>${catIcon(cat)}${esc(L.catInfo(S, cat).name)}${note ? ` <span class="soft small">${note}</span>` : ''}</h3>`;
   const missing = p.missing.map(x => byId(x.id)); const first = past.length + 1; const finished = !p.stops.length && !missing.length;
   const next = p.stops[0]; const scroll = window.scrollY; const big = S.opts.bigMap;
   shown.first = first;
   app.className = 'shopping';
   app.innerHTML = `
-    <div class="dock"><header class="bar"><button class="icon" data-do="leave" aria-label="Zurück zur Liste">${ui('back')}</button><div class="grow"><h1>${esc(m.name)}</h1><p>${done.length} von ${total} im Wagen</p></div><button class="icon" data-do="more" aria-label="Etwas vergessen? Hinzufügen">${ui('plus')}</button><button class="end" data-do="finish">Beenden</button></header>
-    <div class="progress"><i style="width:${total ? 100 * done.length / total : 0}%"></i></div>
+    <div class="dock">${shopBar(m.name)}
     <div class="guide${isChain(m) ? ' nomap' : big ? ' big' : ''}">${isChain(m) ? '' : `<button class="mini" data-do="route" aria-label="Plan mit allen Regalnamen öffnen">${mapSvg(S, m, { plan: p, here: p.here, mini: big ? 'names' : true, first, active: new Set(p.stops.map(s => s.seg.id)) })}</button>`}
       <div class="hint"><span class="soft small top">${next || missing.length ? 'Als Nächstes' : 'Alles im Wagen'}</span>${next ? `<strong>${catIcon(next.seg.cat)}<span>${esc(L.catInfo(S, next.seg.cat).name)}</span></strong><span class="what">${next.items.map(i => esc(byId(i.id).name)).join(', ')}</span>` : `<strong><span>${missing.length ? 'Platz unbekannt' : 'Zur Kasse'}</span></strong>`}${p.stops[1] ? `<span class="soft small then">Danach ${esc(L.catInfo(S, p.stops[1].seg.cat).name)}</span>` : next ? '<span class="soft small then">Danach zur Kasse</span>' : ''}</div>
       ${isChain(m) ? '' : `<button class="icon sizer" data-do="map-size" aria-label="${big ? 'Plan verkleinern' : 'Plan vergrößern'}">${ui(big ? 'shrink' : 'grow')}</button>`}</div></div>
     <ol class="walk grow">
-      ${past.map(g => `<li class="past"><span class="num">${ui('check')}</span>${g.seg ? title(g.seg.slice(g.seg.indexOf('/') + 1)) : '<h3>Ohne festen Platz</h3>'}${rows(g.items)}</li>`).join('')}
-      ${p.stops.map((s, n) => `<li class="${n ? '' : 'next'}"><span class="num">${first + n}</span>${title(s.seg.cat, turnOf(m, s.seg))}${rows([...s.items.map(i => byId(i.id)), ...(n ? [] : here)])}</li>`).join('')}
-      ${missing.length ? `<li class="${next ? '' : 'next'}"><span class="num">?</span><h3>Platz unbekannt</h3><p class="soft small">Tippe auf die drei Punkte und zeige einmal, wo es steht.</p>${rows(missing)}</li>` : ''}
+      ${past.map(g => `<li class="past"><span class="num">${ui('check')}</span>${g.seg ? shopTitle(g.seg.slice(g.seg.indexOf('/') + 1)) : '<h3>Ohne festen Platz</h3>'}${shopRows(g.items)}</li>`).join('')}
+      ${p.stops.map((s, n) => `<li class="${n ? '' : 'next'}"><span class="num">${first + n}</span>${shopTitle(s.seg.cat, turnOf(m, s.seg))}${shopRows([...s.items.map(i => byId(i.id)), ...(n ? [] : here)])}</li>`).join('')}
+      ${missing.length ? `<li class="${next ? '' : 'next'}"><span class="num">?</span><h3>Platz unbekannt</h3><p class="soft small">Tippe auf die drei Punkte und zeige einmal, wo es steht.</p>${shopRows(missing)}</li>` : ''}
       <li class="${finished ? 'next' : ''}"><span class="num end">${ui('go')}</span><h3>Kasse</h3></li></ol>
-    <div class="finish${finished ? '' : ' calm'}"><button class="btn wide${finished ? '' : ' line'}" data-do="finish">Einkauf beenden</button></div>`;
+    ${shopEnd(finished)}`;
   dockSize.observe($('.dock'));
   window.scrollTo(0, scroll);
 }
@@ -996,6 +1013,12 @@ const lookGrid = () => `<div class="grid2">${LOOKS.map(([id, name]) => `<button 
 
 const clipButton = id => `<button type="button" class="btn wide clip" data-do="clip" data-arg="${id}">${ui('paste')}Aus Zwischenablage einfügen</button>`;
 
+// Einmal gewählt, steht die Reihenfolge als eigener Markt oben in der Auswahl und lässt sich dort anpassen
+const defaultOptions = () => {
+  const list = DEFAULTS.filter(t => !S.stores.some(m => m.name === t.name)); if (!list.length) return '';
+  const on = t => market() === PRESET && t === DEFAULTS[0];
+  return `<div><h3>Typische Reihenfolge</h3><p class="soft small" style="margin:2px 0 8px">So sind viele Märkte aufgebaut. Du kannst sie später unter „Märkte“ anpassen.</p><div class="options">${list.map(t => `<button class="option" data-do="use-default" data-arg="${t.id}" aria-pressed="${on(t)}"><span class="tile" style="width:44px;height:52px;padding:3px">${mapSvg(S, t)}</span><span>${t.name}<br><span class="soft small">${t.hint}</span></span>${on(t) ? `<span class="state">${ui('check')}</span>` : ''}</button>`).join('')}</div></div>`;
+};
 const SHEETS = {
   looks: () => ['Aussehen wählen', lookGrid(), '<button class="btn" data-do="close">Fertig</button>'],
   paste: () => [pasteTo === 'inventar' ? 'Ins Inventar einfügen' : 'Liste einfügen',
@@ -1126,7 +1149,7 @@ const SHEETS = {
       '<button class="btn" form="recipe-form">Rezept speichern</button>'];
   },
 
-  chooseMarket: () => ['Wo kaufst du ein?', `<div class="options">${S.stores.map(m => `<button class="option" data-do="use-market" data-arg="${esc(m.id)}" aria-pressed="${m.id === S.storeId}"><span class="tile" style="width:44px;height:52px;padding:3px">${mapSvg(S, m)}</span><span>${esc(m.name)}</span>${m.id === S.storeId ? `<span class="state">${ui('check')}</span>` : ''}</button>`).join('')}</div>`, `<button class="btn line" data-do="new-market">${ui('plus')}Neuer Markt</button>`],
+  chooseMarket: () => ['Wo kaufst du ein?', `<div class="options">${S.stores.map(m => `<button class="option" data-do="use-market" data-arg="${esc(m.id)}" aria-pressed="${m.id === S.storeId}"><span class="tile" style="width:44px;height:52px;padding:3px">${mapSvg(S, m)}</span><span>${esc(m.name)}</span>${m.id === S.storeId ? `<span class="state">${ui('check')}</span>` : ''}</button>`).join('')}<button class="option" data-do="use-market" data-arg="" aria-pressed="${!market()}"><span class="tile" style="width:44px;height:52px">${ui('list')}</span><span>Ohne Markt<br><span class="soft small">Nur nach Abteilung sortiert, ohne Reihenfolge</span></span>${market() ? '' : `<span class="state">${ui('check')}</span>`}</button></div>${defaultOptions()}`, `<button class="btn line" data-do="new-market">${ui('plus')}Neuer Markt</button>`],
   newMarket: () => {
     const pick = sheetData.pick;
     const field = `<form data-form="market" id="market-form" class="stack"><div><label for="m-name">Name und Ort</label><input id="m-name" required maxlength="80" value="${esc(sheetData.name)}" placeholder="Mein Supermarkt"></div></form>`;
@@ -1595,8 +1618,12 @@ const DO = {
   'recipe-edit': id => { draft = null; shot = {}; openSheet('recipeEdit', id || null); },
   'recipe-delete': id => { const r = recipeBy(id); closeSheet(); undoable(`${r.name} gelöscht`, () => L.deleteRecipe(S, id)); },
 
-  'choose-market': () => (S.stores.length ? openSheet('chooseMarket') : DO['new-market']()),
-  'use-market': id => { S.storeId = id; closeSheet(); save(); render(); },
+  'choose-market': () => openSheet('chooseMarket'),
+  'use-default': id => {
+    const t = DEFAULTS.find(x => x.id === id); const m = newStore(t.name, t); S.stores.push(m);
+    DO['use-market'](m.id); toast(`Reihenfolge für ${t.name} gewählt`, () => DO['edit-market'](m.id), 'Anpassen');
+  },
+  'use-market': id => { S.storeId = id || null; S.opts.free = !id; closeSheet(); save(); render(); },
   'new-market': (name = '') => { openSheet('newMarket', { pick: CHAINS[0].id, name }); $('#m-name').focus(); },
   'copy-market': id => { openSheet('newMarket', { copy: true, pick: `copy:${id}`, name: '' }); $('#m-name').focus(); },
   'share-market': id => openSheet('share', { stores: id ? [S.stores.find(m => m.id === id)] : S.stores }),
@@ -1646,7 +1673,7 @@ const DO = {
     Object.assign(editor.store, next); commit(); drawEditor();
   },
   zoom: () => { editor.zoom = !editor.zoom; $('.editbox').classList.toggle('zoomed', editor.zoom); drawEditor(); if (editor.zoom && sel()) showSelected(); },
-  'market-delete': () => openSheet('confirm', { title: 'Markt löschen?', text: `${editor.store.name} und ${isChain(editor.store) ? 'die angelegte Reihenfolge' : 'der eingezeichnete Plan'} werden gelöscht.`, yes: 'Markt löschen', run: () => { const id = editor.store.id; editor = null; S.stores = S.stores.filter(m => m.id !== id); if (S.storeId === id) S.storeId = S.stores[0]?.id || null; save(); render(); } }),
+  'market-delete': () => openSheet('confirm', { title: 'Markt löschen?', text: `${editor.store.name} und ${isChain(editor.store) ? 'die angelegte Reihenfolge' : 'der eingezeichnete Plan'} werden gelöscht.`, yes: 'Markt löschen', run: () => { const id = editor.store.id; editor = null; S.stores = S.stores.filter(m => m.id !== id); if (S.storeId === id) S.storeId = S.stores[0]?.id || null; S.opts.free = !S.stores.length; save(); render(); } }),
   wipe: () => openSheet('confirm', { title: 'App zurücksetzen?', text: 'Danach ist die App leer, wie beim ersten Start.', yes: 'Zurücksetzen',
     more: `<div><h3>Das wird gelöscht</h3><ul class="plain"><li>Einkaufsliste und Inventar</li><li>Rezepte und Wochenplan</li><li>Märkte mit ihren Plänen</li><li>Historie mit Kassenbons</li><li>Eigene Artikel, Abteilungen und Bilder</li></ul></div>
       <div><h3>Das bleibt</h3><ul class="plain"><li>Dein gewähltes Aussehen und die Größe</li></ul></div>
@@ -1714,7 +1741,7 @@ const DO = {
   'place-cat': id => { const m = editor.store; const c = { x: m.w / 2, y: m.h / 2 }; const wide = isRough(m) ? 3 : 2; const p = spot(m, wide, 4, c) || spot(m, 4, wide, c) || spot(m, 1, 1, c); if (!p) return toast('Kein Platz mehr. Vergrößere den Markt über dem Plan.'); remember(); addShelf(p, [id]); },
 
   shop: () => {
-    if (!market()) return DO['new-market']();
+    if (market() === PRESET) { const m = newStore(PRESET.name, PRESET); S.stores.push(m); S.storeId = m.id; }
     clearToast(); shopping = true; S.trip = true; save(); native?.KeepAwake?.keepAwake?.(); render(); window.scrollTo(0, 0); followNext(0);
   },
   leave: () => { clearToast(); if (shopping) native?.KeepAwake?.allowSleep?.(); shopping = false; editor = null; render(); window.scrollTo(0, 0); },
@@ -1724,7 +1751,7 @@ const DO = {
   tick: id => {
     const i = byId(id);
     if (i.done) { i.done = 0; i.at = null; } else {
-      const stop = shown.stops.find(s => s.items.some(x => x.id === id));
+      const stop = shown?.stops.find(s => s.items.some(x => x.id === id));
       i.done = Math.max(Date.now(), ...S.items.map(x => x.done + 1));
       i.at = stop ? { cell: stop.cell, seg: stop.seg.id, store: S.storeId } : null;
     }

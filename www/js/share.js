@@ -96,7 +96,7 @@ export function addMarkets(state, found, replace = new Set()) {
     const base = store.name; let n = 2;
     while (twinOf(state, store)) store.name = `${base} (${n++})`;
     state.stores.push(store);
-    state.storeId ||= store.id;
+    if (state.stores.length === 1) state.storeId = store.id;   // sonst bleibt die Wahl, auch „Ohne Markt“
   });
 }
 

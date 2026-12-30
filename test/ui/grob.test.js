@@ -18,6 +18,11 @@ test('Grober Plan aus Vorlage: ohne Lupe und Schräge, verschieben, Artikel zuor
   await ui.tab('Liste'); await ui.add('Bananen, Eier, Cola, Käse, Shampoo'); await page.click('[data-do=shop]'); assert.equal(await page.locator('.mini .map').count(), 1); assert.doesNotMatch(await page.innerText('.walk'), /Platz unbekannt/); assert.match(await page.innerText('.walk'), /Nudeln[^]*Eier/);
 });
 
+test('Drogerie als Vorlage für einen neuen Markt, auf allen drei Wegen', async t => {
+  const { page, tab } = await open(t, { demo: false }); await tab('Märkte'); await page.click('[data-do=new-market]');
+  for (const [level, id] of [['Reihenfolge', 'kette-drogerie'], ['Grob', 'grob-drogerie'], ['Genau', 'drogerie']]) { await page.click(`.choice >> text=${level}`); await page.click(`.option[data-arg=${id}]`); assert.equal(await page.getAttribute(`.option[data-arg=${id}]`, 'aria-pressed'), 'true'); }
+});
+
 test('Leerer Raum: fertige Regale einsetzen, einzelne Abteilung dazu, mehr als acht in einem Regal', async t => {
   const ui = await create(t, 'grob-leer', { demo: false }); const { page } = ui; const block = name => page.click(`[data-do=place-block][data-arg=${name}]`);
   assert.equal(await page.locator('[data-do=place-block]').count(), 6); await block('Vorrat'); await page.click('[data-do=shelf-done]'); await block('Frische'); await page.click('[data-do=shelf-done]'); await page.click('[data-do=place-cat][data-arg=tk]'); await page.click('[data-do=shelf-done]');

@@ -45,14 +45,29 @@ export const TEMPLATES = [
       T(-45, 14, 7, 9, 2, 'baby'), T(-45, 14, 13, 9, 2, 'muesli', 'kaffee', 'pasta'), T(-45, 14, 19, 9, 2, 'suess', 'snacks', 'saft'),
     ],
   },
+  {
+    id: 'getraenke', name: 'Getränkemarkt', hint: 'Kästen an den Wänden, drei Regalreihen',
+    w: 22, h: 26, entry: { x: 18, y: 25 }, exit: { x: 4, y: 25 },
+    shelves: [
+      S(20, 3, 2, 18, 'wasser'), S(3, 0, 16, 2, 'saft', 'wasser'), S(0, 3, 2, 18, 'alkohol'),
+      S(15, 5, 2, 14, 'wasser'), S(10, 5, 2, 14, 'saft', 'alkohol'), S(5, 5, 2, 14, 'alkohol', 'snacks', 'suess'), S(9, 21, 4, 2, 'aktion'),
+    ],
+  },
   { id: 'leer', name: 'Leerer Raum', hint: 'Alles selbst einzeichnen', w: 24, h: 30, entry: { x: 20, y: 29 }, exit: { x: 4, y: 29 }, shelves: [] },
 ];
 
 // Reihenfolgen: nur die Reihenfolge der Abteilungen, kein Plan
+// Jede nennt alle Abteilungen, auch die unüblichen am Schluss, damit nichts ohne Platz bleibt.
+const chain = (id, name, hint, cats) => ({ id, name, hint, kind: 'kette', shelves: cats.split(' ').map((cat, i) => ({ id: `t${i}`, cats: [cat] })) });
+/** Typische Reihenfolgen, direkt beim Einkauf wählbar */
+export const DEFAULTS = [
+  chain('typisch', 'Supermarkt', 'Obst und Gemüse zuerst, Tiefkühl zuletzt', 'obst gemuese brot kaffee muesli backen gewuerze pasta konserven saucen fleisch wurst fisch kaese milch eier kuehl suess snacks baby tier drogerie haushalt aktion alkohol saft wasser tk'),
+  chain('kette-discounter', 'Discounter', 'Brot und Obst zuerst, Aktionsware in der Mitte', 'brot obst gemuese kaffee muesli backen gewuerze pasta konserven saucen fleisch wurst fisch kaese milch eier kuehl aktion baby tier drogerie haushalt suess snacks saft wasser alkohol tk'),
+  chain('kette-drogerie', 'Drogerie', 'Pflege zuerst, dann Baby, Lebensmittel und Haushalt', 'aktion drogerie baby muesli kaffee backen gewuerze pasta konserven saucen suess snacks saft wasser haushalt tier alkohol obst gemuese brot fleisch wurst fisch kaese milch eier kuehl tk'),
+  chain('kette-getraenke', 'Getränkemarkt', 'Wasser und Säfte zuerst, dann Bier und Wein', 'wasser saft alkohol snacks suess aktion obst gemuese brot kaffee muesli backen gewuerze pasta konserven saucen baby tier drogerie haushalt fleisch wurst fisch kaese milch eier kuehl tk'),
+];
 export const CHAINS = [
-  { id: 'typisch', name: 'Typische Reihenfolge', hint: 'Alle Abteilungen sind schon da, du sortierst nur um', kind: 'kette',
-    shelves: ['obst', 'gemuese', 'brot', 'kaffee', 'muesli', 'backen', 'gewuerze', 'pasta', 'konserven', 'saucen', 'fleisch', 'wurst', 'fisch', 'kaese', 'milch', 'eier', 'kuehl',
-      'suess', 'snacks', 'baby', 'tier', 'drogerie', 'haushalt', 'aktion', 'alkohol', 'saft', 'wasser', 'tk'].map((cat, i) => ({ id: `t${i}`, cats: [cat] })) },
+  ...DEFAULTS,
   { id: 'selbst', name: 'Leer anfangen', hint: 'Tippe die Abteilungen in deiner Laufreihenfolge an', kind: 'kette', shelves: [] },
 ];
 
@@ -66,10 +81,19 @@ export const BLOCKS = [
   ['Getränke', ['alkohol', 'saft', 'wasser']],
 ];
 const [fresh, home, counter, dry, cold, drinks] = BLOCKS.map(b => b[1]);
+const rough = (id, name, hint, ...shelves) => ({ id, name, hint, kind: 'grob', w: 14, h: 16, entry: { x: 12, y: 15 }, exit: { x: 1, y: 15 }, shelves });
 export const ROUGH = [
-  { id: 'grob', name: 'Typischer Markt', hint: 'Sechs große Regale, alle Abteilungen sind schon verteilt', kind: 'grob', w: 14, h: 16, entry: { x: 12, y: 15 }, exit: { x: 1, y: 15 },
-    shelves: [S(11, 9, 3, 5, ...fresh), S(11, 2, 3, 6, ...home), S(4, 0, 6, 3, ...counter), S(5, 4, 4, 9, ...dry), S(0, 3, 3, 5, ...cold), S(0, 9, 3, 5, ...drinks)] },
-  { id: 'grob-leer', name: 'Leerer Raum', hint: 'Setze nur die Regale hinein, die du brauchst', kind: 'grob', w: 14, h: 16, entry: { x: 12, y: 15 }, exit: { x: 1, y: 15 }, shelves: [] },
+  rough('grob', 'Supermarkt', 'Sechs große Regale, alle Abteilungen sind schon verteilt',
+    S(11, 9, 3, 5, ...fresh), S(11, 2, 3, 6, ...home), S(4, 0, 6, 3, ...counter), S(5, 4, 4, 9, ...dry), S(0, 3, 3, 5, ...cold), S(0, 9, 3, 5, ...drinks)),
+  rough('grob-discounter', 'Discounter', 'Brot am Eingang, Aktionsware in der Mitte',
+    S(11, 9, 3, 5, 'gemuese', 'obst', 'brot'), S(11, 2, 3, 6, 'pasta', 'konserven', 'saucen', 'gewuerze', 'backen', 'muesli', 'kaffee'), S(4, 0, 6, 3, ...counter),
+    S(5, 4, 4, 9, 'aktion', 'baby', 'tier', 'drogerie', 'haushalt', 'suess', 'snacks'), S(0, 3, 3, 5, ...cold), S(0, 9, 3, 5, ...drinks)),
+  rough('grob-drogerie', 'Drogerie', 'Pflege, Baby und Haushalt, dazu haltbare Lebensmittel',
+    S(11, 9, 3, 5, 'drogerie', 'aktion'), S(11, 2, 3, 6, 'baby'), S(4, 0, 6, 3, 'drogerie'), S(5, 4, 4, 9, 'muesli', 'kaffee', 'backen', 'gewuerze', 'pasta', 'konserven', 'saucen'),
+    S(0, 3, 3, 5, 'suess', 'snacks', 'saft', 'wasser'), S(0, 9, 3, 5, 'haushalt', 'tier')),
+  rough('grob-getraenke', 'Getränkemarkt', 'Wasser, Säfte, Bier und Wein, dazu Knabbereien',
+    S(11, 2, 3, 12, 'wasser'), S(4, 0, 6, 3, 'saft'), S(5, 4, 4, 9, 'alkohol'), S(0, 3, 3, 5, 'alkohol'), S(0, 9, 3, 5, 'snacks', 'suess', 'aktion')),
+  rough('grob-leer', 'Leerer Raum', 'Setze nur die Regale hinein, die du brauchst'),
 ];
 
 export const mirror = store => ({

@@ -15,7 +15,7 @@ test('Eintippen, Vorschläge und Zusammenzählen', async t => {
   assert.equal(await row('Milch').locator('.qty span').innerText(), '5');
   await page.fill('#entry', 'Brot, 2 zwie'); await page.click('.chip >> text=Zwiebeln');
   assert.deepEqual((await state()).items.slice(2).map(i => [i.name, i.parts[0].n]), [['Brot', null], ['Zwiebeln', 2]]);
-  assert.match(await page.innerText('#count'), /4 Artikel, sortiert nach Abteilung/);
+  assert.match(await page.innerText('#count'), /4 Artikel, sortiert für Supermarkt/);
 });
 
 test('Mengen in der Liste: Plus, Minus, X und Rückgängig', async t => {

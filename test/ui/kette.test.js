@@ -28,7 +28,7 @@ test('Reihenfolge leer anlegen: antippen reicht, doppelt geht, Zurück nimmt den
 
 test('Typische Reihenfolge, Wechsel zu Genau und zurück behält den Namen', async t => {
   const ui = await open(t); const { page } = ui; await ui.tab('Märkte'); await page.click('[data-do=new-market]'); await page.fill('#m-name', 'Edeka');
-  assert.equal(await page.locator('[data-arg="typisch"].option').getAttribute('aria-pressed'), 'true'); assert.doesNotMatch(await page.innerText('.sheet-body'), /Discounter|Wie Mein Supermarkt/);
+  assert.equal(await page.locator('[data-arg="typisch"].option').getAttribute('aria-pressed'), 'true'); assert.doesNotMatch(await page.innerText('.sheet-body'), /Großer Supermarkt|Wie Mein Supermarkt/);
   await page.click('.choice >> text=Genau'); assert.match(await page.innerText('.sheet-body'), /Discounter[^]*Wie Mein Supermarkt/); await page.click('.choice >> text=Reihenfolge'); assert.equal(await page.inputValue('#m-name'), 'Edeka');
   await ui.foot(); assert.equal(await page.locator('.links [data-link]').count(), 28); assert.equal(await page.locator('dialog[open]').count(), 0);
   await page.click('[data-do=market-options]'); assert.equal(await page.locator('[data-do=mirror]').count(), 0); await page.fill('#m-rename', 'Edeka Nord'); await page.click('[data-form=rename] .btn'); assert.equal(await page.innerText('.bar h1'), 'Edeka Nord');

@@ -22,6 +22,14 @@ test('Grobe Vorlage: wenige Regale, jede Abteilung einmal, alles erreichbar', ()
   assert.match(mapSvg(fresh(), m), />Gewürze</); assert.doesNotMatch(mapSvg(fresh(), m), /NaN|undefined/);
 });
 
+test('Supermarkt, Discounter, Drogerie und Getränkemarkt gibt es grob und genau, alles erreichbar', () => {
+  for (const list of [ROUGH, TEMPLATES]) {
+    for (const type of ['Supermarkt', 'Discounter', 'Drogerie', 'Getränkemarkt']) assert.ok(list.some(t => t.name.includes(type)), type);
+    for (const t of list) { const m = newStore(t.name, t); sound(m, t.id); assert.ok(m.shelves.flatMap(s => s.cats).every(c => CATS.some(x => x.id === c)), t.id); assert.deepEqual(clean({ v: 1, stores: [m] }).stores[0].shelves, m.shelves, t.id); }
+  }
+  assert.deepEqual(ROUGH[1].shelves.flatMap(s => s.cats).sort(), CATS.map(c => c.id).sort());
+});
+
 test('Reihenfolge → Grob: jede Länge ergibt einen gültigen Plan, der Weg bleibt gleich', () => {
   const all = CHAINS[0].shelves.map(s => s.cats[0]);
   for (let n = 1; n <= all.length; n++) {

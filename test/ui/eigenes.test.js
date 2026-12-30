@@ -14,7 +14,7 @@ test('Aus dem Inventar Entferntes lässt sich noch ganz vergessen', async t => {
   await page.fill('#stock-entry', 'Hallo'); assert.match(await page.innerText('#stock-new'), /Abteilung wählen/);
 });
 test('Eigene Abteilung in der Verwaltung bearbeiten', async t => {
-  const e = await open(t, { state: { v: 1, custom: [{ id: 'x1', name: 'Hobby', group: 'quatsch', icon: '"><b>' }], items: [{ name: 'Zorbfix', cat: 'x1' }] } }); const { page } = e;
+  const e = await open(t, { state: { v: 1, opts: { free: true }, custom: [{ id: 'x1', name: 'Hobby', group: 'quatsch', icon: '"><b>' }], items: [{ name: 'Zorbfix', cat: 'x1' }] } }); const { page } = e;
   await page.click('[data-do=settings]'); await page.click('dialog [data-do=mine]'); await page.click('[aria-label="Hobby bearbeiten"]'); await page.fill('#cat-name', 'Werkstatt'); await page.click('[aria-label=Orange]'); await e.foot();
   assert.equal(await page.innerText('#sheet-title'), 'Selbst Angelegtes'); assert.match(await page.innerText('.sheet-body'), /Werkstatt/); const [c] = (await e.state()).custom; assert.deepEqual([c.id, c.name, c.group, c.icon], ['x1', 'Werkstatt', 'brot', 'b'], 'Unbekanntes wird entschärft und zeigt das allgemeine Zeichen');
   await e.foot(); assert.match(await page.innerText('#items'), /Werkstatt\s+Zorbfix/);

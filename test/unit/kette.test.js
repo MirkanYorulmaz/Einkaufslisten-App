@@ -8,7 +8,7 @@ import { addMarkets, exportMarket, readMarkets } from '../../www/js/share.js';
 import { allArticles, chosenAt, forRoute, offer, picky, putAt, takeFrom } from '../../www/js/shelf.js';
 import { newStore } from '../../www/js/demo.js';
 import { CATS } from '../../www/js/catalog.js';
-import { CHAINS, TEMPLATES } from '../../www/js/templates.js';
+import { CHAINS, DEFAULTS, TEMPLATES } from '../../www/js/templates.js';
 
 const chain = (...cats) => ({ id: 'm', name: 'Eck', kind: 'kette', sample: false, shelves: cats.map((c, i) => ({ id: `k${i}`, cats: [c] })), places: {} });
 const setup = (m, list) => { const s = fresh(); s.custom.push(ownCat({ id: 'lose', name: 'Unverpackt', group: 'frisch' })); s.stores = [m]; s.storeId = m.id; addItems(s, parseList(list)); return s; };
@@ -56,7 +56,7 @@ test('Teilen: Reihenfolge, Plätze und eigene Abteilungen kommen an, Pläne blei
 });
 
 test('Vorlagen und Vorschaubild', () => {
-  const [typical, empty] = CHAINS; assert.deepEqual(typical.shelves.map(s => s.cats[0]).sort(), CATS.map(c => c.id).sort(), 'jede Abteilung genau einmal');
+  const typical = CHAINS[0]; const empty = CHAINS.at(-1); for (const c of DEFAULTS) assert.deepEqual(c.shelves.map(s => s.cats[0]).sort(), CATS.map(x => x.id).sort(), `${c.name}: jede Abteilung genau einmal`);
   const m = newStore('Neu', typical); assert.equal(m.kind, 'kette'); assert.notEqual(m.shelves[0].id, typical.shelves[0].id); assert.equal(mapSvg(fresh(), m).match(/class="seg/g).length, CATS.length);
   assert.doesNotMatch(mapSvg(fresh(), newStore('Leer', empty)), /NaN|polyline/); assert.doesNotMatch(mapSvg(fresh(), m), /NaN|undefined/);
 });
