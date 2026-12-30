@@ -97,6 +97,8 @@ label{display:block;font-weight:600;margin-bottom:6px}
 .chip.from{background:none;box-shadow:inset 0 0 0 2px var(--line)}
 .chip.pick{background:none;box-shadow:inset 0 0 0 2px var(--line)}.chip.pick[aria-pressed=true]{background:var(--act);color:var(--on-act);box-shadow:none}
 .chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:2px 20px;margin:0 -20px}
+.seek{display:flex;gap:8px;align-items:center}.seek .field{position:relative;flex:1;min-width:0}.seek .field>.ui{position:absolute;left:12px;top:12px;color:var(--soft);pointer-events:none}.seek input{padding-left:44px;padding-right:46px}.seek .field .icon{position:absolute;right:2px;top:2px}.seek>.chip{flex:none;min-height:48px;border-radius:12px}
+input[type=search]{appearance:none}input[type=search]::-webkit-search-cancel-button{display:none}
 .times{gap:6px}.times .chip{padding:0 11px}
 .chips::-webkit-scrollbar{display:none}.chips>*{flex:none}
 

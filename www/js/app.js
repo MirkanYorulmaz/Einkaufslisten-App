@@ -124,6 +124,7 @@ function render() {
   app.innerHTML = { liste: viewList, inventar: viewStock, rezepte: viewRecipes, maerkte: viewMarkets, kochen: viewCook, historie: viewTrips }[view]() + tabs();
   if (view === 'liste') { if (typed) $('#entry').value = typed; refreshList(); }
   if (view === 'inventar') refreshStock();
+  if (view === 'rezepte') refreshRecipes();
   sharpen(app);
   app.querySelector('.needbox')?.addEventListener('toggle', e => { showNeeds = e.target.open; });
 }
@@ -320,33 +321,49 @@ const plannedFor = r => { const days = planned().filter(m => m.r === r.id && m.d
 // ---------- Rezepte ----------
 let daytime = '';        // gezeigte Tageszeit, „ohne“ zeigt die noch nicht eingeteilten
 const dayTimes = r => r.times.join(', ').replace(/, (?=[^,]*$)/, ' und ');
+let recipeText = '';     // Suche in den Rezepten
+let withIngs = [];       // nur Rezepte mit all diesen Zutaten
+const showAll = () => { daytime = ''; recipeText = ''; withIngs = []; };
+const shownRecipe = r => inTime(r) && L.usesAll(r, withIngs) && L.findsRecipe(r, recipeText);
 const inTime = r => !daytime || (daytime === 'ohne' ? !r.times.length : r.times.includes(daytime));
 const timeChips = (act, on, arg = '') => `<div class="catlist" role="group" aria-label="Tageszeit">${L.TIMES.map(([k, t]) => `<button type="button" class="chip pick" data-do="${act}" data-arg="${esc(arg + k)}" aria-pressed="${on.includes(k)}">${t}</button>`).join('')}</div>`;
 const sortName = () => L.SORTS.find(([k]) => k === S.opts.sort)[1];
-function recipeTools(shown) {
+function recipeTools() {
   const some = S.recipes.some(r => r.times.length); const none = S.recipes.some(r => !r.times.length);
   const picks = [['', 'Alle'], ...L.TIMES, ...((some && none) || daytime === 'ohne' ? [['ohne', 'Ohne Tageszeit']] : [])];
-  return `<div class="chips times" role="group" aria-label="Nach Tageszeit zeigen">${picks.map(([k, t]) => `<button class="chip pick" data-do="daytime" data-arg="${k}" aria-pressed="${daytime === k}">${t}</button>`).join('')}</div>
-    <div class="row"><span class="soft grow">${plural(shown, 'Rezept', 'Rezepte')}</span><button class="chip from" data-do="recipe-sort" aria-label="Sortieren, jetzt ${sortName()}">${ui('sort')}${sortName()}</button></div>`;
+  const names = new Map(L.recipeIngs(S.recipes).map(x => [x.key, x.name]));
+  return `<div class="seek"><div class="field">${ui('find')}<input id="recipe-find" type="search" value="${esc(recipeText)}" maxlength="80" autocomplete="off" enterkeyhint="search" placeholder="Name oder Zutat" aria-label="Rezepte durchsuchen"><button class="icon" id="recipe-clear" data-do="find-clear" aria-label="Suche leeren">${ui('x')}</button></div><button class="chip pick" data-do="recipe-filter" aria-pressed="${withIngs.length > 0}" aria-label="Nach Zutaten filtern${withIngs.length ? `, ${withIngs.length} gewählt` : ''}">${ui('filter')}Filter</button></div>
+    ${withIngs.length ? `<div class="catlist" role="group" aria-label="Gewählte Zutaten">${withIngs.map(k => `<button class="chip" data-do="ing-filter" data-arg="${esc(k)}" aria-label="Filter ${esc(names.get(k))} entfernen">${esc(names.get(k))}${ui('x')}</button>`).join('')}</div>` : ''}
+    <div class="chips times" role="group" aria-label="Nach Tageszeit zeigen">${picks.map(([k, t]) => `<button class="chip pick" data-do="daytime" data-arg="${k}" aria-pressed="${daytime === k}">${t}</button>`).join('')}</div>
+    <div class="row"><span class="soft grow" id="recipe-count" role="status"></span><button class="chip from" data-do="recipe-sort" aria-label="Sortieren, jetzt ${sortName()}">${ui('sort')}${sortName()}</button></div>`;
 }
-const noneNow = () => `<div class="empty"><h2>${daytime === 'ohne' ? 'Alles eingeteilt' : `Noch nichts für ${daytime}`}</h2><p>${daytime === 'ohne' ? 'Jedes Rezept hat eine Tageszeit.' : `Öffne ein Rezept und tippe dort auf „${L.TIMES.find(([k]) => k === daytime)[1]}“.`}</p></div>`;
+const noneNow = () => (recipeText.trim() || withIngs.length
+  ? '<div class="empty"><h2>Kein Rezept gefunden</h2><p>Zu deiner Suche und den gewählten Filtern passt keins deiner Rezepte.</p><button class="btn line" data-do="recipe-all">Alle Rezepte zeigen</button></div>'
+  : `<div class="empty"><h2>${daytime === 'ohne' ? 'Alles eingeteilt' : `Noch nichts für ${daytime}`}</h2><p>${daytime === 'ohne' ? 'Jedes Rezept hat eine Tageszeit.' : `Öffne ein Rezept und tippe dort auf „${L.TIMES.find(([k]) => k === daytime)[1]}“.`}</p></div>`);
 
 // Rezepte, von denen gerade etwas auf der Einkaufsliste steht, direkt oder über den Wochenplan
 const inPlan = r => S.plan.some(m => m.r === r.id && L.mealState(S, m) === 'liste');
 const buying = r => S.onList[r.id] || inPlan(r);
 const recipeCard = r => { const n = S.onList[r.id]; return `<article class="card"><button class="open${withPhoto(r)}" data-do="recipe" data-arg="${esc(r.id)}">${mini(r)}<b>${esc(r.name)}</b><span class="soft">${esc(n ? `${plural(n, 'Portion', 'Portionen')} auf der Liste` : plannedFor(r) || plural(r.ings.length, 'Zutat', 'Zutaten'))}</span>${r.times.length ? `<span class="note">${esc(dayTimes(r))}</span>` : ''}</button><button class="icon ${n ? 'on' : ''}" style="${n ? '' : 'background:var(--act);color:var(--on-act)'}" data-do="recipe-toggle" data-arg="${esc(r.id)}" aria-pressed="${!!n}" aria-label="${esc(r.name)} ${n ? 'von der Liste nehmen' : 'auf die Liste setzen'}">${ui(n ? 'check' : 'plus')}</button></article>`; };
 
+// Beim Tippen ändert sich nur die Liste, das Suchfeld und die Tastatur bleiben
+function refreshRecipes() {
+  const box = $('#recipe-list'); if (!box) return;
+  const list = L.sortRecipes(S).filter(shownRecipe); const on = list.filter(buying); const rest = list.filter(r => !buying(r));
+  const part = (title, some) => (some.length ? `<section class="stack" style="gap:10px"><h3>${title}</h3>${some.map(recipeCard).join('')}</section>` : '');
+  box.innerHTML = (on.length ? part('Auf der Einkaufsliste', on) + part('Weitere Rezepte', rest) : list.map(recipeCard).join(''))
+    || (S.recipes.length ? noneNow() : '<div class="empty"><h2>Lege dein erstes Rezept an</h2><p>Lade es per Link von einer Webseite oder trage die Zutaten selbst ein.</p></div>');
+  if ($('#recipe-count')) { $('#recipe-count').textContent = plural(list.length, 'Rezept', 'Rezepte'); $('#recipe-clear').hidden = !recipeText; }
+}
 function viewRecipes() {
   if (week) return viewWeek();
-  if (S.recipes.length < 2) daytime = '';
-  const list = L.sortRecipes(S).filter(inTime); const on = list.filter(buying); const rest = list.filter(r => !buying(r));
-  const part = (title, some) => (some.length ? `<section class="stack" style="gap:10px"><h3>${title}</h3>${some.map(recipeCard).join('')}</section>` : '');
+  if (S.recipes.length < 2) showAll();
+  if (withIngs.length) { const have = new Set(L.recipeIngs(S.recipes).map(x => x.key)); withIngs = withIngs.filter(k => have.has(k)); }   // die Zutat kann inzwischen weg sein
   return `
   <header class="head"><h1>Rezepte</h1><p>Plus setzt alle Zutaten auf die Liste. Tippe auf den Namen, um einzelne abzuwählen.</p>${switcher()}</header>
   <main class="main">
-    ${S.recipes.length > 1 ? recipeTools(list.length) : ''}
-    ${(on.length ? part('Auf der Einkaufsliste', on) + part('Weitere Rezepte', rest) : list.map(recipeCard).join(''))
-      || (S.recipes.length ? noneNow() : '<div class="empty"><h2>Lege dein erstes Rezept an</h2><p>Lade es per Link von einer Webseite oder trage die Zutaten selbst ein.</p></div>')}
+    ${S.recipes.length > 1 ? recipeTools() : ''}
+    <div class="stack" id="recipe-list" style="gap:20px"></div>
     <button class="btn wide" data-do="recipe-link">${ui('link')}Rezept von Webseite laden</button>
     <button class="btn line wide" data-do="recipe-edit">${ui('plus')}Rezept selbst eintragen</button>
     <button class="btn line wide" data-do="load-list" data-arg="rezepte">${ui('load')}Rezepte importieren</button>
@@ -924,6 +941,7 @@ function drawSheet() {
   if (sheetName === 'catEdit') showLook();
   if (sheetName === 'settings') showHold();
   if (sheetName === 'shelfItems') refreshArticles();
+  if (sheetName === 'recipeFilter') filterIngs();
   if (sheet.open) placeToast();
 }
 
@@ -1005,6 +1023,11 @@ function arrange(change) {
 }
 
 const dayButton = m => `<div><h3 style="margin-bottom:6px">Tag</h3><button class="option" data-do="meal-move"><span class="tile">${ui('week')}</span><span>${esc(dayName(m.day, today()))}</span><span class="state">${ui('edit')}</span></button></div>`;
+function filterIngs() {
+  sheetData.text = $('#ing-find').value; const q = words(sheetData.text).join(' '); let some = false;
+  for (const b of sheet.querySelectorAll('#ing-list .chip')) { b.hidden = !b.dataset.name.includes(q); some ||= !b.hidden; }
+  $('#ing-none').hidden = some;
+}
 function filterMeals() {
   const q = words($('#meal-text').value).join(' '); $('#meal-go').disabled = !$('#meal-text').value.trim();
   for (const b of sheet.querySelectorAll('#meal-list .option')) b.hidden = !b.dataset.name.includes(q);
@@ -1115,6 +1138,9 @@ const SHEETS = {
     const m = sheetData.meal && mealBy(sheetData.meal); const name = m ? mealName(m) : recipeBy(sheetData.recipe).name; const days = nextDays(today(), 14);
     return [`Wann gibt es ${name}?`, `<div class="options">${days.map(d => { const list = S.plan.filter(x => x.day === d && x !== m).map(mealName).join(', '); return `<button class="option" style="padding-left:16px" data-do="meal-to" data-arg="${d}" aria-pressed="${m?.day === d}"><span><b style="font-weight:650">${esc(dayName(d, today()))}</b><br><span class="soft small">${esc(list || 'Noch nichts geplant')}</span></span>${m?.day === d ? `<span class="state">${ui('check')}</span>` : ''}</button>`; }).join('')}</div>`];
   },
+  recipeFilter: () => ['Nach Zutaten filtern', `<p class="soft">Gezeigt werden Rezepte, in denen alle gewählten Zutaten vorkommen.</p><input id="ing-find" type="search" maxlength="40" placeholder="Zutat suchen" aria-label="Zutat suchen" autocomplete="off" value="${esc(sheetData.text)}">
+      <div class="catlist" id="ing-list" role="group" aria-label="Zutaten">${L.recipeIngs(S.recipes).map(x => `<button class="chip pick" data-do="ing-pick" data-arg="${esc(x.key)}" data-name="${esc(words(x.name).join(' '))}" aria-pressed="${withIngs.includes(x.key)}">${esc(x.name)}<small style="color:inherit">${x.n}</small></button>`).join('')}</div><p class="soft" id="ing-none" hidden>Diese Zutat kommt in keinem Rezept vor.</p>`,
+    `${withIngs.length ? '<button class="btn line" data-do="ing-reset">Zurücksetzen</button>' : ''}<button class="btn" data-do="close">${plural(S.recipes.filter(shownRecipe).length, 'Rezept', 'Rezepte')} zeigen</button>`],
   recipeSort: () => ['Rezepte sortieren', `<div class="options">${L.SORTS.map(([k, t]) => `<button class="option" style="padding-left:16px" data-do="sort-set" data-arg="${k}" aria-pressed="${S.opts.sort === k}"><span>${t}</span>${S.opts.sort === k ? `<span class="state">${ui('check')}</span>` : ''}</button>`).join('')}</div>`],
   mealFree: () => { const m = mealBy(sheetData.meal); return [m.name, dayButton(m), `<button class="btn danger" data-do="meal-drop">${ui('trash')}Aus dem Plan</button><button class="btn" data-do="close">Fertig</button>`]; },
 
@@ -1462,7 +1488,7 @@ function stayAwake() { if (view === 'kochen' && cooking()) native?.KeepAwake?.ke
 
 // ---------- Aktionen ----------
 const DO = {
-  tab: v => { clearToast(); stockText = ''; if (v === 'rezepte' && view === v) week = false; weekStart = 0; if (v === 'kochen' && view === v) S.cook = null; if (v === 'historie') { back = 0; bar = -1; } view = v; stayAwake(); render(); window.scrollTo(0, 0); },
+  tab: v => { clearToast(); stockText = ''; recipeText = ''; if (v === 'rezepte' && view === v) week = false; weekStart = 0; if (v === 'kochen' && view === v) S.cook = null; if (v === 'historie') { back = 0; bar = -1; } view = v; stayAwake(); render(); window.scrollTo(0, 0); },
   close: closeSheet,
   settings: () => openSheet('settings'),
   looks: () => openSheet('looks'),
@@ -1576,6 +1602,12 @@ const DO = {
   recipe: id => { const r = recipeBy(id); openSheet('recipe', { id, n: S.onList[id] || r.portions, skip: S.onList[id] ? r.ings.filter(g => g.skip).map(g => keyOf(g.name)) : [] }); },
   portion: d => { sheetData.n = Math.min(99, Math.max(1, sheetData.n + Number(d))); drawSheet(); },
   daytime: k => { daytime = k; render(); app.querySelector('.times [aria-pressed=true]').scrollIntoView({ block: 'nearest', inline: 'nearest' }); },
+  'find-clear': () => { recipeText = ''; $('#recipe-find').value = ''; refreshRecipes(); $('#recipe-find').focus({ preventScroll: true }); },
+  'recipe-filter': () => { clearToast(); openSheet('recipeFilter', { text: '' }); },
+  'recipe-all': () => { showAll(); render(); },
+  'ing-filter': k => { withIngs = withIngs.includes(k) ? withIngs.filter(x => x !== k) : [...withIngs, k]; render(); },
+  'ing-pick': k => { DO['ing-filter'](k); drawSheet(); },
+  'ing-reset': () => { withIngs = []; render(); drawSheet(); },
   'recipe-sort': () => { clearToast(); openSheet('recipeSort'); },
   'sort-set': k => { S.opts.sort = k; save(); closeSheet(); render(); },
   'recipe-time': arg => { const [id, time] = arg.split(':'); L.toggleTime(recipeBy(id), time); save(); render(); drawSheet(); },
@@ -1655,7 +1687,7 @@ const DO = {
   'gift-recipe': arg => { const i = Number(arg); if (!gift.skip.delete(i)) gift.skip.add(i); drawSheet(); },
   'gift-recipes-all': () => { const fresh = compareRecipes(S, gift.items).filter(x => x.state === 'neu').map(x => x.i); gift.skip = new Set(fresh.every(i => gift.skip.has(i)) ? [] : fresh); drawSheet(); },
   'gift-recipes-run': () => {
-    const now = gift; closeSheet(); if (!shopping) { view = 'rezepte'; week = false; daytime = ''; }
+    const now = gift; closeSheet(); if (!shopping) { view = 'rezepte'; week = false; showAll(); }
     runImport('rezepte', '', () => { const got = mergeRecipes(S, now.items, now); return got.length === 1 ? `${got[0].name} übernommen` : `${got.length} Rezepte übernommen`; });
   },
   'load-run': () => {
@@ -1858,7 +1890,7 @@ document.addEventListener('change', e => {
   if (ms !== null) setHold(ms);
   showHold();
 });
-document.addEventListener('keydown', e => { if (e.target.id === 'hold-secs' && e.key === 'Enter') e.target.blur(); if (e.target.id === 'article-find' && e.key === 'Enter') DO['article-new'](); });
+document.addEventListener('keydown', e => { if (['hold-secs', 'recipe-find', 'ing-find'].includes(e.target.id) && e.key === 'Enter') e.target.blur(); if (e.target.id === 'article-find' && e.key === 'Enter') DO['article-new'](); });
 document.addEventListener('input', e => {
   // Gleich merken, falls das Fenster mit „Zurück“ zugeht
   if (e.target.id === 'hold-secs') { const ms = readSecs(e.target.value); if (ms >= L.HOLD[0] && ms <= L.HOLD[1]) setHold(ms); }
@@ -1867,6 +1899,8 @@ document.addEventListener('input', e => {
   if (e.target.id === 'stock-entry') { stockText = e.target.value; refreshStock(); }
   if (e.target.id === 'custom-name') filterCats();
   if (e.target.id === 'article-find') refreshArticles();
+  if (e.target.id === 'recipe-find') { recipeText = e.target.value; refreshRecipes(); }
+  if (e.target.id === 'ing-find') filterIngs();
   if (e.target.id === 'meal-text') filterMeals();
   if (e.target.id === 'pic-find') filterPics();
   if (e.target.id === 'paste-text') refreshPaste();
@@ -1903,7 +1937,7 @@ document.addEventListener('submit', e => {
     if (!parseIngredients(text).length) return toast('Trage mindestens eine Zutat ein.');
     const r = L.saveRecipe(S, sheetData, { name: $('#r-name').value, portions: Number($('#r-portions').value), text, steps: $('#r-steps').value, url: sheetData ? '' : draft?.url,
       times: [...document.querySelectorAll('[data-do=form-time][aria-pressed=true]')].map(b => b.dataset.arg), photo: shot.changed ? (shot.pic ? putPhoto(shot.pic) : '') : undefined });
-    draft = null; if (!inTime(r)) daytime = ''; if (shot.busy) shot.later = r.id;
+    draft = null; if (!shownRecipe(r)) showAll(); if (shot.busy) shot.later = r.id;
     save(); render();
     if (view === 'kochen' && cooking()?.r.id === r.id) closeSheet(); else DO.recipe(r.id);
     toast('Rezept gespeichert');

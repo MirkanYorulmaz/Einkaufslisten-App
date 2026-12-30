@@ -1,5 +1,5 @@
 // Zustand der App und alles, was ihn verändert. Kein Zugriff auf die Oberfläche.
-import { CAT, classify, isKnown, keyOf, table } from './catalog.js';
+import { CAT, classify, isKnown, keyOf, table, words } from './catalog.js';
 import { check } from './spell.js';
 import { parseIngredients, stepAmount, sumAmounts, UNIT_NAMES } from './parse.js';
 import { isChain, segments } from './route.js';
@@ -23,6 +23,21 @@ export function sortRecipes(state, list = state.recipes) {
   const { sort } = state.opts;
   return sort === 'name' ? [...list].sort((a, b) => a.name.localeCompare(b.name, 'de', { numeric: true })) : sort === 'neu' ? [...list].reverse() : list;
 }
+/** Passt ein Rezept zur Suche? Jedes Wort muss im Namen oder in einer Zutat vorkommen, Ein- und Mehrzahl zählen gleich. */
+export function findsRecipe(recipe, query) {
+  const all = [recipe.name, ...recipe.ings.map(i => i.name)].flatMap(words); const keys = all.map(keyOf);
+  // Kurze Wörter zählen nur am Wortanfang, sonst fände „Ei“ auch Reis
+  const has = q => all.some(w => (q.length < 3 ? w.startsWith(q) : w.includes(q)));
+  return words(query).every(q => { const key = keyOf(q); return has(q) || keys.includes(key) || (key.length > 3 && has(key)); });
+}
+/** Alle Zutaten der Rezepte als { key, name, n }, die häufigsten zuerst. n: in wie vielen Rezepten */
+export function recipeIngs(recipes) {
+  const found = new Map();
+  for (const r of recipes) for (const [key, name] of new Map(r.ings.map(i => [keyOf(i.name), i.name]))) { const x = found.get(key); if (x) x.n++; else if (key) found.set(key, { key, name, n: 1 }); }
+  return [...found.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name, 'de'));
+}
+/** Enthält das Rezept alle diese Zutaten? */
+export const usesAll = (recipe, keys) => { const have = new Set(recipe.ings.map(i => keyOf(i.name))); return keys.every(k => have.has(k)); };
 /** Setzt eine Tageszeit bei einem Rezept oder nimmt sie wieder weg */
 export function toggleTime(recipe, time) { recipe.times = timesOf(recipe.times.includes(time) ? recipe.times.filter(t => t !== time) : [...recipe.times, time]); }
 
