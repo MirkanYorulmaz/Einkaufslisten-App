@@ -374,7 +374,7 @@ export function resized(store, side, d) {
   return shelves.every(s => fits(next, s)) && freeCell(next, next.entry) && freeCell(next, next.exit) ? next : null;
 }
 
-/** So viele Glieder fasst eine Zeichenkette höchstens */
+/** So viele Glieder fasst eine Reihenfolge höchstens */
 export const LINKS = 100;
 
 /** Feste Plätze entfernen, deren Regalfach es nicht mehr gibt */

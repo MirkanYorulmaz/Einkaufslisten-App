@@ -48,7 +48,7 @@ export const TEMPLATES = [
   { id: 'leer', name: 'Leerer Raum', hint: 'Alles selbst einzeichnen', w: 24, h: 30, entry: { x: 20, y: 29 }, exit: { x: 4, y: 29 }, shelves: [] },
 ];
 
-// Zeichenketten: nur die Reihenfolge der Abteilungen, kein Plan
+// Reihenfolgen: nur die Reihenfolge der Abteilungen, kein Plan
 export const CHAINS = [
   { id: 'typisch', name: 'Typische Reihenfolge', hint: 'Alle Abteilungen sind schon da, du sortierst nur um', kind: 'kette',
     shelves: ['obst', 'gemuese', 'brot', 'kaffee', 'muesli', 'backen', 'gewuerze', 'pasta', 'konserven', 'saucen', 'fleisch', 'wurst', 'fisch', 'kaese', 'milch', 'eier', 'kuehl',

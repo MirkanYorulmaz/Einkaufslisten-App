@@ -90,7 +90,7 @@ export function mapInner(state, store, opts = {}) {
   return out;
 }
 
-// Zeichenkette als kleines Bild: Der Weg läuft in Schlangenlinien durch die Abteilungen
+// Reihenfolge als kleines Bild: Der Weg läuft in Schlangenlinien durch die Abteilungen
 function chainSvg(state, { shelves }) {
   const n = shelves.length; const cols = n > 20 ? 5 : 4; const step = 34; const rows = Math.max(4, Math.ceil(n / cols)); const [W, H] = [cols * step + 6, rows * step + 6];
   const spots = shelves.map((s, i) => { const y = Math.floor(i / cols); const x = y % 2 ? cols - 1 - i % cols : i % cols; return [x * step + 20, y * step + 20, s.cats[0]]; });

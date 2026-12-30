@@ -65,13 +65,13 @@ const order = {};        // letzte Fachfolge je Markt
 let shown = null;        // zuletzt gezeigter Weg
 
 const market = () => S.stores.find(m => m.id === S.storeId) || null;
-/** Kommt die Abteilung in der Zeichenkette mehrmals vor, sagt „1 von 2“, welche Stelle gemeint ist */
+/** Kommt die Abteilung in der Reihenfolge mehrmals vor, sagt „1 von 2“, welche Stelle gemeint ist */
 function turnOf(m, seg) {
   if (!isChain(m)) return '';
   const same = m.shelves.flatMap(segments).filter(s => s.cat === seg.cat);
   return same.length > 1 ? `${same.findIndex(s => s.id === seg.id) + 1} von ${same.length}` : '';
 }
-const sizeOf = m => (isChain(m) ? `Zeichenkette, ${plural(m.shelves.length, 'Abteilung', 'Abteilungen')}` : plural(m.shelves.length, 'Regal', 'Regale'));
+const sizeOf = m => (isChain(m) ? `Reihenfolge, ${plural(m.shelves.length, 'Abteilung', 'Abteilungen')}` : plural(m.shelves.length, 'Regal', 'Regale'));
 const amountOf = i => formatAmounts(i.parts);
 const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`;
 
@@ -147,7 +147,7 @@ function refreshList() {
     groups = p.stops.map(s => ({ cat: s.seg.cat, items: s.items.map(i => byId(i.id)), note: turnOf(market(), s.seg) }));
     const rest = new Map();
     for (const m of p.missing) { const i = byId(m.id); rest.set(i.cat || '', [...(rest.get(i.cat || '') || []), i]); }
-    for (const [cat, items] of rest) groups.push({ cat, items, note: cat ? (isChain(market()) ? 'nicht in der Kette' : 'nicht im Plan') : '' });
+    for (const [cat, items] of rest) groups.push({ cat, items, note: cat ? (isChain(market()) ? 'nicht in der Reihenfolge' : 'nicht im Plan') : '' });
   } else {
     const ids = [...CATS.map(c => c.id), ...S.custom.map(c => c.id), ''];
     groups = ids.map(cat => ({ cat, items: open.filter(i => (i.cat || '') === cat) })).filter(g => g.items.length);
@@ -688,7 +688,7 @@ function travel(from, to) {
 }
 function commit() { L.dropStalePlaces(editor.store); editor.store.sample = false; delete order[editor.store.id]; save(); }
 
-// ---------- Zeichenkette ----------
+// ---------- Reihenfolge ----------
 function renderChain() {
   app.className = 'edit';
   app.innerHTML = `
@@ -1126,7 +1126,7 @@ const SHEETS = {
       return ['Markt duplizieren', `${field}<div class="row" style="align-items:flex-start;gap:16px"><span style="width:110px;flex:none">${mapSvg(S, m)}</span><p>Die Kopie übernimmt alle ${isChain(m) ? '' : 'Regale, '}Abteilungen und gemerkten Plätze von ${esc(m.name)}. Du kannst sie danach anpassen, das Original bleibt unverändert.</p></div>`, '<button class="btn" form="market-form">Kopie anlegen</button>'];
     }
     const chain = !TEMPLATES.some(t => t.id === pick) && !S.stores.some(m => `copy:${m.id}` === pick && !isChain(m));
-    const kinds = `<div><h3>Wie genau?</h3><div class="choice" role="group" style="margin:8px 0">${[[CHAINS[0].id, 'Zeichenkette', chain], [TEMPLATES[0].id, 'Genau', !chain]].map(([id, t, on]) => `<button type="button" data-do="pick-template" data-arg="${id}" aria-pressed="${on}">${t}</button>`).join('')}</div><p class="soft small">${chain ? 'Du legst nur fest, in welcher Reihenfolge du an den Abteilungen vorbeikommst. Geht am schnellsten.' : 'Du zeichnest Regale, Eingang und Kasse in einen Plan. Die App berechnet daraus den kürzesten Weg.'}</p></div>`;
+    const kinds = `<div><h3>Wie genau?</h3><div class="choice" role="group" style="margin:8px 0">${[[CHAINS[0].id, 'Reihenfolge', chain], [TEMPLATES[0].id, 'Genau', !chain]].map(([id, t, on]) => `<button type="button" data-do="pick-template" data-arg="${id}" aria-pressed="${on}">${t}</button>`).join('')}</div><p class="soft small">${chain ? 'Du legst nur fest, in welcher Reihenfolge du an den Abteilungen vorbeikommst. Geht am schnellsten.' : 'Du zeichnest Regale, Eingang und Kasse in einen Plan. Die App berechnet daraus den kürzesten Weg.'}</p></div>`;
     const from = [...(chain ? CHAINS : TEMPLATES).map(t => [t.id, t.name, t.hint, { ...t, shelves: t.shelves.map((s, i) => ({ ...s, id: `t${i}` })) }]), ...S.stores.filter(m => isChain(m) === chain).map(m => [`copy:${m.id}`, `Wie ${m.name}`, 'Kopie zum Anpassen', m])];
     return ['Neuer Markt', `${field}${kinds}
       <div><h3>Womit anfangen?</h3><p class="soft small" style="margin:2px 0 8px">${chain ? 'Du passt die Reihenfolge gleich an.' : 'Typische Aufteilungen, keine echten Grundrisse. Du passt sie gleich an.'}</p><div class="options">${from.map(([id, name, hint, m]) => `<button class="option" data-do="pick-template" data-arg="${esc(id)}" aria-pressed="${id === pick}"><span style="width:64px;flex:none">${mapSvg(S, m)}</span><span>${esc(name)}<br><span class="soft small">${esc(hint)}</span></span>${id === pick ? `<span class="state">${ui('check')}</span>` : ''}</button>`).join('')}</div></div>`,
@@ -1203,7 +1203,7 @@ const SHEETS = {
     const { cat } = sheetData; const c = L.catInfo(S, cat); const m = editor.store; const chain = isChain(m); const seg = segOf(sel(), cat); const at = m.shelves.indexOf(sel());
     const tools = chain ? `<div class="tools"><button data-do="link-move" data-arg="-1"${at ? '' : ' disabled'}>${ui('up')}Nach oben</button><button data-do="link-move" data-arg="1"${at < m.shelves.length - 1 ? '' : ' disabled'}>${ui('down')}Nach unten</button><button data-do="link-after">${ui('plus')}Einfügen</button><button data-do="link-drop">${ui('trash')}Entfernen</button></div><p class="soft small" role="status">Stelle ${at + 1} von ${m.shelves.length}</p>${S.custom.includes(c) ? `<div class="catlist"><button class="chip from" data-do="cat-edit" data-arg="${esc(c.id)}">${ui('edit')}${esc(c.name)} bearbeiten</button></div>` : ''}` : '';
     const text = S.custom.includes(c) ? `Was du auswählst, gehört ab jetzt zu ${c.name}, in jedem Markt. Hat ein Markt dafür kein Regal, sucht die App es in der üblichen Abteilung.`
-      : chain && split(m, cat) ? `${c.name} kommt in der Kette mehrmals vor. ${picky(m, seg) ? 'Wähle aus, was an dieser Stelle steht. Der Rest bleibt bei der ersten.' : 'Alles, was du keiner anderen Stelle zuordnest, landet hier.'}`
+      : chain && split(m, cat) ? `${c.name} kommt in der Reihenfolge mehrmals vor. ${picky(m, seg) ? 'Wähle aus, was an dieser Stelle steht. Der Rest bleibt bei der ersten.' : 'Alles, was du keiner anderen Stelle zuordnest, landet hier.'}`
       : split(m, cat) ? `${c.name} steht hier in mehreren Regalen. Wähle aus, was in diesem steht. Das gilt nur für ${m.name}. Was du nirgends auswählst, holst du am Regal, das besser auf dem Weg liegt.`
         : `Alles aus ${c.name} steht schon hier. Steht noch etwas anderes hier, suche danach und tippe es an. Das gilt nur für ${m.name}.`;
     return [`Was steht bei ${c.name}?`, `${tools}<p class="soft">${esc(text)}</p><input id="article-find" maxlength="80" placeholder="Suchen oder neu eintragen" aria-label="Artikel suchen oder neu eintragen" autocomplete="off" enterkeyhint="done"><div id="article-out" class="stack"></div>`, '<button class="btn" data-do="close">Fertig</button>'];
@@ -1218,7 +1218,7 @@ const SHEETS = {
   settings: () => ['Einstellungen', `
     <div><h3 style="margin-bottom:10px">Aussehen</h3>${lookGrid()}</div>
     <div class="row"><span class="grow"><b style="font-weight:600">Größe</b><br><span class="soft small">Schrift, Knöpfe und Bilder in der ganzen App.</span></span><div class="stepper size"><button class="icon" data-do="size" data-arg="-1" aria-label="Kleiner"${S.opts.size <= L.SIZE[0] ? ' disabled' : ''}>${ui('minus')}</button><b role="status">${S.opts.size} %</b><button class="icon" data-do="size" data-arg="1" aria-label="Größer"${S.opts.size >= L.SIZE[1] ? ' disabled' : ''}>${ui('plus')}</button></div></div>
-    <button class="switch" role="switch" aria-checked="${S.opts.frozenLast}" data-do="frozen"><span><b style="font-weight:600">Tiefkühl zuletzt</b><br><span class="soft small">Gefrorenes kommt kurz vor der Kasse dran, auch wenn der Weg dadurch länger wird. In einer Zeichenkette gilt immer deine Reihenfolge.</span></span><i></i></button>
+    <button class="switch" role="switch" aria-checked="${S.opts.frozenLast}" data-do="frozen"><span><b style="font-weight:600">Tiefkühl zuletzt</b><br><span class="soft small">Gefrorenes kommt kurz vor der Kasse dran, auch wenn der Weg dadurch länger wird. Hast du für den Markt eine Reihenfolge angelegt, gilt immer die.</span></span><i></i></button>
     <div class="row"><span class="grow"><b style="font-weight:600">Gedrückt halten</b><br><span class="soft small">So lange hältst du im Marktplan ein Regal, bis das Menü aufgeht.</span></span><div class="stepper hold"><button class="icon" data-do="hold-time" data-arg="-1" aria-label="Kürzer halten">${ui('minus')}</button><label class="secs"><input id="hold-secs" inputmode="decimal" enterkeyhint="done" autocomplete="off" maxlength="5" aria-label="Haltedauer in Sekunden">s</label><button class="icon" data-do="hold-time" data-arg="1" aria-label="Länger halten">${ui('plus')}</button></div></div>
     <div><h3>Sicherung</h3><p class="soft small" style="margin:2px 0 10px">Alles liegt nur auf diesem Gerät. Mit einer Sicherung nimmst du Liste, Inventar, Rezepte, Wochenplan, Märkte und Historie auf ein anderes mit.</p><div class="row wrap"><button class="btn line small" data-do="export">Sicherung kopieren</button><button class="btn line small" data-do="import">Sicherung einspielen</button></div></div>
     <div><h3>Selbst Angelegtes</h3><p class="soft small" style="margin:2px 0 10px">Eigene Artikel und Abteilungen ansehen und löschen.</p><button class="btn line small" data-do="mine"${hasOwn() ? '' : ' disabled'}>${hasOwn() ? 'Verwalten' : 'Noch nichts angelegt'}</button></div>
@@ -1636,7 +1636,7 @@ const DO = {
     Object.assign(editor.store, next); commit(); drawEditor();
   },
   zoom: () => { editor.zoom = !editor.zoom; $('.editbox').classList.toggle('zoomed', editor.zoom); drawEditor(); if (editor.zoom && sel()) showSelected(); },
-  'market-delete': () => openSheet('confirm', { title: 'Markt löschen?', text: `${editor.store.name} und ${isChain(editor.store) ? 'die angelegte Zeichenkette' : 'der eingezeichnete Plan'} werden gelöscht.`, yes: 'Markt löschen', run: () => { const id = editor.store.id; editor = null; S.stores = S.stores.filter(m => m.id !== id); if (S.storeId === id) S.storeId = S.stores[0]?.id || null; save(); render(); } }),
+  'market-delete': () => openSheet('confirm', { title: 'Markt löschen?', text: `${editor.store.name} und ${isChain(editor.store) ? 'die angelegte Reihenfolge' : 'der eingezeichnete Plan'} werden gelöscht.`, yes: 'Markt löschen', run: () => { const id = editor.store.id; editor = null; S.stores = S.stores.filter(m => m.id !== id); if (S.storeId === id) S.storeId = S.stores[0]?.id || null; save(); render(); } }),
   wipe: () => openSheet('confirm', { title: 'App zurücksetzen?', text: 'Danach ist die App leer, wie beim ersten Start.', yes: 'Zurücksetzen',
     more: `<div><h3>Das wird gelöscht</h3><ul class="plain"><li>Einkaufsliste und Inventar</li><li>Rezepte und Wochenplan</li><li>Märkte mit ihren Plänen</li><li>Historie mit Kassenbons</li><li>Eigene Artikel, Abteilungen und Bilder</li></ul></div>
       <div><h3>Das bleibt</h3><ul class="plain"><li>Dein gewähltes Aussehen und die Größe</li></ul></div>
@@ -1652,13 +1652,13 @@ const DO = {
   'link-after': () => openSheet('linkCats', { trail: [editor.sel], start: 1 }),
   // trail: was in diesem Fenster dazukam. Das Nächste kommt hinter das Letzte davon, sonst ans Ende.
   'link-put': id => {
-    const { shelves } = editor.store; const { trail } = sheetData; if (shelves.length >= L.LINKS) return toast(`In eine Kette passen höchstens ${L.LINKS} Abteilungen.`);
+    const { shelves } = editor.store; const { trail } = sheetData; if (shelves.length >= L.LINKS) return toast(`In eine Reihenfolge passen höchstens ${L.LINKS} Abteilungen.`);
     const at = trail.length ? shelves.findIndex(s => s.id === trail.at(-1)) + 1 : shelves.length; const link = { id: L.uid('s'), cats: [id] };
     remember(); shelves.splice(at, 0, link); trail.push(link.id); commit(); drawSheet(); drawChain();
   },
   'link-back': () => { const id = sheetData.trail.pop(); remember(); editor.store.shelves = editor.store.shelves.filter(s => s.id !== id); commit(); drawSheet(); drawChain(); },
   'link-move': d => { if (moveLink(editor.sel, editor.store.shelves.indexOf(sel()) + Number(d))) { drawSheet(); drawChain(); } },
-  'link-drop': () => { const { name } = L.catInfo(S, sel().cats[0]); closeSheet(); remember(); editor.store.shelves = editor.store.shelves.filter(s => s.id !== editor.sel); editor.sel = null; commit(); drawChain(); toast(`${name} aus der Kette entfernt`, () => DO.undo()); },
+  'link-drop': () => { const { name } = L.catInfo(S, sel().cats[0]); closeSheet(); remember(); editor.store.shelves = editor.store.shelves.filter(s => s.id !== editor.sel); editor.sel = null; commit(); drawChain(); toast(`${name} aus der Reihenfolge entfernt`, () => DO.undo()); },
   'shelf-cats': () => openSheet('cats'),
   'shelf-items': cat => openSheet('shelfItems', { cat }),
   'article-toggle': key => arrange((m, seg) => { const x = allArticles(S, m).find(a => a.key === key); (chosenAt(S, m, seg, x) ? takeFrom : putAt)(S, m, seg, x); }),

@@ -296,7 +296,7 @@ details summary{min-height:48px;display:flex;align-items:center;font-weight:600;
 .finish.calm{position:static;border-top:0}
 .cheer{text-align:center;padding:34px 20px 20px;display:grid;gap:10px;justify-items:center}
 
-/* ---------- Zeichenkette ---------- */
+/* ---------- Reihenfolge ---------- */
 .guide.nomap{height:auto;min-height:104px;padding:14px 20px}.nomap .hint .top{padding-right:0}.nomap .hint strong{display:flex;align-items:center;gap:10px;font-size:22px}
 .links li{position:relative;display:flex;align-items:center;min-height:56px;padding-left:48px;background:var(--bg)}
 .links li::before{content:"";position:absolute;left:16px;top:0;bottom:0;width:5px;background:var(--route)}

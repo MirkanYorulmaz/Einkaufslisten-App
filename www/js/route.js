@@ -7,7 +7,7 @@
 // der Weg kann trotzdem glatt daran entlanglaufen.
 import { contains, corners, toLocal } from './shape.js';
 
-/** Zeichenkette: Jedes „Regal“ ist ein Glied mit genau einer Abteilung, die Reihenfolge in shelves ist die Laufreihenfolge. Einen Plan gibt es nicht. */
+/** Reihenfolge (kette): Jedes „Regal“ ist ein Glied mit genau einer Abteilung, die Reihenfolge in shelves ist die Laufreihenfolge. Einen Plan gibt es nicht. */
 export const isChain = store => store.kind === 'kette';
 
 export const segId = (shelf, cat) => `${shelf.id}/${cat || ''}`;
@@ -213,7 +213,7 @@ export function plan(store, items, options = {}) {
   return { stops, missing, cost: best.cost, path };
 }
 
-// Zeichenkette: Die Reihenfolge steht fest, last und from zählen nicht. Kommt eine Abteilung mehrmals vor, gilt ohne feste Zuordnung das erste Glied.
+// Reihenfolge (kette): Die Reihenfolge steht fest, last und from zählen nicht. Kommt eine Abteilung mehrmals vor, gilt ohne feste Zuordnung das erste Glied.
 function follow(store, items) {
   const at = new Map(); const missing = [];
   for (const item of items) {

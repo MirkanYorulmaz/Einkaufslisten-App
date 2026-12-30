@@ -9,7 +9,7 @@ const isOwn = (state, cat) => state.custom.some(c => c.id === cat);
 /** Steht die Abteilung in mehreren Regalen dieses Marktes? */
 export const split = (store, cat) => store.shelves.flatMap(segments).filter(s => s.cat === cat).length > 1;
 
-/** Muss hier einzeln ausgewählt werden, was da steht? In der Zeichenkette sammelt das erste Glied einer Abteilung alles, was keinem anderen zugeordnet ist. */
+/** Muss hier einzeln ausgewählt werden, was da steht? In der Reihenfolge sammelt das erste Glied einer Abteilung alles, was keinem anderen zugeordnet ist. */
 export const picky = (store, seg) => split(store, catOf(seg)) && !(isChain(store) && store.shelves.flatMap(segments).find(s => s.cat === catOf(seg)).id === seg);
 
 /** So wird ein Artikel für die Wegplanung gebraucht. alt: Wo eine eigene Abteilung kein Regal hat, gilt die übliche. */
