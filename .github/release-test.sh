@@ -22,7 +22,7 @@ for file in app test; do "$tools/apksigner" sign --ks "$work/key" --ks-pass pass
 if [ "${NUR_BAUEN:-}" = ja ]; then echo "$work"; exit; fi
 
 # shellcheck source=.github/emulator.sh
-source "$here/emulator.sh" "$2" "$3"
+source "$here/emulator.sh" "$2" "$3" google_apis
 "$adb" shell getprop ro.product.cpu.abilist   # Die APK enthält nur Bausteine für Handys, der Emulator übersetzt sie
 "$adb" install "$work/app.apk"
 "$adb" install "$work/test.apk"

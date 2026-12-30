@@ -3,12 +3,13 @@
 # Aufruf: device-tests.sh <API-Stufe> <Gerät>
 set -euo pipefail
 # shellcheck source=.github/emulator.sh
-source "$(dirname "$0")/emulator.sh" "$1" "$2"
+source "$(dirname "$0")/emulator.sh" "$1" "$2" aosp_atd
 if ! (cd android && ./gradlew --console=plain :app:connectedDebugAndroidTest); then
   echo "::group::Meldungen der App"
   "$adb" logcat -d -s TestRunner chromium Capacitor Capacitor/Console Capacitor/Plugin AndroidRuntime | tail -400
   "$adb" shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp|Window #' || true
   "$adb" logcat -d -s ActivityManager:E WindowManager:W | tail -60
+  "$adb" logcat -d | grep -E "not responding|has died|Killing .*laufliste|Process crashed|FATAL EXCEPTION" | tail -30 || true
   echo "::endgroup::"
   # Gescheiterte Tests mit Grund, damit niemand den Bericht herunterladen muss
   python3 - android/app/build/outputs/androidTest-results/connected <<'EOF'
@@ -17,7 +18,7 @@ import xml.etree.ElementTree as ET
 for file in pathlib.Path(sys.argv[1]).rglob('TEST-*.xml'):
     for case in ET.parse(file).iter('testcase'):
         for failure in case.findall('failure'):
-            print(f"\nGESCHEITERT {case.get('classname')}.{case.get('name')} nach {case.get('time')} s\n{(failure.text or '')[:2500]}")
+            print(f"\nGESCHEITERT {case.get('classname')}.{case.get('name')} nach {case.get('time')} s\n{(failure.text or failure.get('message') or '')[:2500]}")
 EOF
   exit 1
 fi

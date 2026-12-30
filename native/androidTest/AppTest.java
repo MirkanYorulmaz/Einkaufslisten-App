@@ -4,7 +4,6 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
-import android.content.Context;
 import android.content.pm.ActivityInfo;
 import android.content.pm.ApplicationInfo;
 import android.content.pm.PackageInfo;
@@ -34,8 +33,7 @@ public class AppTest extends Geraet {
         start();
         add("Milch");
         add("Zorbfix");
-        String saved = context.getSharedPreferences("CapacitorStorage", Context.MODE_PRIVATE).getString("laufliste.v1", "");
-        assertTrue(saved, saved.contains("Zorbfix"));
+        saved("Zorbfix");
         schliessen();
         start();
         waitFor("document.querySelectorAll('.items li').length === 2");
@@ -74,8 +72,7 @@ public class AppTest extends Geraet {
         js("document.querySelector('#t-sum').value = '12,34'; 1");
         tap(".sheet-foot .btn:last-child");
         waitFor("document.querySelector('#toast').innerText.includes('In der Historie gespeichert')");
-        String saved = context.getSharedPreferences("CapacitorStorage", Context.MODE_PRIVATE).getString("laufliste.v1", "");
-        assertTrue(saved.contains("\"sum\":1234"));
+        saved("\"sum\":1234");
     }
 
     @Test

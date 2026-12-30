@@ -1,8 +1,14 @@
 #!/usr/bin/env bash
 # Startet einen Android-Emulator und wartet, bis er bereit ist. Er endet mit dem aufrufenden Skript.
-# Aufruf: source emulator.sh <API-Stufe> <Gerät>, danach steht $adb bereit
-api=$1 device=$2
-image="system-images;android-$api;google_apis;x86_64"
+# Aufruf: source emulator.sh <API-Stufe> <Gerät> <Abbild>, danach steht $adb bereit
+# Abbild: aosp_atd ist für Tests gebaut und hat keine Hintergrunddienste, google_apis kann zusätzlich ARM-APKs ausführen
+api=$1 device=$2 kind=$3
+# Der Emulator will über 7 GB frei haben. Auf den Testrechnern von GitHub liegen große Programme, die wir nicht brauchen.
+if [ "${GITHUB_ACTIONS:-}" = true ]; then
+  sudo rm -rf /usr/share/dotnet /usr/share/swift /opt/ghc /usr/local/.ghcup /usr/local/share/powershell
+  df -h "$HOME" | tail -1
+fi
+image="system-images;android-$api;$kind;x86_64"
 tools="$ANDROID_HOME/cmdline-tools/latest/bin"
 yes | "$tools/sdkmanager" --licenses > /dev/null || true
 "$tools/sdkmanager" --install platform-tools emulator "$image" > /dev/null
@@ -19,6 +25,8 @@ if ! timeout 420 "$adb" wait-for-device shell 'while [ "$(getprop sys.boot_compl
   exit 1
 fi
 for scale in window_animation_scale transition_animation_scale animator_duration_scale; do "$adb" shell settings put global "$scale" 0; done
+# Der Emulator stockt gern. Ohne das würde aus einem Antippen, dessen Loslassen spät ankommt, ein langes Drücken, und nichts passiert.
+"$adb" shell settings put secure long_press_timeout 10000
 "$adb" shell settings put global hide_error_dialogs 1   # „System reagiert nicht“ nach dem ersten Start läge sonst über der App
 "$adb" shell input keyevent KEYCODE_WAKEUP
 "$adb" shell wm dismiss-keyguard

@@ -50,6 +50,21 @@ abstract class Geraet {
     void start(Intent intent) {
         app = (MainActivity) device.startActivitySync(intent.setClass(context, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         waitFor("!!document.querySelector('nav.tabs')");
+        // Vor dem ersten gezeichneten Bild verschluckt die Oberfläche Berührungen
+        js("requestAnimationFrame(() => requestAnimationFrame(() => { window.painted = true; })); 1");
+        waitFor("window.painted");
+        // Was von den Berührungen ankommt, steht bei einem Fehler in der Meldung
+        js("window.touches = []; for (const type of ['pointerdown', 'pointerup', 'pointercancel', 'contextmenu', 'click', 'scroll', 'resize']) window.addEventListener(type, e => window.touches.push(Math.round(performance.now()) + ' ' + type + ' ' + (e.clientX === undefined ? scrollY : Math.round(e.clientX) + ',' + Math.round(e.clientY) + ' ' + (e.target.closest?.('[data-do]')?.dataset.do || e.target.nodeName))), true); 1");
+    }
+
+    /** Wartet, bis die App das geschrieben hat, und gibt alles Gespeicherte zurück. Die Oberfläche ist schneller als der Speicher. */
+    String saved(String part) {
+        String saved = "";
+        for (long end = SystemClock.uptimeMillis() + PATIENCE; SystemClock.uptimeMillis() < end; SystemClock.sleep(100)) {
+            saved = context.getSharedPreferences("CapacitorStorage", Context.MODE_PRIVATE).getString("laufliste.v1", "");
+            if (saved.contains(part)) return saved;
+        }
+        throw new AssertionError("Nicht gespeichert: " + part + "\n" + saved);
     }
 
     private WebView web() {
@@ -78,7 +93,7 @@ abstract class Geraet {
         for (long end = SystemClock.uptimeMillis() + PATIENCE; SystemClock.uptimeMillis() < end; SystemClock.sleep(100)) {
             if (Boolean.TRUE.equals(js("(() => { try { return !!(" + condition + "); } catch { return false; } })()"))) return;
         }
-        fail("Nicht eingetreten: " + condition + "\nZu sehen war: " + js("document.body.innerText.slice(0, 1500)"));
+        fail("Nicht eingetreten: " + condition + "\nBerührungen: " + js("(window.touches || []).slice(-25).join(' | ')") + "\nZu sehen war: " + js("document.body.innerText.slice(0, 1500)"));
     }
 
     /** Ruft einen Android-Baustein so auf, wie es die App tut. Ein Fehler steht in „error“. */
