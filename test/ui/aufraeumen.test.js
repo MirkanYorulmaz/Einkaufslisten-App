@@ -26,10 +26,15 @@ test('Mehrere Schritte zurück, die Meldung zählt nicht doppelt, Aussehen bleib
   const e = await open(t, { demo: false }); const { page } = e; assert.ok(await page.isHidden('#tools'));
   await e.add('Milch'); await e.add('Brot'); await e.add('Butter');
   await page.click('[aria-label="Butter entfernen"]'); if (/Rückgängig/.test(await e.toast())) await page.click('[data-do=toast-undo]'); else await back(page);
+  await page.click('[data-do=step-forward]'); assert.deepEqual(await e.names(), ['Brot', 'Milch'], 'auch nach Rückgängig in der Meldung'); await back(page);
   assert.deepEqual(await e.names(), ['Brot', 'Butter', 'Milch']);
   await page.click('[data-do=looks]'); await page.click('.look >> nth=1'); if (await e.isOpen()) await page.click('#sheet [data-do=close]'); const { theme } = (await e.state()).opts;
   await back(page); assert.deepEqual(await e.names(), ['Brot', 'Milch']); await back(page); assert.deepEqual(await e.names(), ['Milch']); await back(page); assert.deepEqual(await e.names(), []);
-  assert.equal((await e.state()).opts.theme, theme); assert.ok(await page.isHidden('#tools'));
+  assert.equal((await e.state()).opts.theme, theme); assert.ok(await page.isDisabled('[data-do=step-back]'));
+  const on = () => page.click('[data-do=step-forward]');
+  await on(); await on(); assert.deepEqual(await e.names(), ['Brot', 'Milch']); assert.match(await e.toast(), /^Wiederholt: Einkaufsliste \| Rückgängig$/);
+  await on(); assert.deepEqual(await e.names(), ['Brot', 'Butter', 'Milch']);
+  await back(page); await e.add('Salz'); assert.ok(await page.isDisabled('[data-do=step-forward]'), 'nach einer neuen Änderung gibt es nichts zu wiederholen');
 });
 test('Markt einrichten zählt als ein Schritt', async t => {
   const e = await open(t); const { page } = e; await e.tab('Märkte'); const before = (await e.state()).stores; await page.click('text=Einrichten'); await page.click('[data-do=market-options]');

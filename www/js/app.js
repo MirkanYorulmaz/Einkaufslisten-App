@@ -63,6 +63,7 @@ let S = L.fresh();
 // ---------- Schritte zurück: gilt, bis die App geschlossen wird ----------
 const STEPS = 50;
 let past = [];           // frühere Stände, der jüngste zuletzt
+let future = [];         // zurückgenommene Stände, der nächste zuletzt
 let current = null;      // zuletzt gespeicherter Stand: { key, full }
 // Aussehen, Kochfortschritt und „Einkauf läuft“ sind keine eigenen Schritte
 const stepKey = s => JSON.stringify({ ...s, opts: { free: s.opts.free }, cook: null, trip: false });
@@ -70,7 +71,7 @@ const snap = () => ({ key: stepKey(S), full: JSON.stringify(S) });
 function noteStep() {
   const now = snap();
   if (current && now.key !== current.key && !editor?.noted) {
-    past.push(current); if (past.length > STEPS) past.shift();
+    past.push(current); future = []; if (past.length > STEPS) past.shift();
     if (editor) editor.noted = true;   // Der Plan hat eigene Pfeile, von außen zählt das Einrichten als ein Schritt
   }
   current = now;
@@ -84,14 +85,17 @@ function goTo(step) {
   for (const k in order) delete order[k];
   current = snap(); save(); render();
 }
-function stepBack() {
-  const to = past.pop(); if (!to) return;
-  const from = current; const [a, b] = [from, to].map(x => JSON.parse(x.full));
+/** Geht einen Schritt zurück oder wieder vor. Der jetzige Stand wandert auf die andere Seite. */
+function step(from, to, said, other, label) {
+  const next = from.pop(); if (!next) return;
+  const [a, b] = [current, next].map(x => JSON.parse(x.full)); to.push(current);
   const where = AREA.filter(([k]) => JSON.stringify(a[k]) !== JSON.stringify(b[k])).map(x => x[1]);
   // Die Marktauswahl ändert sich mit, wenn ein Markt kommt oder geht
   const names = where.filter(n => n !== 'Marktauswahl' || !where.includes('Märkte')).join(', ');
-  goTo(to); toast(`Rückgängig gemacht${names ? `: ${names}` : ''}`, () => { past.push(to); goTo(from); }, 'Wiederholen');
+  goTo(next); toast(`${said}${names ? `: ${names}` : ''}`, other, label);
 }
+const stepBack = () => step(past, future, 'Rückgängig gemacht', stepForward, 'Wiederholen');
+const stepForward = () => step(future, past, 'Wiederholt', stepBack);
 let undoFn = null; let undoState = '';   // Knopf in der Meldung und der Stand, zu dem er gehört
 let view = 'liste';
 let shopping = false;
@@ -175,13 +179,14 @@ const tabs = () => `<nav class="tabs">${[['liste', 'list', 'Liste'], ['inventar'
 const transferButton = kind => `<button class="icon" data-do="transfer" data-arg="${kind}" aria-label="${kind === 'liste' ? 'Einkaufsliste' : 'Inventar'} teilen oder importieren">${ui('share')}</button>`;
 
 // Zurücknehmen und Leeren, auf jeder Seite an derselben Stelle über dem Inhalt
-const ALL = { liste: ['items', 'Alles entfernen'], inventar: ['stock', 'Alles entfernen'], rezepte: ['recipes', 'Alle löschen'], maerkte: ['stores', 'Alle löschen'] };
+const ALL = { liste: ['items', 'Alles entfernen'], inventar: ['stock', 'Alles entfernen'], rezepte: ['recipes', 'Alles entfernen'], maerkte: ['stores', 'Alles entfernen'] };
 const tools = '<div class="undobar" id="tools"></div>';
 function refreshTools() {
   const box = $('#tools'); if (!box) return;
   const [list, label] = ALL[view]; const some = S[list].length > 0 && !(view === 'rezepte' && week);
-  box.hidden = !some && !past.length;
-  box.innerHTML = `<button class="btn line small" data-do="step-back"${past.length ? '' : ' disabled'}>${ui('undo')}Rückgängig</button>${some ? `<button class="btn danger small" data-do="remove-all" data-arg="${view}">${ui('trash')}${label}</button>` : ''}`;
+  box.hidden = !some && !past.length && !future.length;
+  const round = (act, icon, name, steps) => `<button class="round" data-do="${act}" aria-label="${name}"${steps.length ? '' : ' disabled'}>${ui(icon)}</button>`;
+  box.innerHTML = `${round('step-back', 'undo', 'Rückgängig', past)}${round('step-forward', 'redo', 'Wiederholen', future)}${some ? `<button class="clear" data-do="remove-all" data-arg="${view}">${ui('trash')}${label}</button>` : ''}`;
 }
 
 const viewList = () => `
@@ -428,7 +433,7 @@ const viewMarkets = () => `
   <header class="head"><h1>Märkte</h1><p>Der ausgewählte Markt bestimmt die Reihenfolge deiner Liste.</p></header>
   <main class="main">
     ${tools}
-    ${S.stores.map(m => `<article class="card shop${m.id === S.storeId ? ' active' : ''}"><div class="thumb">${mapSvg(S, m, {})}</div><div class="side"><div><h3 style="font-size:20px">${esc(m.name)}</h3><p class="soft">${m.sample ? 'Beispielplan, nicht der echte Aufbau' : sizeOf(m)}</p></div><div class="row wrap">${m.id === S.storeId ? '<span class="chip">Ausgewählt</span>' : `<button class="btn small" data-do="use-market" data-arg="${esc(m.id)}">Auswählen</button>`}<button class="btn line small" data-do="edit-market" data-arg="${esc(m.id)}">Einrichten</button></div></div><div class="more"><button class="btn line small" data-do="copy-market" data-arg="${esc(m.id)}">${ui('copy')}Duplizieren</button><button class="btn line small" data-do="share-market" data-arg="${esc(m.id)}">${ui('share')}Teilen</button><button class="btn danger small" data-do="market-delete" data-arg="${esc(m.id)}" aria-label="${esc(m.name)} löschen">${ui('trash')}Löschen</button></div></article>`).join('')
+    ${S.stores.map(m => `<article class="card shop${m.id === S.storeId ? ' active' : ''}"><div class="thumb">${mapSvg(S, m, {})}</div><div class="side"><div><h3 style="font-size:20px">${esc(m.name)}</h3><p class="soft">${m.sample ? 'Beispielplan, nicht der echte Aufbau' : sizeOf(m)}</p></div><div class="row wrap">${m.id === S.storeId ? '<span class="chip">Ausgewählt</span>' : `<button class="btn small" data-do="use-market" data-arg="${esc(m.id)}">Auswählen</button>`}<button class="btn line small" data-do="edit-market" data-arg="${esc(m.id)}">Einrichten</button></div></div><div class="more"><button class="btn line small" data-do="copy-market" data-arg="${esc(m.id)}">${ui('copy')}Duplizieren</button><button class="btn line small" data-do="share-market" data-arg="${esc(m.id)}">${ui('share')}Teilen</button><button class="round danger" data-do="market-delete" data-arg="${esc(m.id)}" aria-label="${esc(m.name)} löschen">${ui('trash')}</button></div></article>`).join('')
       || '<div class="empty"><h2>Lege deinen Markt an</h2><p>Bring die Abteilungen in die Reihenfolge, in der du durch den Markt läufst, oder zeichne den genauen Plan.</p></div>'}
     <button class="btn ${S.stores.length ? 'line' : ''} wide" data-do="new-market">${ui('plus')}Neuer Markt</button>
     <button class="btn line wide" data-do="load-market">${ui('load')}Markt importieren</button>
@@ -1494,7 +1499,7 @@ function clearToast() { clearTimeout(toastTimer); toastBox.innerHTML = ''; undoF
 function restore(before) {
   const old = JSON.parse(before); const key = stepKey(old); S = L.clean(old);
   // Der Schritt ist damit zurückgenommen und zählt nicht als neuer
-  const at = past.findLastIndex(p => p.key === key); if (at >= 0) { past.length = at; current = snap(); }
+  const at = past.findLastIndex(p => p.key === key); if (at >= 0) { future = [current, ...past.slice(at + 1).reverse()]; past.length = at; current = snap(); }
   save(); render(); if (['mine', 'fromStock', 'recipe'].includes(sheetName)) drawSheet();
 }
 function undoable(text, change) {
@@ -1773,6 +1778,7 @@ const DO = {
     openSheet('confirm', { title: 'Markt löschen?', text: `${m.name} und ${isChain(m) ? 'die angelegte Reihenfolge' : 'der eingezeichnete Plan'} werden gelöscht.`, yes: 'Markt löschen', run: () => { editor = null; undoable(`${m.name} gelöscht`, () => L.deleteMarkets(S, [m.id])); } });
   },
   'step-back': stepBack,
+  'step-forward': stepForward,
   'remove-all': kind => {
     const n = S[ALL[kind][0]].length;
     const [title, text, yes, said, run] = {
@@ -1788,7 +1794,7 @@ const DO = {
       <div><h3>Das bleibt</h3><ul class="plain"><li>Dein gewähltes Aussehen und die Größe</li></ul></div>
       <p class="notice">Das lässt sich nicht rückgängig machen. Mit einer Sicherung kannst du deine Daten später wieder einspielen.</p>
       <button class="btn line" data-do="export">Erst Sicherung kopieren</button>`,
-    run: () => { const { theme, size } = S.opts; S = L.fresh(); Object.assign(S.opts, { theme, size }); view = 'liste'; damaged = ''; forgetImports(); past = []; current = null; tidyPhotos(); erase(`${KEY}.beschaedigt`).catch(() => toast('Eine alte Kopie beschädigter Daten ließ sich nicht löschen.')); save(); render(); } }),
+    run: () => { const { theme, size } = S.opts; S = L.fresh(); Object.assign(S.opts, { theme, size }); view = 'liste'; damaged = ''; forgetImports(); past = []; future = []; current = null; tidyPhotos(); erase(`${KEY}.beschaedigt`).catch(() => toast('Eine alte Kopie beschädigter Daten ließ sich nicht löschen.')); save(); render(); } }),
   'confirm-yes': () => { const { run } = sheetData; closeSheet(); run(); },
 
   undo: () => travel(editor.undo, editor.redo),
