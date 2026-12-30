@@ -9,6 +9,8 @@ import { contains, corners, toLocal } from './shape.js';
 
 /** Reihenfolge (kette): Jedes „Regal“ ist ein Glied mit genau einer Abteilung, die Reihenfolge in shelves ist die Laufreihenfolge. Einen Plan gibt es nicht. */
 export const isChain = store => store.kind === 'kette';
+/** Grober Plan: wenige große Regale mit vielen Abteilungen auf einem groben Raster. Gerechnet wird wie im genauen Plan. */
+export const isRough = store => store.kind === 'grob';
 
 export const segId = (shelf, cat) => `${shelf.id}/${cat || ''}`;
 

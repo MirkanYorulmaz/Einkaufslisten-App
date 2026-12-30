@@ -2,7 +2,7 @@
 import { CAT, classify, isKnown, keyOf } from './catalog.js';
 import { addItems, addRecipe, addStock, clean, fits, needed, ownCat, stockBy, swapRecipe, teach, uid } from './list.js';
 import { formatAmount, formatAmounts, sumAmounts } from './parse.js';
-import { isChain, segments } from './route.js';
+import { isChain, isRough, segments } from './route.js';
 
 const encode = data => btoa(Array.from(new TextEncoder().encode(JSON.stringify(data)), b => String.fromCharCode(b)).join(''));
 const decode = text => JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(atob(text), c => c.charCodeAt(0))));
@@ -37,7 +37,9 @@ export function exportMarket(state, m) {
   // Das Wort an zweiter Stelle ist sonst die Breite. Ältere Versionen melden damit eine unlesbare Datei, statt einen falschen Plan anzulegen.
   if (isChain(m)) return text([m.name, m.kind, m.shelves.map(s => s.cats[0]), place, own, m.sample ? 1 : 0, taught]);
   const shelves = m.shelves.map(s => [s.x, s.y, s.w, s.h, s.cats.join(' '), ...(s.a ? [s.a] : [])]);
-  return text([m.name, m.w, m.h, m.entry.x, m.entry.y, m.exit.x, m.exit.y, shelves, place, own, m.sample ? 1 : 0, taught]);
+  // Auch hier: Was ältere Versionen nicht kennen oder kürzen würden, sollen sie ablehnen
+  const mark = isRough(m) ? ['grob'] : m.shelves.some(s => s.cats.length > 8) ? ['genau'] : [];
+  return text([m.name, ...mark, m.w, m.h, m.entry.x, m.entry.y, m.exit.x, m.exit.y, shelves, place, own, m.sample ? 1 : 0, taught]);
 }
 export const exportMarkets = (state, stores) => stores.map(m => exportMarket(state, m)).join('\n\n');
 
@@ -54,11 +56,12 @@ export function readMarkets(state, text) {
     const code = part.match(/^([A-Za-z0-9+/=\s]+)\./);
     try {
       const data = decode(code[1].replace(/\s/g, '')); const chain = data[1] === 'kette';
+      const [kind] = ['grob', 'genau'].includes(data[1]) ? data.splice(1, 1) : [];
       const [name, w, h, ex, ey, kx, ky, shelves, places, own, sample, taught = []] = chain ? [data[0], 0, 0, 0, 0, 0, 0, data[2].map(cat => [0, 0, 0, 0, cat]), ...data.slice(3)] : data;
       const { custom, cat } = bringCats([...state.custom, ...found.flatMap(f => f.custom)], own);
       const list = shelves.map(([x, y, sw, sh, cats, a]) => ({ id: uid('s'), x, y, w: sw, h: sh, ...(a ? { a } : {}), cats: cats.split(' ').map(cat).filter(Boolean) }));
       const spots = Object.fromEntries(places.filter(p => list[p[1]]).map(([key, i, c]) => [key, `${list[i].id}/${cat(c) || ''}`]));
-      const safe = clean({ v: 1, custom, stores: [{ id: uid('m'), name, ...(chain && { kind: 'kette' }), sample: !!sample, w, h, entry: { x: ex, y: ey }, exit: { x: kx, y: ky }, shelves: list, places: spots }],
+      const safe = clean({ v: 1, custom, stores: [{ id: uid('m'), name, kind: chain ? 'kette' : kind, sample: !!sample, w, h, entry: { x: ex, y: ey }, exit: { x: kx, y: ky }, shelves: list, places: spots }],
         stock: taught.slice(0, MAX_ROWS).map(([n, c]) => ({ name: n, cat: cat(c) })) });
       if (!chain && !safe.stores[0].shelves.every(s => fits(safe.stores[0], s))) throw new Error('Plan passt nicht');
       found.push({ store: safe.stores[0], custom: safe.custom, taught: safe.stock.filter(x => x.cat && !CAT[x.cat]) });

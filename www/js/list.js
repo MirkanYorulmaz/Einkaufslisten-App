@@ -374,6 +374,8 @@ export function resized(store, side, d) {
   return shelves.every(s => fits(next, s)) && freeCell(next, next.entry) && freeCell(next, next.exit) ? next : null;
 }
 
+/** So viele Abteilungen passen höchstens in ein Regal */
+export const SHELF_CATS = 20;
 /** So viele Glieder fasst eine Reihenfolge höchstens */
 export const LINKS = 100;
 
@@ -429,9 +431,9 @@ export function clean(raw) {
     }
     const w = int(t?.w, 8, 60, 24); const h = int(t?.h, 8, 60, 30);
     const at = p => ({ x: int(p?.x, 0, w - 1, 0), y: int(p?.y, 0, h - 1, h - 1) });
-    const shelfId = once('s'); const store = { id: market(t?.id), name: str(t?.name) || 'Markt', sample: !!t?.sample, w, h, entry: at(t?.entry), exit: at(t?.exit), shelves: [], places: dict(t?.places, v => str(v, 200)) };
+    const shelfId = once('s'); const store = { id: market(t?.id), name: str(t?.name) || 'Markt', ...(t?.kind === 'grob' && { kind: 'grob' }), sample: !!t?.sample, w, h, entry: at(t?.entry), exit: at(t?.exit), shelves: [], places: dict(t?.places, v => str(v, 200)) };
     for (const r of arr(t?.shelves)) {
-      const shelf = { id: shelfId(r?.id), x: int(r?.x, 0, w, 0), y: int(r?.y, 0, h, 0), w: int(r?.w, 1, w, 1), h: int(r?.h, 1, h, 1), cats: [...new Set(arr(r?.cats).map(ident).filter(Boolean))].slice(0, 8) };
+      const shelf = { id: shelfId(r?.id), x: int(r?.x, 0, w, 0), y: int(r?.y, 0, h, 0), w: int(r?.w, 1, w, 1), h: int(r?.h, 1, h, 1), cats: [...new Set(arr(r?.cats).map(ident).filter(Boolean))].slice(0, SHELF_CATS) };
       if (r?.a && ANGLES.includes(r.a)) {
         const at4 = v => (Number.isFinite(v) ? Math.round(Math.max(-60, Math.min(60, v)) * 4) / 4 : 0);
         Object.assign(shelf, { a: r.a, x: at4(r.x), y: at4(r.y), w: int(r.w, 1, 60, 1), h: int(r.h, 1, 60, 1) });

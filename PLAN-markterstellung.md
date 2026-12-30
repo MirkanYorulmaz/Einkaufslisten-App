@@ -1,26 +1,23 @@
-# Plan: Markterstellung in drei Stufen
+# Markterstellung in drei Stufen
 
-| Stufe | Name in der App | Was man macht | Stand |
-|---|---|---|---|
-| 1 | Reihenfolge | Abteilungen in Laufreihenfolge antippen und umsortieren | eingebaut |
-| 2 | Grob | Wenige große Regale (etwa 4 bis 6) mit mehreren Abteilungen | offen |
-| 3 | Genau | Regale, Eingang und Kasse einzeichnen | war schon da |
+| Stufe | Name in der App | Was man macht |
+|---|---|---|
+| 1 | Reihenfolge | Abteilungen in Laufreihenfolge antippen und umsortieren |
+| 2 | Grob | Wenige große Regale mit mehreren Abteilungen verteilen |
+| 3 | Genau | Regale, Eingang und Kasse einzeichnen |
+
+Alle drei Stufen sind eingebaut.
 
 ## Entschieden
 
-- Eine Abteilung darf in der Reihenfolge mehrmals vorkommen. Artikel ohne feste Stelle gehören zur ersten, ein kleiner Hinweis am Kettenglied sagt das.
+- Eine Abteilung darf in der Reihenfolge mehrmals vorkommen. Artikel ohne feste Stelle gehören zur ersten, ein kleiner Hinweis sagt das.
 - Bei Stufe 1 gilt immer die eigene Reihenfolge, auch wenn „Tiefkühl zuletzt“ eingeschaltet ist.
-- Umwandeln zwischen den Stufen kommt frühestens mit Stufe 2.
-- Stufe 2: Zahl der Regale und ihre Abteilungen sind frei wählbar.
+- Bei Stufe 2 sind Zahl und Größe der Regale und ihre Abteilungen frei wählbar.
 
-## So ist die Reihenfolge gebaut
+## So ist es gebaut
 
-Ein Markt mit `kind: 'kette'` hat keine Maße. Jeder Eintrag in `shelves` ist ein Glied mit genau einer Abteilung, die Reihenfolge ist der Weg. Fachkennungen (`Regal/Abteilung`) und `places` funktionieren wie im genauen Plan.
-
-## Hinweise für Stufe 2
-
-- Derselbe Editor wie „Genau“, aber mit großen Startflächen und ohne Schrägstellen und Lupe.
-- Lebensmittel zuordnen: Regal antippen, Abteilung antippen, Artikel wählen (vorhandenes Fenster `shelfItems`).
-- Die Grenze von 8 Abteilungen je Regal (`shelf-toggle-cat` in `app.js` und `.slice(0, 8)` in `clean()`) ist vermutlich zu knapp.
-- Eine Abteilung kann je Regal nur einmal vorkommen (`clean()` entfernt Doppelte).
-- Beim Umwandeln einer Reihenfolge müssten benachbarte Glieder zu Regalen werden und `places` auf die neuen Kennungen zeigen. Ab Stufe 2 wird der Weg aus der Lage berechnet, die Reihenfolge der Kette bleibt dann nicht garantiert.
+- **Reihenfolge:** `kind: 'kette'`, keine Maße. Jeder Eintrag in `shelves` ist ein Glied mit genau einer Abteilung.
+- **Grob:** `kind: 'grob'`, sonst wie der genaue Plan, nur auf einem kleinen Raster (Vorlage 14 × 16). Schräge und Lupe fehlen, dafür gibt es fertige Regale (`BLOCKS`). Lebensmittel ordnet man wie im genauen Plan zu: Regal antippen, Abteilung antippen.
+- **Genau:** ohne `kind`.
+- In ein Regal passen höchstens 20 Abteilungen (`SHELF_CATS`), vorher waren es 8.
+- **Umwandeln** (`convert.js`) geht nur in Richtung genauer und behält die Artikelplätze. Ab „Grob“ wird der Weg aus der Lage berechnet. Beim Umwandeln stehen die Regale so an den Wänden, dass die bisherige Reihenfolge ein kürzester Weg ist. Kommt eine Abteilung mehrmals vor, wählt die App ab dann bei nicht zugeordneten Artikeln die günstigere Stelle.

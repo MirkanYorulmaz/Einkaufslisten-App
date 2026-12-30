@@ -48,7 +48,7 @@ test('Rückgängig und Wiederholen Schritt für Schritt', async t => {
   await step(() => page.click('[data-arg="w+"]'));
   await step(async () => { await page.click('[data-do=market-options]'); await page.fill('#m-rename', 'Anders'); await page.click('[data-form=rename] .btn'); });
   await step(async () => { await page.click('[data-do=market-options]'); await page.click('text=Plan spiegeln'); });
-  await step(async () => { await page.locator('#plan [data-seg$="/saft"] rect').click(); await page.click('[data-do=shelf-delete]'); });
+  await step(async () => { await page.locator('#plan [data-seg$="/saft"] rect:not(.hit)').click(); await page.click('[data-do=shelf-delete]'); });
   assert.equal(new Set(states).size, 5); assert.ok(await page.isDisabled('#redo'));
   for (let i = 3; i >= 0; i--) { await page.click('#undo'); assert.equal(await snap(), states[i]); } assert.ok(await page.isDisabled('#undo'));
   for (let i = 1; i < 5; i++) { await page.click('#redo'); assert.equal(await snap(), states[i]); }

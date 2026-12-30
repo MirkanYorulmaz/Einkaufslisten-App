@@ -1,5 +1,5 @@
 // Zeichnet den Marktplan als SVG. Ein Rasterfeld ist 10 Einheiten groß.
-import { isChain, segments } from './route.js';
+import { isChain, isRough, segments } from './route.js';
 import { catInfo } from './list.js';
 import { catSign, uiPath } from './icons.js';
 import { corners } from './shape.js';
@@ -9,23 +9,25 @@ const r1 = n => Math.round(n * 10) / 10;
 
 const READABLE = 4.5;   // Kleinere Schrift ist auf dem Handy nicht zu lesen, dann steht das Zeichen der Abteilung da
 
-function shelfSvg(state, shelf, { active, selected, bad, mini, next }) {
+function shelfSvg(state, shelf, { active, selected, bad, mini, next, rough }) {
   const wide = shelf.w >= shelf.h; const a = shelf.a || 0;
-  const stand = wide ? 0 : a < 0 ? 90 : -90;   // Schrift läuft am Regal entlang und steht nie auf dem Kopf
+  // Sind die Fächer breiter als lang, steht die Schrift quer zum Regal
+  const across = shelf[wide ? 'h' : 'w'] > shelf[wide ? 'w' : 'h'] / (shelf.cats.length || 1); const level = wide !== !!across;
+  const stand = level ? 0 : a < 0 ? 90 : -90;   // Schrift läuft am Regal entlang und steht nie auf dem Kopf
   const segs = segments(shelf).map(s => {
     const c = s.cat ? catInfo(state, s.cat) : { group: 'leer', short: '' };
     const [x, y, w, h] = [s.x, s.y, s.w, s.h].map(v => r1(v * 10));
-    const len = wide ? w : h; const thick = wide ? h : w;
-    const fs = r1(Math.min(thick * 0.5, 9.5, (len * 0.92) / (c.short.length * 0.56 || 1)));
+    const len = level ? w : h; const thick = level ? h : w;
+    const fs = r1(Math.min(thick * 0.5, rough ? 7 : 9.5, (len * 0.92) / (c.short.length * 0.56 || 1)));
     const cx = r1(x + w / 2); const cy = r1(y + h / 2);
     const symbol = z => { const [size, body] = catSign(s.cat, c.icon); return `<svg x="${r1(cx - z / 2)}" y="${r1(cy - z / 2)}" width="${r1(z)}" height="${r1(z)}" viewBox="0 0 ${size} ${size}">${body}</svg>`; };
     // Übersicht: nur Regale, die noch gebraucht werden, bekommen Farbe und Symbol
     if (mini) {
       const on = active?.has(s.id); const z = Math.min(18, len, thick);
-      return `<g class="seg ${on ? `g-${c.group}` : 'off'}${next === s.id ? ' goal' : ''}"><rect x="${x + 0.4}" y="${y + 0.4}" width="${w - 0.8}" height="${h - 0.8}" rx="2"/>${on && mini === 'names' ? `<text x="${cx}" y="${cy}" font-size="${r1(Math.min(fs * 1.12, (len * 0.96) / (c.short.length * 0.56 || 1)))}"${wide ? '' : ` transform="rotate(${stand} ${cx} ${cy})"`}>${esc(c.short)}</text>` : on ? `${symbol(z)}` : ''}</g>`;
+      return `<g class="seg ${on ? `g-${c.group}` : 'off'}${next === s.id ? ' goal' : ''}"><rect x="${x + 0.4}" y="${y + 0.4}" width="${w - 0.8}" height="${h - 0.8}" rx="2"/>${on && mini === 'names' ? `<text x="${cx}" y="${cy}" font-size="${r1(Math.min(fs * (rough ? 1 : 1.12), (len * 0.96) / (c.short.length * 0.56 || 1)))}"${level ? '' : ` transform="rotate(${stand} ${cx} ${cy})"`}>${esc(c.short)}</text>` : on ? `${symbol(z)}` : ''}</g>`;
     }
     const dim = active && !active.has(s.id) ? ' dim' : '';
-    return `<g class="seg g-${c.group}${dim}${bad?.has(s.id) ? ' bad' : ''}" data-seg="${esc(s.id)}"><rect x="${x + 0.4}" y="${y + 0.4}" width="${w - 0.8}" height="${h - 0.8}" rx="2"/>${c.short && fs < READABLE ? symbol(Math.min(len, thick, 14) * 0.8) : c.short ? `<text x="${cx}" y="${cy}" font-size="${fs}"${wide ? '' : ` transform="rotate(${stand} ${cx} ${cy})"`}>${esc(c.short)}</text>` : ''}</g>`;
+    return `<g class="seg g-${c.group}${dim}${bad?.has(s.id) ? ' bad' : ''}" data-seg="${esc(s.id)}"><rect class="hit" x="${x}" y="${y}" width="${w}" height="${h}"/><rect x="${x + 0.4}" y="${y + 0.4}" width="${w - 0.8}" height="${h - 0.8}" rx="2"/>${c.short && fs < READABLE ? symbol(Math.min(len, thick, 14) * 0.8) : c.short ? `<text x="${cx}" y="${cy}" font-size="${fs}"${level ? '' : ` transform="rotate(${stand} ${cx} ${cy})"`}>${esc(c.short)}</text>` : ''}</g>`;
   }).join('');
   const frame = selected ? `<rect class="sel" x="${shelf.x * 10}" y="${shelf.y * 10}" width="${shelf.w * 10}" height="${shelf.h * 10}" rx="3"/>` : '';
   const spin = a ? ` transform="rotate(${a} ${r1((shelf.x + shelf.w / 2) * 10)} ${r1((shelf.y + shelf.h / 2) * 10)})"` : '';
@@ -33,7 +35,7 @@ function shelfSvg(state, shelf, { active, selected, bad, mini, next }) {
 }
 
 // Griffe des gewählten Regals: unten rechts die Größe, gegenüber das Drehen. Etwas außerhalb, aber immer auf dem Plan.
-function grips(shelf, W, H, { tilting, zoom }) {
+function grips(shelf, W, H, { tilting, zoom, rough }) {
   const k = Math.max(1, W / 260); const pts = corners(shelf); const mx = (shelf.x + shelf.w / 2) * 10; const my = (shelf.y + shelf.h / 2) * 10;
   const grip = (i, kind, spin) => {
     const [x0, y0] = pts[i].map(v => v * 10); const d = Math.hypot(x0 - mx, y0 - my); const far = (d + 6 * k) / d; const fit = (v, max) => r1(Math.min(max - 9 * k, Math.max(9 * k, v)));
@@ -41,7 +43,7 @@ function grips(shelf, W, H, { tilting, zoom }) {
     return `<g class="grip" data-grip="${kind}"><circle class="hit" cx="${x}" cy="${y}" r="${r1((zoom ? 9 : 15) * k)}"/><circle cx="${x}" cy="${y}" r="${r1(8.5 * k)}"/><path transform="translate(${x} ${y}) rotate(${spin}) scale(${z}) translate(-12 -12)" d="${uiPath(kind === 'turn' ? 'turn' : 'grow')}"/></g>`;
   };
   const label = tilting ? `<g class="tilt"><rect x="${r1(mx - 15 * k)}" y="${r1(my - 8 * k)}" width="${r1(30 * k)}" height="${r1(16 * k)}" rx="${r1(8 * k)}"/><text x="${r1(mx)}" y="${r1(my)}" font-size="${r1(10 * k)}">${shelf.a || 0}°</text></g>` : '';
-  return label + grip(0, 'turn', 0) + grip(2, 'size', shelf.a || 0);
+  return label + (rough ? '' : grip(0, 'turn', 0)) + grip(2, 'size', shelf.a || 0);
 }
 
 /**
@@ -60,12 +62,13 @@ export function mapInner(state, store, opts = {}) {
     out += `<path class="grid" d="${d}"/>`;
   }
   const shelves = [...store.shelves].sort((a, b) => (a.id === opts.selected) - (b.id === opts.selected));
-  out += shelves.map(s => shelfSvg(state, s, { active: opts.active, bad: opts.bad, selected: s.id === opts.selected, mini: opts.mini, next: opts.plan?.stops[0]?.seg.id })).join('');
+  out += shelves.map(s => shelfSvg(state, s, { active: opts.active, bad: opts.bad, selected: s.id === opts.selected, mini: opts.mini, rough: isRough(store), next: opts.plan?.stops[0]?.seg.id })).join('');
   const chosen = store.shelves.find(s => s.id === opts.selected);
-  if (chosen) out += grips(chosen, W, H, opts);
+  if (chosen) out += grips(chosen, W, H, { ...opts, rough: isRough(store) });
   if (opts.draft) { const d = opts.draft; out += `<rect class="draft${d.ok ? '' : ' bad'}" x="${d.x * 10}" y="${d.y * 10}" width="${d.w * 10}" height="${d.h * 10}" rx="2"/>`; }
+  const small = isRough(store) ? 0.6 : 1;   // Auf dem groben Raster liegen Halte enger beieinander
   const door = (p, cls, label) => {
-    const k = opts.mini === 'names' ? 1.15 : opts.mini ? 1.55 : 1; const half = 6 * k; const w = (label.length * 5 + 10) * k;
+    const k = (isRough(store) ? 0.8 : 1) * (opts.mini === 'names' ? 1.15 : opts.mini ? 1.55 : 1); const half = 6 * k; const w = (label.length * 5 + 10) * k;
     const x = p.x * 10 + 5; const y = Math.min(H - half - 1, Math.max(half + 1, p.y * 10 + 5));
     const lx = Math.min(W - w / 2 - 1, Math.max(w / 2 + 1, x));
     return `<g class="door ${cls}" data-door="${cls}"><circle class="hit" cx="${x}" cy="${y}" r="16"/><rect x="${r1(lx - w / 2)}" y="${r1(y - half)}" width="${r1(w)}" height="${2 * half}" rx="${half}"/><text x="${r1(lx)}" y="${y}" font-size="${8 * k}">${label}</text></g>`;
@@ -78,7 +81,7 @@ export function mapInner(state, store, opts = {}) {
   }
   out += door(store.exit, 'exit', 'Kasse') + door(store.entry, 'entry', 'Eingang');
   if (opts.plan) {
-    const taken = []; const k = opts.mini === 'names' ? 1.15 : opts.mini ? 1.5 : 1; const first = opts.first || 1;
+    const taken = []; const k = small * (opts.mini === 'names' ? 1.15 : opts.mini ? 1.5 : 1); const first = opts.first || 1;
     out += opts.plan.stops.map((stop, i) => {
       let [x, y] = at(stop.cell);
       while (taken.some(([a, b]) => Math.hypot(a - x, b - y) < 11 * k)) y += 11 * k;
