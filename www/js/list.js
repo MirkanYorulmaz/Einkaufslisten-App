@@ -279,6 +279,20 @@ export function deleteRecipe(state, id) {
   delete state.cooked[id]; delete state.bought[id];
 }
 
+/** Leert die Liste ganz, auch was schon im Wagen liegt. Gerichte bleiben im Plan, stehen aber nicht mehr auf der Liste. */
+export function clearItems(state) {
+  for (const m of state.plan) if (state.items.some(i => i.parts.some(p => p.src === mealSrc(m)))) m.on = false;
+  for (const i of [...state.items]) removeItem(state, i.id);
+  state.onList = {}; state.trip = false;
+}
+
+/** Löscht Märkte. War der gewählte dabei, rückt der nächste nach. Ohne Märkte ordnet nur noch die Abteilung. */
+export function deleteMarkets(state, ids) {
+  state.stores = state.stores.filter(m => !ids.includes(m.id));
+  if (ids.includes(state.storeId)) state.storeId = state.stores[0]?.id || null;
+  if (!state.stores.length) state.opts.free = true;
+}
+
 // ---------- Wochenplan: jedes Gericht ist eine eigene Quelle auf der Liste, auch wenn es ein Rezept zweimal gibt ----------
 const mealSrc = m => `w:${m.id}`;
 

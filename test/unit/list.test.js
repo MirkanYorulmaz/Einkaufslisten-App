@@ -113,3 +113,15 @@ test('Verweise auf fehlende Abteilungen werden neu einsortiert', () => {
   const s = L.clean({ v: 1, custom: [{ id: 'x1', name: 'Asia' }], learned: { zorbfix: 'weg' }, items: [{ name: 'Milch', cat: 'weg' }, { name: 'Zorbfix', cat: 'weg' }, { name: 'Miso', cat: 'x1' }], stock: [{ name: 'Zorbfix', cat: 'fort' }], stores: [{ shelves: [{ x: 3, y: 3, w: 2, h: 2, cats: ['obst', 'weg'] }] }] });
   L.mend(s); assert.deepEqual(s.items.map(i => i.cat), ['milch', null, 'x1']); assert.equal(s.stock[0].cat, null); assert.deepEqual({ ...s.learned }, {}); assert.deepEqual(s.stores[0].shelves[0].cats, ['obst']);
 });
+
+test('Liste leeren: Gerichte bleiben im Plan, stehen aber nicht mehr auf der Liste', () => {
+  const s = L.fresh(); const r = { id: 'r1', name: 'Suppe', portions: 2, ings: [{ name: 'Linsen', n: 200, u: 'g', skip: false }], steps: [], times: [] };
+  s.recipes.push(r); L.addMeal(s, '2026-12-30', { recipe: r }); L.setRecipe(s, r, 2); L.addItems(s, [{ name: 'Milch', n: 1, u: '' }]); s.items[0].done = 1; s.trip = true;
+  L.clearItems(s);
+  assert.deepEqual([s.items, { ...s.onList }, s.trip, s.plan.length, L.mealState(s, s.plan[0])], [[], {}, false, 1, 'aus']);
+});
+test('Märkte löschen: der nächste rückt nach, ohne Markt zählt die Abteilung', () => {
+  const s = L.fresh(); s.stores = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]; s.storeId = 'a';
+  L.deleteMarkets(s, ['a']); assert.equal(s.storeId, 'b'); L.deleteMarkets(s, ['c']); assert.equal(s.storeId, 'b');
+  L.deleteMarkets(s, ['b']); assert.deepEqual([s.stores, s.storeId, s.opts.free], [[], null, true]);
+});
