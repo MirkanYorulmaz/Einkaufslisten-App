@@ -3,7 +3,7 @@
 # Aufruf: device-tests.sh <API-Stufe> <Gerät>
 set -euo pipefail
 # shellcheck source=.github/emulator.sh
-source "$(dirname "$0")/emulator.sh" "$1" "$2"
+source "$(dirname "$0")/emulator.sh" "$1" "$2" aosp_atd
 if ! (cd android && ./gradlew --console=plain :app:connectedDebugAndroidTest); then
   echo "::group::Meldungen der App"
   "$adb" logcat -d -s TestRunner chromium Capacitor Capacitor/Console Capacitor/Plugin AndroidRuntime | tail -400
