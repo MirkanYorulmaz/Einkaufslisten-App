@@ -190,6 +190,7 @@ public class BausteineTest extends Geraet {
         // Das Foto des Bons übersteht das Speichern in der Datenbank der App
         tap(".sheet-foot .btn:last-child");
         waitFor("document.querySelector('#toast').innerText.includes('In der Historie gespeichert')");
+        saved("\"photo\":");
         nichtMehrAbfangen();   // sonst würde auch der Neustart der App selbst abgefangen
         schliessen();
         start();
