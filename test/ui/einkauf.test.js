@@ -62,7 +62,7 @@ test('Einziger Markt mitten im Einkauf gelöscht: Der Einkauf lässt sich trotzd
 });
 
 test('Ohne Markt einkaufen: nach Abteilung, ohne Weg und Reihenfolge', async t => {
-  const { page, tick, state, add } = await open(t, { demo: false }); await add('Milch, Bananen, Zorbfix'); await page.click('text=Einkauf starten');
+  const { page, tick, state, add } = await open(t, { demo: false }); await add('Milch, Bananen, Zorbfix'); await page.click('[data-do=choose-market]'); await page.click('.option >> text=Ohne Markt'); await page.reload(); await page.click('text=Einkauf starten');
   assert.equal(await page.innerText('.bar h1'), 'Ohne Markt'); assert.equal(await page.locator('.guide, .num').count(), 0); assert.equal(await page.locator('.walk h3').count(), 3);
   const y = async () => (await tick('Milch').boundingBox()).y; const before = await y(); await tick('Bananen').click(); assert.equal(await y(), before, 'nichts springt');
   await page.reload(); await page.click('text=Fortsetzen'); assert.equal(await page.innerText('.bar p'), '1 von 3 im Wagen');
@@ -85,4 +85,11 @@ test('Typische Reihenfolge direkt wählen, ohne einen Markt einzurichten', async
   const s = await state(); assert.deepEqual([s.stores.length, s.stores[0].name, s.storeId], [1, 'Drogerie', s.stores[0].id]);
   await page.click('[data-do=choose-market]'); assert.equal(await page.locator('[data-do=use-default]').count(), 3, 'Gewähltes steht nur noch oben'); await page.click('[data-do=close]');
   await page.click('text=Einkauf starten'); assert.deepEqual(await page.locator('.walk h3').allInnerTexts(), ['Drogerie', 'Baby', 'Milch & Joghurt', 'Kasse']);
+});
+
+test('Voreingestellt ist die Reihenfolge für den Supermarkt', async t => {
+  const { page, state, add } = await open(t, { demo: false }); await add('Pizza, Milch, Bananen'); assert.match(await page.innerText('#start'), /Supermarkt/); assert.equal((await state()).stores.length, 0);
+  await page.click('[data-do=choose-market]'); assert.equal(await page.getAttribute('[data-arg=typisch]', 'aria-pressed'), 'true'); assert.equal(await page.locator('.option[aria-pressed=true]').count(), 1); await page.click('[data-do=close]');
+  await page.click('text=Einkauf starten'); assert.deepEqual(await page.locator('.walk h3').allInnerTexts(), ['Obst', 'Milch & Joghurt', 'Tiefkühl & Eis', 'Kasse']);
+  const s = await state(); assert.deepEqual([s.stores.length, s.stores[0].name, s.storeId], [1, 'Supermarkt', s.stores[0].id]);
 });

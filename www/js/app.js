@@ -71,7 +71,9 @@ let sheetData = null;
 const order = {};        // letzte Fachfolge je Markt
 let shown = null;        // zuletzt gezeigter Weg
 
-const market = () => S.stores.find(m => m.id === S.storeId) || null;
+// Voreinstellung, solange es keinen Markt gibt und „Ohne Markt“ nicht gewählt ist. Zum eigenen Markt wird sie erst mit dem ersten Einkauf.
+const PRESET = { ...DEFAULTS[0], id: 'standard', places: {} };
+const market = () => S.stores.find(m => m.id === S.storeId) || (S.stores.length || S.opts.free ? null : PRESET);
 /** Kommt die Abteilung in der Reihenfolge mehrmals vor, sagt „1 von 2“, welche Stelle gemeint ist */
 function turnOf(m, seg) {
   if (!isChain(m)) return '';
@@ -1014,7 +1016,8 @@ const clipButton = id => `<button type="button" class="btn wide clip" data-do="c
 // Einmal gewählt, steht die Reihenfolge als eigener Markt oben in der Auswahl und lässt sich dort anpassen
 const defaultOptions = () => {
   const list = DEFAULTS.filter(t => !S.stores.some(m => m.name === t.name)); if (!list.length) return '';
-  return `<div><h3>Typische Reihenfolge</h3><p class="soft small" style="margin:2px 0 8px">So sind viele Märkte aufgebaut. Du kannst sie später unter „Märkte“ anpassen.</p><div class="options">${list.map(t => `<button class="option" data-do="use-default" data-arg="${t.id}"><span class="tile" style="width:44px;height:52px;padding:3px">${mapSvg(S, t)}</span><span>${t.name}<br><span class="soft small">${t.hint}</span></span></button>`).join('')}</div></div>`;
+  const on = t => market() === PRESET && t === DEFAULTS[0];
+  return `<div><h3>Typische Reihenfolge</h3><p class="soft small" style="margin:2px 0 8px">So sind viele Märkte aufgebaut. Du kannst sie später unter „Märkte“ anpassen.</p><div class="options">${list.map(t => `<button class="option" data-do="use-default" data-arg="${t.id}" aria-pressed="${on(t)}"><span class="tile" style="width:44px;height:52px;padding:3px">${mapSvg(S, t)}</span><span>${t.name}<br><span class="soft small">${t.hint}</span></span>${on(t) ? `<span class="state">${ui('check')}</span>` : ''}</button>`).join('')}</div></div>`;
 };
 const SHEETS = {
   looks: () => ['Aussehen wählen', lookGrid(), '<button class="btn" data-do="close">Fertig</button>'],
@@ -1620,7 +1623,7 @@ const DO = {
     const t = DEFAULTS.find(x => x.id === id); const m = newStore(t.name, t); S.stores.push(m);
     DO['use-market'](m.id); toast(`Reihenfolge für ${t.name} gewählt`, () => DO['edit-market'](m.id), 'Anpassen');
   },
-  'use-market': id => { S.storeId = id || null; closeSheet(); save(); render(); },
+  'use-market': id => { S.storeId = id || null; S.opts.free = !id; closeSheet(); save(); render(); },
   'new-market': (name = '') => { openSheet('newMarket', { pick: CHAINS[0].id, name }); $('#m-name').focus(); },
   'copy-market': id => { openSheet('newMarket', { copy: true, pick: `copy:${id}`, name: '' }); $('#m-name').focus(); },
   'share-market': id => openSheet('share', { stores: id ? [S.stores.find(m => m.id === id)] : S.stores }),
@@ -1670,7 +1673,7 @@ const DO = {
     Object.assign(editor.store, next); commit(); drawEditor();
   },
   zoom: () => { editor.zoom = !editor.zoom; $('.editbox').classList.toggle('zoomed', editor.zoom); drawEditor(); if (editor.zoom && sel()) showSelected(); },
-  'market-delete': () => openSheet('confirm', { title: 'Markt löschen?', text: `${editor.store.name} und ${isChain(editor.store) ? 'die angelegte Reihenfolge' : 'der eingezeichnete Plan'} werden gelöscht.`, yes: 'Markt löschen', run: () => { const id = editor.store.id; editor = null; S.stores = S.stores.filter(m => m.id !== id); if (S.storeId === id) S.storeId = S.stores[0]?.id || null; save(); render(); } }),
+  'market-delete': () => openSheet('confirm', { title: 'Markt löschen?', text: `${editor.store.name} und ${isChain(editor.store) ? 'die angelegte Reihenfolge' : 'der eingezeichnete Plan'} werden gelöscht.`, yes: 'Markt löschen', run: () => { const id = editor.store.id; editor = null; S.stores = S.stores.filter(m => m.id !== id); if (S.storeId === id) S.storeId = S.stores[0]?.id || null; S.opts.free = !S.stores.length; save(); render(); } }),
   wipe: () => openSheet('confirm', { title: 'App zurücksetzen?', text: 'Danach ist die App leer, wie beim ersten Start.', yes: 'Zurücksetzen',
     more: `<div><h3>Das wird gelöscht</h3><ul class="plain"><li>Einkaufsliste und Inventar</li><li>Rezepte und Wochenplan</li><li>Märkte mit ihren Plänen</li><li>Historie mit Kassenbons</li><li>Eigene Artikel, Abteilungen und Bilder</li></ul></div>
       <div><h3>Das bleibt</h3><ul class="plain"><li>Dein gewähltes Aussehen und die Größe</li></ul></div>
@@ -1738,6 +1741,7 @@ const DO = {
   'place-cat': id => { const m = editor.store; const c = { x: m.w / 2, y: m.h / 2 }; const wide = isRough(m) ? 3 : 2; const p = spot(m, wide, 4, c) || spot(m, 4, wide, c) || spot(m, 1, 1, c); if (!p) return toast('Kein Platz mehr. Vergrößere den Markt über dem Plan.'); remember(); addShelf(p, [id]); },
 
   shop: () => {
+    if (market() === PRESET) { const m = newStore(PRESET.name, PRESET); S.stores.push(m); S.storeId = m.id; }
     clearToast(); shopping = true; S.trip = true; save(); native?.KeepAwake?.keepAwake?.(); render(); window.scrollTo(0, 0); followNext(0);
   },
   leave: () => { clearToast(); if (shopping) native?.KeepAwake?.allowSleep?.(); shopping = false; editor = null; render(); window.scrollTo(0, 0); },
