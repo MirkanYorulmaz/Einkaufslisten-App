@@ -96,7 +96,7 @@ test('Duplizieren ist unabhängig und nimmt festgelegte Plätze mit', async t =>
 
 test('Markt löschen, auch den letzten', async t => {
   const e = await enter(t); await e.page.click('[data-do=market-options]'); await e.page.click('text=Markt löschen'); await e.page.click('[data-do=confirm-yes]');
-  const s = await e.state(); assert.deepEqual([s.stores.length, s.storeId], [0, null]); assert.match(await e.page.innerText('#app'), /Lege deinen Markt an/); await e.tab('Liste'); await e.page.click('[data-do=shop]'); assert.equal(await e.page.innerText('#sheet-title'), 'Neuer Markt');
+  const s = await e.state(); assert.deepEqual([s.stores.length, s.storeId], [0, null]); assert.match(await e.page.innerText('#app'), /Lege deinen Markt an/); await e.tab('Liste'); await e.page.click('[data-do=choose-market]'); assert.equal(await e.page.innerText('#sheet-title'), 'Neuer Markt');
 });
 
 test('Teilen und Importieren als Text', async t => {

@@ -442,8 +442,8 @@ export function clean(raw) {
     }
     return store;
   });
-  s.storeId = s.stores.find(t => t.id === raw.storeId)?.id || s.stores[0]?.id || null;
-  s.trip = !!raw.trip && !!s.storeId;
+  s.storeId = raw.storeId === null ? null : s.stores.find(t => t.id === raw.storeId)?.id || s.stores[0]?.id || null;   // null: bewusst ohne Markt
+  s.trip = !!raw.trip;
   s.learned = dict(raw.learned, ident);
   s.freq = dict(raw.freq, v => (str(v?.name) ? { name: str(v.name), c: int(v.c, 0, 1e6, 1) } : null));
   const o = obj(raw.opts);

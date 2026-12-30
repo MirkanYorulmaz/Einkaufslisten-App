@@ -275,7 +275,8 @@ a{color:inherit;font-weight:600;text-underline-offset:3px}
 .walk{padding:20px 20px 8px}
 .walk>li{position:relative;padding:0 0 22px 50px}
 .walk>li::before{content:"";position:absolute;left:16px;top:6px;bottom:-6px;width:5px;background:var(--route);border-radius:3px}
-.walk>li:last-child::before{display:none}
+.walk>li:last-child::before,.walk.free>li::before{display:none}
+.walk.free{list-style:none;margin:0}.walk.free>li{padding-left:0}
 .num{position:absolute;left:0;top:0;width:37px;height:37px;border-radius:50%;background:var(--bg);color:var(--ink);border:5px solid var(--route);display:grid;place-items:center;font-weight:750;z-index:1}
 .next .num{background:var(--route);color:var(--on-route)}
 .num.end{border-color:var(--ink);background:var(--ink);color:var(--bg)}

@@ -34,3 +34,8 @@ test('Märkte und Inventar', () => {
   const mine = fresh(); addStock(mine, parseList('Reis')); const other = fresh(); addStock(other, parseList('2 Reis\nSalz')); const l = run(mine, () => mergeList(mine, readList(mine, exportList(other, 'inventar')), { take: new Set(['reis']) }));
   replay(mine, l, true); assert.deepEqual(mine.stock.map(v => [v.name, v.n]), [['Reis', null]]);
 });
+
+test('„Ohne Markt“ bleibt beim Importieren, Zurücknehmen und Wiederholen gewählt', () => {
+  const a = demo(); const s = demo(); s.storeId = null; const list = run(s, () => addMarkets(s, readMarkets(s, exportMarkets(a, a.stores)).found));
+  assert.equal(s.storeId, null); replay(s, list, true); assert.equal(s.storeId, null); replay(s, list, false); assert.equal(s.storeId, null);
+});

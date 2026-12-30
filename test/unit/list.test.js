@@ -95,7 +95,8 @@ test('Geänderte Mengen bleiben dem Rezept zugeordnet', () => {
 test('Laufender Einkauf übersteht Neustart und endet sauber', () => {
   const s = demo(); s.trip = true; const back = L.clean(JSON.parse(JSON.stringify(s))); assert.equal(back.trip, true);
   L.finish(back); assert.equal(back.trip, false); assert.equal(back.items.length, s.items.length);
-  assert.equal(L.clean({ v: 1, trip: true }).trip, false);
+  assert.equal(L.clean({ v: 1, trip: true }).trip, true, 'auch ohne Markt');
+  s.storeId = null; assert.equal(L.clean(JSON.parse(JSON.stringify(s))).storeId, null, 'bewusst ohne Markt'); delete s.storeId; assert.equal(L.clean(s).storeId, s.stores[0].id);
 });
 
 test('Rezept ändern: Gekauftes bleibt im Wagen, solange die Menge reicht', () => {
