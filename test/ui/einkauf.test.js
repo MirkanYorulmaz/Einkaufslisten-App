@@ -57,7 +57,7 @@ test('Einziger Markt mitten im Einkauf gelöscht: Der Einkauf lässt sich trotzd
   assert.equal((await state()).stores.length, 0); await tab('Liste'); assert.match(await page.innerText('#start'), /Ohne Markt\s+Einkauf läuft, 1 von 16 im Wagen/);
   await page.click('text=Fortsetzen'); assert.equal(await page.innerText('.bar p'), '1 von 16 im Wagen'); await page.click('[data-do=leave]');
   await page.click('text=Beenden'); await page.click('text=Übernehmen >> nth=-1'); assert.match(await toast(), /In der Historie gespeichert, 15 Artikel bleiben/);
-  const s = await state(); assert.equal(s.trip, false); assert.equal(s.items.length, 15); assert.deepEqual([s.trips.at(-1).market, s.trips.at(-1).items.length], ['', 1]); assert.match(await page.innerText('#start'), /Markt anlegen\s+Einkauf starten/);
+  const s = await state(); assert.equal(s.trip, false); assert.equal(s.items.length, 15); assert.deepEqual([s.trips.at(-1).market, s.trips.at(-1).items.length], ['', 1]); assert.match(await page.innerText('#start'), /Markt wählen\s+Einkauf starten/);
   await tab('Historie'); assert.match(await page.innerText('#app'), /Ohne Markt/);
 });
 
@@ -77,4 +77,12 @@ test('„Ohne Markt“ lässt sich trotz angelegter Märkte wählen und bleibt g
   assert.match(await page.innerText('#start'), /Ohne Markt/); assert.match(await page.innerText('#count'), /nach Abteilung/);
   await page.click('text=Fortsetzen'); assert.equal(await page.locator('.guide').count(), 0); assert.equal(await page.locator('.isdone').count(), 1); await tick('Milch').click(); await page.click('[data-do=leave]');
   await page.click('[data-do=choose-market]'); await page.click('.option >> nth=0'); await page.click('text=Fortsetzen'); assert.equal(await page.locator('.guide').count(), 1); assert.equal(await page.innerText('.bar p'), '2 von 16 im Wagen');
+});
+
+test('Typische Reihenfolge direkt wählen, ohne einen Markt einzurichten', async t => {
+  const { page, state, add } = await open(t, { demo: false }); await add('Milch, Shampoo, Windeln'); await page.click('[data-do=choose-market]');
+  assert.equal(await page.locator('[data-do=use-default]').count(), 4); await page.click('[data-arg=kette-drogerie]');
+  const s = await state(); assert.deepEqual([s.stores.length, s.stores[0].name, s.storeId], [1, 'Drogerie', s.stores[0].id]);
+  await page.click('[data-do=choose-market]'); assert.equal(await page.locator('[data-do=use-default]').count(), 3, 'Gewähltes steht nur noch oben'); await page.click('[data-do=close]');
+  await page.click('text=Einkauf starten'); assert.deepEqual(await page.locator('.walk h3').allInnerTexts(), ['Drogerie', 'Baby', 'Milch & Joghurt', 'Kasse']);
 });

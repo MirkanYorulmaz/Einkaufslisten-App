@@ -14,7 +14,7 @@ const enter = async (t, options) => { const ui = await open(t, options); await u
 
 test('Neuer Markt aus Vorlage, Name bleibt beim Wechseln der Vorlage', async t => {
   const { page, foot, state } = await open(t, { demo: false });
-  await page.click('[data-do=choose-market]'); await page.fill('#m-name', 'Mein Supermarkt'); await page.click('.choice [data-arg=discounter]'); await page.click('[data-arg=supermarkt]'); assert.equal(await page.inputValue('#m-name'), 'Mein Supermarkt');
+  await page.click('[data-do=choose-market]'); await page.click('[data-do=new-market]'); await page.fill('#m-name', 'Mein Supermarkt'); await page.click('.choice [data-arg=discounter]'); await page.click('[data-arg=supermarkt]'); assert.equal(await page.inputValue('#m-name'), 'Mein Supermarkt');
   await foot(); assert.equal(await page.innerText('.bar h1'), 'Mein Supermarkt'); const s = await state(); assert.deepEqual([s.stores[0].w, s.storeId === s.stores[0].id, s.stores[0].sample], [30, true, false]);
   await page.click('text=Fertig'); assert.match(await page.innerText('#start'), /Mein Supermarkt/);
 });
@@ -96,7 +96,7 @@ test('Duplizieren ist unabhängig und nimmt festgelegte Plätze mit', async t =>
 
 test('Markt löschen, auch den letzten', async t => {
   const e = await enter(t); await e.page.click('[data-do=market-options]'); await e.page.click('text=Markt löschen'); await e.page.click('[data-do=confirm-yes]');
-  const s = await e.state(); assert.deepEqual([s.stores.length, s.storeId], [0, null]); assert.match(await e.page.innerText('#app'), /Lege deinen Markt an/); await e.tab('Liste'); await e.page.click('[data-do=choose-market]'); assert.equal(await e.page.innerText('#sheet-title'), 'Neuer Markt');
+  const s = await e.state(); assert.deepEqual([s.stores.length, s.storeId], [0, null]); assert.match(await e.page.innerText('#app'), /Lege deinen Markt an/); await e.tab('Liste'); await e.page.click('[data-do=choose-market]'); await e.page.click('[data-do=new-market]'); assert.equal(await e.page.innerText('#sheet-title'), 'Neuer Markt');
 });
 
 test('Teilen und Importieren als Text', async t => {

@@ -3,7 +3,7 @@ import { parseList, parseAmounts, recognise, formatAmounts, formatAmount, stepAm
 import { cellOf, isChain, isRough, plan, planOnce, segments, unreachable } from './route.js';
 import * as L from './list.js';
 import { toFine, toRough } from './convert.js';
-import { BLOCKS, CHAINS, ROUGH, TEMPLATES, mirror } from './templates.js';
+import { BLOCKS, CHAINS, DEFAULTS, ROUGH, TEMPLATES, mirror } from './templates.js';
 import { demo, demoTrips, newStore, DEMO_STEPS, SAMPLE_BILL, SAMPLE_PAGE, SAMPLE_PHOTO } from './demo.js';
 import { findUrl, imageUrls, readRecipe, siteOf } from './webrecipe.js';
 import { asDataUrl, bigPhoto, forReading, hasPhoto, keepPhoto, openPhotos, photoNow, shrink, thumbOf, tidyPhotos } from './photo.js';
@@ -25,8 +25,8 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};
 const app = $('#app'); const sheet = $('#sheet'); const toastBox = $('#toast');
 // Wie genau ein Markt angelegt wird: Art, Name, Vorlagen, Erklärung, Hinweis zu den Vorlagen
 const LEVELS = [
-  ['kette', 'Reihenfolge', CHAINS, 'Du legst nur fest, in welcher Reihenfolge du an den Abteilungen vorbeikommst. Geht am schnellsten.', 'Du passt die Reihenfolge gleich an.'],
-  ['grob', 'Grob', ROUGH, 'Du verteilst wenige große Regale mit mehreren Abteilungen. Die App berechnet daraus den Weg.', 'Eine typische Aufteilung, kein echter Grundriss. Du passt sie gleich an.'],
+  ['kette', 'Reihenfolge', CHAINS, 'Du legst nur fest, in welcher Reihenfolge du an den Abteilungen vorbeikommst. Geht am schnellsten.', 'Typische Reihenfolgen, in denen alle Abteilungen schon da sind. Du passt sie gleich an.'],
+  ['grob', 'Grob', ROUGH, 'Du verteilst wenige große Regale mit mehreren Abteilungen. Die App berechnet daraus den Weg.', 'Typische Aufteilungen, keine echten Grundrisse. Du passt sie gleich an.'],
   ['genau', 'Genau', TEMPLATES, 'Du zeichnest jedes Regal, Eingang und Kasse in einen Plan. Die App berechnet daraus den kürzesten Weg.', 'Typische Aufteilungen, keine echten Grundrisse. Du passt sie gleich an.'],
 ];
 const LOOKS = [['markthalle', 'Markthalle'], ['garten', 'Gemüsegarten'], ['konditorei', 'Konditorei'], ['abendmarkt', 'Abendmarkt'],
@@ -167,7 +167,7 @@ function refreshList() {
   flash = new Set();
   const m = market(); const bar = $('#start'); const running = S.trip || done.length > 0;
   bar.classList.toggle('running', running);
-  bar.innerHTML = `<button class="market" data-do="choose-market">${ui('shop')}<span>${m ? `<b>${esc(m.name)}</b><span class="soft small">${running ? `Einkauf läuft, ${done.length} von ${S.items.length} im Wagen` : 'Markt wechseln'}</span>` : `<b>Ohne Markt</b><span class="soft small">${running ? `Einkauf läuft, ${done.length} von ${S.items.length} im Wagen` : S.stores.length ? 'Markt wählen' : 'Markt anlegen'}</span>`}</span></button>`
+  bar.innerHTML = `<button class="market" data-do="choose-market">${ui('shop')}<span>${m ? `<b>${esc(m.name)}</b><span class="soft small">${running ? `Einkauf läuft, ${done.length} von ${S.items.length} im Wagen` : 'Markt wechseln'}</span>` : `<b>Ohne Markt</b><span class="soft small">${running ? `Einkauf läuft, ${done.length} von ${S.items.length} im Wagen` : 'Markt wählen'}</span>`}</span></button>`
     + (running ? '<div class="both"><button class="btn line" data-do="finish">Beenden</button><button class="btn" data-do="shop">Fortsetzen</button></div>'
       : `<button class="btn" data-do="shop"${open.length ? '' : ' disabled'}>Einkauf starten</button>`);
   // Meldungen stehen immer knapp über dieser Leiste
@@ -1011,6 +1011,11 @@ const lookGrid = () => `<div class="grid2">${LOOKS.map(([id, name]) => `<button 
 
 const clipButton = id => `<button type="button" class="btn wide clip" data-do="clip" data-arg="${id}">${ui('paste')}Aus Zwischenablage einfügen</button>`;
 
+// Einmal gewählt, steht die Reihenfolge als eigener Markt oben in der Auswahl und lässt sich dort anpassen
+const defaultOptions = () => {
+  const list = DEFAULTS.filter(t => !S.stores.some(m => m.name === t.name)); if (!list.length) return '';
+  return `<div><h3>Typische Reihenfolge</h3><p class="soft small" style="margin:2px 0 8px">So sind viele Märkte aufgebaut. Du kannst sie später unter „Märkte“ anpassen.</p><div class="options">${list.map(t => `<button class="option" data-do="use-default" data-arg="${t.id}"><span class="tile" style="width:44px;height:52px;padding:3px">${mapSvg(S, t)}</span><span>${t.name}<br><span class="soft small">${t.hint}</span></span></button>`).join('')}</div></div>`;
+};
 const SHEETS = {
   looks: () => ['Aussehen wählen', lookGrid(), '<button class="btn" data-do="close">Fertig</button>'],
   paste: () => [pasteTo === 'inventar' ? 'Ins Inventar einfügen' : 'Liste einfügen',
@@ -1141,7 +1146,7 @@ const SHEETS = {
       '<button class="btn" form="recipe-form">Rezept speichern</button>'];
   },
 
-  chooseMarket: () => ['Wo kaufst du ein?', `<div class="options">${S.stores.map(m => `<button class="option" data-do="use-market" data-arg="${esc(m.id)}" aria-pressed="${m.id === S.storeId}"><span class="tile" style="width:44px;height:52px;padding:3px">${mapSvg(S, m)}</span><span>${esc(m.name)}</span>${m.id === S.storeId ? `<span class="state">${ui('check')}</span>` : ''}</button>`).join('')}<button class="option" data-do="use-market" data-arg="" aria-pressed="${!market()}"><span class="tile" style="width:44px;height:52px">${ui('list')}</span><span>Ohne Markt<br><span class="soft small">Nur nach Abteilung sortiert, ohne Reihenfolge</span></span>${market() ? '' : `<span class="state">${ui('check')}</span>`}</button></div>`, `<button class="btn line" data-do="new-market">${ui('plus')}Neuer Markt</button>`],
+  chooseMarket: () => ['Wo kaufst du ein?', `<div class="options">${S.stores.map(m => `<button class="option" data-do="use-market" data-arg="${esc(m.id)}" aria-pressed="${m.id === S.storeId}"><span class="tile" style="width:44px;height:52px;padding:3px">${mapSvg(S, m)}</span><span>${esc(m.name)}</span>${m.id === S.storeId ? `<span class="state">${ui('check')}</span>` : ''}</button>`).join('')}<button class="option" data-do="use-market" data-arg="" aria-pressed="${!market()}"><span class="tile" style="width:44px;height:52px">${ui('list')}</span><span>Ohne Markt<br><span class="soft small">Nur nach Abteilung sortiert, ohne Reihenfolge</span></span>${market() ? '' : `<span class="state">${ui('check')}</span>`}</button></div>${defaultOptions()}`, `<button class="btn line" data-do="new-market">${ui('plus')}Neuer Markt</button>`],
   newMarket: () => {
     const pick = sheetData.pick;
     const field = `<form data-form="market" id="market-form" class="stack"><div><label for="m-name">Name und Ort</label><input id="m-name" required maxlength="80" value="${esc(sheetData.name)}" placeholder="Mein Supermarkt"></div></form>`;
@@ -1610,7 +1615,11 @@ const DO = {
   'recipe-edit': id => { draft = null; shot = {}; openSheet('recipeEdit', id || null); },
   'recipe-delete': id => { const r = recipeBy(id); closeSheet(); undoable(`${r.name} gelöscht`, () => L.deleteRecipe(S, id)); },
 
-  'choose-market': () => (S.stores.length ? openSheet('chooseMarket') : DO['new-market']()),
+  'choose-market': () => openSheet('chooseMarket'),
+  'use-default': id => {
+    const t = DEFAULTS.find(x => x.id === id); const m = newStore(t.name, t); S.stores.push(m);
+    DO['use-market'](m.id); toast(`Reihenfolge für ${t.name} gewählt`, () => DO['edit-market'](m.id), 'Anpassen');
+  },
   'use-market': id => { S.storeId = id || null; closeSheet(); save(); render(); },
   'new-market': (name = '') => { openSheet('newMarket', { pick: CHAINS[0].id, name }); $('#m-name').focus(); },
   'copy-market': id => { openSheet('newMarket', { copy: true, pick: `copy:${id}`, name: '' }); $('#m-name').focus(); },
