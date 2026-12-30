@@ -48,6 +48,14 @@ export const TEMPLATES = [
   { id: 'leer', name: 'Leerer Raum', hint: 'Alles selbst einzeichnen', w: 24, h: 30, entry: { x: 20, y: 29 }, exit: { x: 4, y: 29 }, shelves: [] },
 ];
 
+// Zeichenketten: nur die Reihenfolge der Abteilungen, kein Plan
+export const CHAINS = [
+  { id: 'typisch', name: 'Typische Reihenfolge', hint: 'Alle Abteilungen sind schon da, du sortierst nur um', kind: 'kette',
+    shelves: ['obst', 'gemuese', 'brot', 'kaffee', 'muesli', 'backen', 'gewuerze', 'pasta', 'konserven', 'saucen', 'fleisch', 'wurst', 'fisch', 'kaese', 'milch', 'eier', 'kuehl',
+      'suess', 'snacks', 'baby', 'tier', 'drogerie', 'haushalt', 'aktion', 'alkohol', 'saft', 'wasser', 'tk'].map((cat, i) => ({ id: `t${i}`, cats: [cat] })) },
+  { id: 'selbst', name: 'Leer anfangen', hint: 'Tippe die Abteilungen in deiner Laufreihenfolge an', kind: 'kette', shelves: [] },
+];
+
 export const mirror = store => ({
   ...store,
   entry: { ...store.entry, x: store.w - 1 - store.entry.x },

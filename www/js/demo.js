@@ -6,6 +6,7 @@ import { plusDays, toDay } from './week.js';
 
 export function newStore(name, template) {
   const t = structuredClone(template);
+  if (t.kind) return { id: uid('m'), name, kind: t.kind, sample: false, shelves: t.shelves.map(s => ({ id: uid('s'), cats: s.cats })), places: { ...t.places } };
   return { id: uid('m'), name, sample: false, w: t.w, h: t.h, entry: t.entry, exit: t.exit, shelves: t.shelves.map(s => ({ ...s, id: uid('s') })), places: { ...t.places } };
 }
 

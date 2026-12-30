@@ -1,5 +1,5 @@
 // Zeichnet den Marktplan als SVG. Ein Rasterfeld ist 10 Einheiten groß.
-import { segments } from './route.js';
+import { isChain, segments } from './route.js';
 import { catInfo } from './list.js';
 import { catSign, uiPath } from './icons.js';
 import { corners } from './shape.js';
@@ -90,6 +90,15 @@ export function mapInner(state, store, opts = {}) {
   return out;
 }
 
+// Zeichenkette als kleines Bild: Der Weg läuft in Schlangenlinien durch die Abteilungen
+function chainSvg(state, { shelves }) {
+  const n = shelves.length; const cols = n > 20 ? 5 : 4; const step = 34; const rows = Math.max(4, Math.ceil(n / cols)); const [W, H] = [cols * step + 6, rows * step + 6];
+  const spots = shelves.map((s, i) => { const y = Math.floor(i / cols); const x = y % 2 ? cols - 1 - i % cols : i % cols; return [x * step + 20, y * step + 20, s.cats[0]]; });
+  const tile = ([x, y, cat]) => { const c = catInfo(state, cat); const [size, body] = catSign(cat, c.icon); return `<g class="seg g-${c.group}"><rect x="${x - 12}" y="${y - 12}" width="24" height="24" rx="7"/><svg x="${x - 8}" y="${y - 8}" width="16" height="16" viewBox="0 0 ${size} ${size}">${body}</svg></g>`; };
+  return `<svg class="map" viewBox="0 0 ${W} ${H}" aria-hidden="true"><rect class="floor" width="${W}" height="${H}" rx="6"/>${n > 1 ? `<polyline class="way" points="${spots.map(([x, y]) => `${x},${y}`).join(' ')}"/>` : ''}${spots.map(tile).join('')}</svg>`;
+}
+
 export const mapSvg = (state, store, opts = {}) => {
+  if (isChain(store)) return chainSvg(state, store);
   return `<svg class="map" viewBox="0 0 ${store.w * 10} ${store.h * 10}" ${opts.label ? `role="img" aria-label="${esc(opts.label)}"` : 'aria-hidden="true"'}>${mapInner(state, store, opts)}</svg>`;
 };
