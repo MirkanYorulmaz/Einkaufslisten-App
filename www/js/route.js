@@ -7,6 +7,11 @@
 // der Weg kann trotzdem glatt daran entlanglaufen.
 import { contains, corners, toLocal } from './shape.js';
 
+/** Reihenfolge (kette): Jedes „Regal“ ist ein Glied mit genau einer Abteilung, die Reihenfolge in shelves ist die Laufreihenfolge. Einen Plan gibt es nicht. */
+export const isChain = store => store.kind === 'kette';
+/** Grober Plan: wenige große Regale mit vielen Abteilungen auf einem groben Raster. Gerechnet wird wie im genauen Plan. */
+export const isRough = store => store.kind === 'grob';
+
 export const segId = (shelf, cat) => `${shelf.id}/${cat || ''}`;
 
 /** Fächer eines Regals mit ihrer Lage (Bruchteile von Feldern sind erlaubt) */
@@ -151,6 +156,7 @@ const EXACT_WORK = 1.5e7;
  * Ergebnis: { stops: [{ seg, cell, items }], missing: [items], cost, path: [Felder] }
  */
 export function plan(store, items, options = {}) {
+  if (isChain(store)) return follow(store, items);
   const free = floor(store);
   const from = options.from ?? cellOf(store, store.entry);
   const exit = cellOf(store, store.exit);
@@ -207,6 +213,17 @@ export function plan(store, items, options = {}) {
     at = to;
   }
   return { stops, missing, cost: best.cost, path };
+}
+
+// Reihenfolge (kette): Die Reihenfolge steht fest, last und from zählen nicht. Kommt eine Abteilung mehrmals vor, gilt ohne feste Zuordnung das erste Glied.
+function follow(store, items) {
+  const at = new Map(); const missing = [];
+  for (const item of items) {
+    const [seg] = placesFor(store, item);
+    if (!seg) missing.push(item); else at.set(seg.id, [...(at.get(seg.id) || []), item]);
+  }
+  const stops = store.shelves.flatMap((s, cell) => segments(s).map(seg => ({ seg, cell, items: at.get(seg.id) }))).filter(s => s.items);
+  return { stops, missing, cost: 0, path: [] };
 }
 
 let known = { key: '', result: null };

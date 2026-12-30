@@ -238,6 +238,7 @@ a{color:inherit;font-weight:600;text-underline-offset:3px}
 .g-frisch rect{fill:var(--g-frisch)}.g-brot rect{fill:var(--g-brot)}.g-kuehl rect{fill:var(--g-kuehl)}.g-fleisch rect{fill:var(--g-fleisch)}.g-eis rect{fill:var(--g-eis)}
 .g-trocken rect{fill:var(--g-trocken)}.g-suess rect{fill:var(--g-suess)}.g-getraenk rect{fill:var(--g-getraenk)}.g-haushalt rect{fill:var(--g-haushalt)}.g-leer rect{fill:var(--g-leer)}
 .dim{opacity:.42}
+.seg .hit,.seg.bad .hit{fill:transparent!important;stroke:none!important}
 .seg.bad rect{stroke:var(--route);stroke-width:1.6;stroke-dasharray:3 2}
 .sel{fill:none;stroke:var(--ink);stroke-width:2.2}.grip{cursor:pointer}.grip circle:not(.hit){fill:var(--ink);stroke:var(--bg);stroke-width:1.6}.grip path{fill:none;stroke:var(--bg);stroke-width:2.8;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}
 .tilt{pointer-events:none}.tilt rect{fill:var(--ink)}.tilt text{fill:var(--bg);font-weight:700}
@@ -295,6 +296,17 @@ details summary{min-height:48px;display:flex;align-items:center;font-weight:600;
 .finish{position:sticky;bottom:0;background:var(--bg);padding:12px 20px calc(12px + var(--safe-bottom));border-top:2px solid var(--line);z-index:3}
 .finish.calm{position:static;border-top:0}
 .cheer{text-align:center;padding:34px 20px 20px;display:grid;gap:10px;justify-items:center}
+
+/* ---------- Reihenfolge ---------- */
+.guide.nomap{height:auto;min-height:104px;padding:14px 20px}.nomap .hint .top{padding-right:0}.nomap .hint strong{display:flex;align-items:center;gap:10px;font-size:22px}
+.links li{position:relative;display:flex;align-items:center;min-height:56px;padding-left:48px;background:var(--bg)}
+.links li::before{content:"";position:absolute;left:16px;top:0;bottom:0;width:5px;background:var(--route)}
+.links .num{top:calc(50% - 16px);width:33px;height:33px;left:2px;border-width:4px;font-size:14px}
+.links .gate{min-height:40px;font-weight:650;color:var(--soft)}.links .gate::after{content:"";position:absolute;left:10px;top:calc(50% - 8px);width:17px;height:17px;border-radius:50%;background:var(--ink)}
+.links .gate:first-child::before{top:50%}.links .gate:last-child::before{bottom:50%}
+.link{flex:1;min-width:0;min-height:56px;padding:6px 0;display:flex;align-items:center;gap:12px;text-align:left}.link>span{min-width:0}.link b{font-weight:600;font-size:17px;overflow-wrap:anywhere}.link .ci{width:30px;height:30px;flex:none}
+.grab{width:48px;height:56px;display:grid;place-items:center;flex:none;color:var(--soft);touch-action:none;cursor:grab;user-select:none;-webkit-user-select:none}
+.links .held{z-index:2;border-radius:14px;box-shadow:0 4px 16px color-mix(in srgb,var(--ink) 30%,transparent)}.held .grab{cursor:grabbing;color:var(--ink)}
 
 /* ---------- Markt einzeichnen ---------- */
 .edit .map{touch-action:none;cursor:crosshair}

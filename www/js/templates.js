@@ -48,6 +48,30 @@ export const TEMPLATES = [
   { id: 'leer', name: 'Leerer Raum', hint: 'Alles selbst einzeichnen', w: 24, h: 30, entry: { x: 20, y: 29 }, exit: { x: 4, y: 29 }, shelves: [] },
 ];
 
+// Reihenfolgen: nur die Reihenfolge der Abteilungen, kein Plan
+export const CHAINS = [
+  { id: 'typisch', name: 'Typische Reihenfolge', hint: 'Alle Abteilungen sind schon da, du sortierst nur um', kind: 'kette',
+    shelves: ['obst', 'gemuese', 'brot', 'kaffee', 'muesli', 'backen', 'gewuerze', 'pasta', 'konserven', 'saucen', 'fleisch', 'wurst', 'fisch', 'kaese', 'milch', 'eier', 'kuehl',
+      'suess', 'snacks', 'baby', 'tier', 'drogerie', 'haushalt', 'aktion', 'alkohol', 'saft', 'wasser', 'tk'].map((cat, i) => ({ id: `t${i}`, cats: [cat] })) },
+  { id: 'selbst', name: 'Leer anfangen', hint: 'Tippe die Abteilungen in deiner Laufreihenfolge an', kind: 'kette', shelves: [] },
+];
+
+/** Fertige Regale für den groben Plan */
+export const BLOCKS = [
+  ['Frische', ['brot', 'gemuese', 'obst']],
+  ['Haushalt', ['drogerie', 'haushalt', 'baby', 'tier', 'aktion']],
+  ['Theke', ['kaese', 'wurst', 'fleisch', 'fisch']],
+  ['Vorrat', ['kaffee', 'muesli', 'backen', 'gewuerze', 'pasta', 'konserven', 'saucen', 'suess', 'snacks']],
+  ['Kühlung', ['milch', 'eier', 'kuehl', 'tk']],
+  ['Getränke', ['alkohol', 'saft', 'wasser']],
+];
+const [fresh, home, counter, dry, cold, drinks] = BLOCKS.map(b => b[1]);
+export const ROUGH = [
+  { id: 'grob', name: 'Typischer Markt', hint: 'Sechs große Regale, alle Abteilungen sind schon verteilt', kind: 'grob', w: 14, h: 16, entry: { x: 12, y: 15 }, exit: { x: 1, y: 15 },
+    shelves: [S(11, 9, 3, 5, ...fresh), S(11, 2, 3, 6, ...home), S(4, 0, 6, 3, ...counter), S(5, 4, 4, 9, ...dry), S(0, 3, 3, 5, ...cold), S(0, 9, 3, 5, ...drinks)] },
+  { id: 'grob-leer', name: 'Leerer Raum', hint: 'Setze nur die Regale hinein, die du brauchst', kind: 'grob', w: 14, h: 16, entry: { x: 12, y: 15 }, exit: { x: 1, y: 15 }, shelves: [] },
+];
+
 export const mirror = store => ({
   ...store,
   entry: { ...store.entry, x: store.w - 1 - store.entry.x },

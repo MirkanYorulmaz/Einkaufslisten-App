@@ -10,7 +10,7 @@ Einkaufsliste für Android, die deinen Supermarkt kennt: Sie sortiert die Artike
 - **Rezepte:** Zutaten einmal hinterlegen, mit einem Tipp auf die Liste setzen und genauso wieder herunternehmen. Einzelne Zutaten lassen sich abwählen, gleiche werden zusammengezählt. Kennt die App eine Zutat noch nicht, ordnest du sie direkt im Rezept einer Abteilung zu. Rezepte können per Link von Webseiten geladen werden, samt Bild, wenn die Seite eins anbietet. Eigene Fotos oder Screenshots lassen sich beim Bearbeiten hinzufügen. Sie lassen sich morgens, mittags und abends zuordnen, danach filtern und sortieren.
 - **Wochenplan:** Gerichte auf die nächsten Tage legen, die Zutaten kommen auf die Liste. Gekauftes gilt für das geplante Gericht als vorhanden.
 - **Kochen:** Zubereitung Schritt für Schritt mit umgerechneten Mengen.
-- **Märkte:** Für jeden Supermarkt Regale, Eingang und Kasse einzeichnen, auf Wunsch ausgehend von einer Vorlage. Am Regal selbst lässt sich auswählen, welche Artikel dort stehen, zum Beispiel bei zwei Gemüseregalen. Pläne lassen sich duplizieren und als Datei teilen, zum Beispiel per WhatsApp. Wer die App hat, tippt die Datei an und importiert sie.
+- **Märkte:** Drei Wege führen zum Markt. Am schnellsten geht „Reihenfolge“: Abteilungen so antippen, wie man an ihnen vorbeikommt, und am Griff umsortieren. Eine Abteilung darf mehrmals vorkommen, dann lässt sich je Stelle auswählen, welche Artikel dort stehen. „Grob“ ist ein Plan mit wenigen großen Regalen, die mehrere Abteilungen fassen. Für „Genau“ Regale, Eingang und Kasse einzeichnen, auf Wunsch ausgehend von einer Vorlage. Am Regal selbst lässt sich auswählen, welche Artikel dort stehen, zum Beispiel bei zwei Gemüseregalen. Eine Reihenfolge lässt sich in einen groben und dieser in einen genauen Plan umwandeln. Pläne lassen sich duplizieren und als Datei teilen, zum Beispiel per WhatsApp. Wer die App hat, tippt die Datei an und importiert sie.
 - **Einkauf:** Liste in Laufreihenfolge abhaken, mit Weg auf dem Plan. Ab deinem Standort wird laufend neu geplant.
 - **Historie:** Beim Beenden lässt sich der Einkauf übernehmen, auf Wunsch mit fotografiertem Kassenbon oder Screenshot. Die App liest den Endbetrag ab. Datum, Markt, Artikel und Betrag stehen im Reiter „Historie“ und lassen sich dort ändern. Ein Diagramm zeigt die Ausgaben je Tag, Woche, Monat oder Jahr, aufgeteilt nach Markt.
 - **Teilen:** Einkaufsliste, Inventar und Rezepte (einzeln oder alle zusammen) lassen sich wie Märkte als Datei verschicken, speichern und importieren. Steht etwas doppelt da, entscheidest du: Mengen addieren oder so lassen, im Inventar deine oder die neuen Angaben, bei Rezepten deins behalten, ersetzen oder beide behalten. Der letzte Import lässt sich auch später zurücknehmen und wiederholen.
@@ -19,7 +19,7 @@ Alles bleibt auf dem Gerät. Die App braucht kein Konto. Internet nutzt sie nur,
 
 ## Wie der Weg berechnet wird
 
-Der Markt ist ein Raster, Regale sind Hindernisse und dürfen auch schräg stehen (15°-Schritte). Die App misst alle Laufwege zwischen den benötigten Regalfächern (Dijkstra) und sucht dann die kürzeste Reihenfolge: exakt per Held-Karp, bei sehr vielen Abteilungen mit einer Näherung. Steht eine Abteilung an mehreren Stellen, wird die günstigere gewählt. Der Code dazu steht in `www/js/route.js`.
+Der Markt ist ein Raster, Regale sind Hindernisse und dürfen auch schräg stehen (15°-Schritte). Die App misst alle Laufwege zwischen den benötigten Regalfächern (Dijkstra) und sucht dann die kürzeste Reihenfolge: exakt per Held-Karp, bei sehr vielen Abteilungen mit einer Näherung. Steht eine Abteilung an mehreren Stellen, wird die günstigere gewählt. Hat der Markt nur eine Reihenfolge, wird nichts berechnet, dann gilt sie, auch für Tiefkühlware. Kommt eine Abteilung mehrmals vor, gehört alles ohne feste Stelle zur ersten. Der Code dazu steht in `www/js/route.js`.
 
 ## Entwickeln
 
@@ -60,7 +60,8 @@ cd android && ./gradlew connectedDebugAndroidTest
 | `www/js/parse.js` | Mengen und eingefügter Text |
 | `www/js/spell.js` | Tippfehler und falsche Leerzeichen |
 | `www/js/catalog.js` | Abteilungen und bekannte Lebensmittel |
-| `www/js/templates.js` | Startpläne für neue Märkte |
+| `www/js/convert.js` | Reihenfolge in groben, groben in genauen Plan umwandeln |
+| `www/js/templates.js` | Startpläne und Reihenfolgen für neue Märkte |
 
 ## APK
 
