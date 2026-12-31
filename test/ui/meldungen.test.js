@@ -21,3 +21,18 @@ test('Angefangene Eingabe bleibt stehen, wenn darunter etwas entfernt wird', asy
   const { page, row, names } = await open(t); await page.fill('#entry', 'Toma'); await row('Bananen').locator('[data-do=less]').click();
   assert.ok(!(await names()).includes('Bananen')); assert.equal(await page.inputValue('#entry'), 'Toma'); await page.click('[data-do=toast-undo]'); assert.equal(await page.inputValue('#entry'), 'Toma');
 });
+
+test('Antippen schließt eine Meldung sofort, ohne „Rückgängig“ auszulösen', async t => {
+  const { page, row, names, add, isOpen, foot, toast } = await open(t); const box = page.locator('#toast div');
+  await row('Bananen').locator('[data-do=less]').click(); const said = await box.boundingBox(); const undo = await page.locator('[data-do=toast-undo]').boundingBox();
+  assert.ok(undo.height >= said.height - 1 && undo.x + undo.width >= said.x + said.width - 1, 'Knopf reicht bis an den Rand');
+  await page.touchscreen.tap(said.x + 4, said.y + 4); assert.equal(await box.count(), 0); assert.ok(!(await names()).includes('Bananen'));
+  await add('Spagetti'); const b = await page.locator('[data-do=toast-undo]').boundingBox(); await page.touchscreen.tap(b.x + b.width - 3, b.y + b.height / 2); assert.ok((await names()).includes('Spagetti'));
+  await row('Milch').locator('.name').click(); await page.fill('#amount0', 'viel'); await foot(); assert.match(await toast(), /als Zahl/);
+  await page.locator('#toast span').tap(); assert.equal(await box.count(), 0); assert.ok(await isOpen(), 'das Fenster bleibt offen');
+});
+
+test('Antippen schließt auch den Hinweis unter dem Eingabefeld', async t => {
+  const { page } = await open(t); await page.click('form[data-form=add] button[aria-label=Hinzufügen]'); assert.ok(await page.isVisible('#say'));
+  await page.tap('#say'); assert.equal(await page.isVisible('#say'), false);
+});

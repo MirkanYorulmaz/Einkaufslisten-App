@@ -1924,7 +1924,8 @@ document.addEventListener('click', e => {
   if (seg) { const i = byId(sheetData.item); const m = storeBy(sheetData.store); m.places[i.key] = seg.dataset.seg; delete order[m.id]; save(); render(); closeSheet(); return toast(`Gemerkt für ${m.name}: ${i.name} steht dort`); }
   const b = e.target.closest('[data-do]');
   if (b?.dataset.hold != null && held) { held = false; return; }
-  if (!b || b.disabled) return;
+  if (!b) { if (e.target.closest('#toast')) clearToast(); else if (e.target.closest('#say')) say(''); return; }   // Antippen schließt Meldungen und Hinweise
+  if (b.disabled) return;
   const { do: act, arg } = b.dataset;
   DO[act](arg);
   // Nach dem Neuzeichnen bleibt der Fokus am selben Knopf, wichtig für Vorlese-Funktion und Tastatur
