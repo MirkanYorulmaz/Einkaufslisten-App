@@ -6,56 +6,56 @@
   color-scheme:light;--display:Gabarito;--display-weight:750;
   --field:#ffd552;--stripe:#fff2c4;--on-field:#3a1645;
   --bg:#fff;--card:#f8f3fa;--ink:#321339;--soft:#72597a;--line:#e6dcea;
-  --act:#4a1c58;--on-act:#fff;--route:#e5402a;--on-route:#fff;--mark:#ffe9a3;--tile:#fff;
+  --act:#4a1c58;--on-act:#fff;--route:#e5402a;--on-route:#fff;--tick:#e5402a;--on-tick:#fff;--mark:#ffe9a3;--tile:#fff;
   --floor:#efe7f3;--grid:#e0d4e6;--shelf-ink:#321339;
   --g-frisch:#b5dc93;--g-brot:#f1c98d;--g-kuehl:#a9d3f0;--g-fleisch:#f5aea6;--g-eis:#c6eaf6;--g-trocken:#fbdc7b;--g-suess:#eab4dc;--g-getraenk:#9adccf;--g-haushalt:#cfc6e6;--g-eigen:#d9d3dc;--g-leer:#cbbfd1}
 [data-look=garten]{
   color-scheme:light;--display:"Young Serif";--display-weight:400;
   --field:#22593f;--stripe:#dcebc9;--on-field:#f6fbe9;
   --bg:#f5f9ee;--card:#fff;--ink:#16321f;--soft:#536b58;--line:#d6e3c9;
-  --act:#22593f;--on-act:#fff;--route:#d42f6b;--on-route:#fff;--mark:#dff0bd;--tile:#eef5e2;
+  --act:#22593f;--on-act:#fff;--route:#d42f6b;--on-route:#fff;--tick:#d42f6b;--on-tick:#fff;--mark:#dff0bd;--tile:#eef5e2;
   --floor:#e3edd6;--grid:#d2dfc2;--shelf-ink:#16321f;
   --g-frisch:#9fcf72;--g-brot:#e9c48c;--g-kuehl:#a8d0d8;--g-fleisch:#eeaaa0;--g-eis:#c9e8ea;--g-trocken:#eed778;--g-suess:#e6b1c8;--g-getraenk:#8fd0b9;--g-haushalt:#c9cfdc;--g-eigen:#d3d8cb;--g-leer:#bccbad}
 [data-look=konditorei]{
   color-scheme:light;--display:"Young Serif";--display-weight:400;
   --field:#f7b6c2;--stripe:#fff;--on-field:#5a1230;
   --bg:#fff8f9;--card:#fff;--ink:#4b1429;--soft:#85566a;--line:#f3d6dd;
-  --act:#a3174a;--on-act:#fff;--route:#a3174a;--on-route:#fff;--mark:#ffe0e6;--tile:#fdeef1;
+  --act:#a3174a;--on-act:#fff;--route:#a3174a;--on-route:#fff;--tick:#2f7a4f;--on-tick:#fff;--mark:#ffe0e6;--tile:#fdeef1;
   --floor:#fbe7eb;--grid:#f3d5dc;--shelf-ink:#4b1429;
   --g-frisch:#c4e0b4;--g-brot:#f3d1a6;--g-kuehl:#bcdcee;--g-fleisch:#f3a9ae;--g-eis:#d5eef3;--g-trocken:#f8e39e;--g-suess:#dfb8e2;--g-getraenk:#b2e0d6;--g-haushalt:#d8d0ea;--g-eigen:#e4d9dd;--g-leer:#e3c3cc}
 [data-look=abendmarkt]{
   color-scheme:dark;--display:Gabarito;--display-weight:700;
   --field:#4d2560;--stripe:#f2a65e;--on-field:#ffe9d2;
   --bg:#22122b;--card:#321d3d;--ink:#fbeff5;--soft:#c3a7cd;--line:#4b3158;
-  --act:#f2a65e;--on-act:#33163d;--route:#ff9b54;--on-route:#33163d;--mark:#55336a;--tile:#f6e8ee;
+  --act:#f2a65e;--on-act:#33163d;--route:#ff9b54;--on-route:#33163d;--tick:#74d3ae;--on-tick:#33163d;--mark:#55336a;--tile:#f6e8ee;
   --floor:#2f1a3a;--grid:#3b2447;--shelf-ink:#2a1233;
   --g-frisch:#8fbf72;--g-brot:#d6a768;--g-kuehl:#86b4d6;--g-fleisch:#e08e88;--g-eis:#a9d3e2;--g-trocken:#e2c05f;--g-suess:#cf93c4;--g-getraenk:#76bfae;--g-haushalt:#aa9dcb;--g-eigen:#b5a8bb;--g-leer:#5b4169}
 [data-look=fischmarkt]{
   color-scheme:light;--display:Gabarito;--display-weight:750;
   --field:#1d5fae;--stripe:#d3e6fb;--on-field:#fff;
   --bg:#f5f9fe;--card:#fff;--ink:#10294a;--soft:#4f6785;--line:#d0dff0;
-  --act:#1d5fae;--on-act:#fff;--route:#cf3f22;--on-route:#fff;--mark:#cfe4fc;--tile:#e8f1fb;
+  --act:#1d5fae;--on-act:#fff;--route:#cf3f22;--on-route:#fff;--tick:#cf3f22;--on-tick:#fff;--mark:#cfe4fc;--tile:#e8f1fb;
   --floor:#e1ebf7;--grid:#cddcee;--shelf-ink:#10294a;
   --g-frisch:#aed994;--g-brot:#efca94;--g-kuehl:#93c3ee;--g-fleisch:#f3aaa2;--g-eis:#bfe9f3;--g-trocken:#f8dc80;--g-suess:#e8b3d6;--g-getraenk:#8fd6c8;--g-haushalt:#c8c4e8;--g-eigen:#d3d7de;--g-leer:#b9c8da}
 [data-look=eisdiele]{
   color-scheme:light;--display:Gabarito;--display-weight:750;
   --field:#97dfd0;--stripe:#fff;--on-field:#0c3f41;
   --bg:#f5fcfa;--card:#fff;--ink:#0f3a3c;--soft:#4a6c6c;--line:#cce7e1;
-  --act:#0f6466;--on-act:#fff;--route:#c93560;--on-route:#fff;--mark:#c9f0e6;--tile:#e5f6f2;
+  --act:#0f6466;--on-act:#fff;--route:#c93560;--on-route:#fff;--tick:#c93560;--on-tick:#fff;--mark:#c9f0e6;--tile:#e5f6f2;
   --floor:#def1ec;--grid:#c8e3dc;--shelf-ink:#0f3a3c;
   --g-frisch:#b3da8c;--g-brot:#f0cb98;--g-kuehl:#a4cdec;--g-fleisch:#f3aba6;--g-eis:#c3e6f5;--g-trocken:#f7de84;--g-suess:#eab6d2;--g-getraenk:#7fd0c0;--g-haushalt:#cdc8e6;--g-eigen:#d2dbd8;--g-leer:#b4cdc7}
 [data-look=orangenhain]{
   color-scheme:light;--display:Gabarito;--display-weight:750;
   --field:#ff9f45;--stripe:#ffe6c7;--on-field:#46200a;
   --bg:#fffaf4;--card:#fff;--ink:#43210f;--soft:#7c5b47;--line:#f2dcc6;
-  --act:#9c3a0c;--on-act:#fff;--route:#25743c;--on-route:#fff;--mark:#ffdfb8;--tile:#fdefdf;
+  --act:#9c3a0c;--on-act:#fff;--route:#25743c;--on-route:#fff;--tick:#25743c;--on-tick:#fff;--mark:#ffdfb8;--tile:#fdefdf;
   --floor:#faebda;--grid:#efd9c0;--shelf-ink:#43210f;
   --g-frisch:#b6d98a;--g-brot:#eec08a;--g-kuehl:#b0d3ea;--g-fleisch:#f2a498;--g-eis:#cde9ef;--g-trocken:#f9da74;--g-suess:#e7b4cf;--g-getraenk:#9bd5c3;--g-haushalt:#d1c8e2;--g-eigen:#ddd5cd;--g-leer:#dcc6b0}
 [data-look=nachthafen]{
   color-scheme:dark;--display:Gabarito;--display-weight:700;
   --field:#1c4478;--stripe:#7cc4f5;--on-field:#eaf5ff;
   --bg:#0d1b2e;--card:#182b44;--ink:#edf5fd;--soft:#a0b7d0;--line:#2c4564;
-  --act:#7cc4f5;--on-act:#0b2340;--route:#ffc24d;--on-route:#0b2340;--mark:#24507f;--tile:#e6eff8;
+  --act:#7cc4f5;--on-act:#0b2340;--route:#ffc24d;--on-route:#0b2340;--tick:#ffc24d;--on-tick:#0b2340;--mark:#24507f;--tile:#e6eff8;
   --floor:#142640;--grid:#1f3553;--shelf-ink:#0b2036;
   --g-frisch:#8fc277;--g-brot:#d6aa6c;--g-kuehl:#7fb2e0;--g-fleisch:#e29189;--g-eis:#a6d8e8;--g-trocken:#e3c463;--g-suess:#d096c2;--g-getraenk:#70c0ae;--g-haushalt:#a7a1d2;--g-eigen:#adb6c1;--g-leer:#3f5a7b}
 
@@ -166,7 +166,7 @@ input[type=search]{appearance:none}input[type=search]::-webkit-search-cancel-but
 .stock .tick{flex:1}.stock .icon{color:var(--soft)}
 .stock .miss{background:var(--mark)}.stock .miss .icon,.stock .miss .note{color:var(--ink)}
 .put{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;flex:none;box-shadow:inset 0 0 0 2px var(--line);color:var(--act)}.put .ui{width:20px;height:20px;stroke-width:2.4}
-.miss .put{background:var(--route);color:var(--on-route);box-shadow:none}
+.miss .put{background:var(--tick);color:var(--on-tick);box-shadow:none}
 .note{display:block;color:var(--soft);font-size:15px;line-height:1.25;font-weight:400}
 .amount{color:var(--soft);white-space:nowrap;margin-left:8px}
 .qty{display:flex;align-items:center;margin-right:-10px;flex:none}.qty .icon{color:var(--soft)}.qty span{min-width:30px;text-align:center;white-space:nowrap;font-weight:550}
@@ -185,7 +185,7 @@ input[type=search]{appearance:none}input[type=search]::-webkit-search-cancel-but
 :is([data-look=garten],[data-look=konditorei],[data-look=fischmarkt],[data-look=eisdiele],[data-look=orangenhain]) .card{box-shadow:0 0 0 1.5px var(--line)}
 .card .open{flex:1;text-align:left;min-height:48px}
 .card .open b{display:block;font-size:19px;font-weight:650;line-height:1.2;overflow-wrap:anywhere}
-.on{background:var(--route);color:var(--on-route)}
+.on{background:var(--tick);color:var(--on-tick)}
 .shop{align-items:stretch;flex-wrap:wrap}.shop .more{flex-basis:100%;display:grid;align-items:center;grid-template-columns:minmax(max-content,1fr) minmax(0,1fr) 40px;gap:8px}.shop .more .btn{padding:0 8px}.shop .thumb{width:92px;flex:none}.shop .thumb svg{display:block;width:100%}
 .shop .side{flex:1;display:grid;align-content:space-between;gap:10px}
 .shop.active{box-shadow:inset 0 0 0 3px var(--route)!important}
@@ -344,7 +344,7 @@ details summary{min-height:48px;display:flex;align-items:center;font-weight:600;
 .cat.g-trocken .pic{background:var(--g-trocken)}.cat.g-suess .pic{background:var(--g-suess)}.cat.g-getraenk .pic{background:var(--g-getraenk)}.cat.g-haushalt .pic{background:var(--g-haushalt)}
 .cat .pic .ci{background:rgb(255 255 255/.72);border-radius:50%;padding:7px;width:50px;height:50px}
 .cat[aria-pressed=true] .pic{box-shadow:0 0 0 3px var(--bg),0 0 0 6px var(--route)}
-.cat i{position:absolute;right:-4px;top:-4px;width:26px;height:26px;border-radius:50%;background:var(--route);color:var(--on-route);display:grid;place-items:center}.cat i .ui{width:16px;height:16px;stroke-width:3.2}
+.cat i{position:absolute;right:-4px;top:-4px;width:26px;height:26px;border-radius:50%;background:var(--tick);color:var(--on-tick);display:grid;place-items:center}.cat i .ui{width:16px;height:16px;stroke-width:3.2}
 [hidden]{display:none!important}
 .catlist{display:flex;flex-wrap:wrap;gap:8px}
 .catlist .chip .ci{width:22px;height:22px}.chip small{color:var(--soft);font-size:13px;font-weight:400}

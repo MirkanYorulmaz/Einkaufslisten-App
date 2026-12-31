@@ -194,7 +194,7 @@ const viewList = () => `
     <div class="row"><div class="grow"><h1 class="fit">Einkaufsliste</h1><p id="count"></p></div>${transferButton('liste')}<button class="icon" data-do="looks" aria-label="Aussehen wählen">${ui('palette')}</button><button class="icon" data-do="settings" aria-label="Einstellungen">${ui('gear')}</button></div>
     <form class="add" data-form="add">
       <div class="field"><input id="entry" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" placeholder="2 Milch, Brot" aria-label="Artikel hinzufügen"><button class="icon" aria-label="Hinzufügen">${ui('plus')}</button>${micButton('liste')}</div>
-      <button type="button" class="paste" data-do="paste" aria-label="Ganze Liste einfügen">${ui('paste')}</button>
+      <button type="button" class="paste" data-do="paste" aria-label="Ganze Liste einfügen">${ui('addlist')}</button>
     </form><p class="say" id="say" role="status" hidden></p>
   </header>
   <main class="main"><div class="chips" id="chips"></div>${tools}<div id="items"></div></main>
@@ -281,7 +281,7 @@ const viewStock = () => `
   <header class="head"><div class="row"><div class="grow"><h1 class="fit">Inventar</h1><p id="stock-count"></p></div>${transferButton('inventar')}</div>
     <form class="add" data-form="stock-add">
       <div class="field"><input id="stock-entry" value="${esc(stockText)}" autocomplete="off" autocapitalize="sentences" enterkeyhint="done" placeholder="Suchen oder neu" aria-label="Inventar durchsuchen oder ergänzen"><button class="icon" aria-label="Ins Inventar aufnehmen">${ui('plus')}</button>${micButton('inventar')}</div>
-      <button type="button" class="paste" data-do="paste" data-arg="inventar" aria-label="Ganze Liste einfügen">${ui('paste')}</button>
+      <button type="button" class="paste" data-do="paste" data-arg="inventar" aria-label="Ganze Liste einfügen">${ui('addlist')}</button>
     </form><p class="say" id="say" role="status" hidden></p>
   </header>
   <main class="main"><button class="btn line wide" id="stock-mine" data-do="mine"${hasOwn() ? '' : ' disabled'}>${ui('edit')}${hasOwn() ? 'Selbst Angelegtes verwalten' : 'Noch nichts selbst angelegt'}</button>${tools}<div id="stock-new"></div><div class="chips" id="stock-chips"></div><div id="stock"></div><button class="btn line wide" data-do="stock-pick">${ui('list')}Typisches auswählen</button></main>`;

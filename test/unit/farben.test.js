@@ -20,3 +20,11 @@ test('Schrift ist in jedem Aussehen gut lesbar', () => {
     for (const g of Object.keys(c).filter(k => k.startsWith('g-') && k !== 'g-leer')) assert.ok(contrast(c['shelf-ink'], c[g]) >= 4.5, `${id}: Schrift auf ${g}`);
   }
 });
+
+test('Der Haken hebt sich in jedem Aussehen vom Plus ab', () => {
+  const hue = hex => { const h = hex.length === 4 ? hex.replace(/[^#]/g, '$&$&') : hex; const [r, g, b] = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)); return (Math.atan2(Math.sqrt(3) * (g - b), 2 * r - g - b) * 180 / Math.PI + 360) % 360; };
+  for (const [id, c] of looks) {
+    const d = Math.abs(hue(c.act) - hue(c.tick)); assert.ok(Math.min(d, 360 - d) >= 60, `${id}: Haken und Plus haben fast dieselbe Farbe`);
+    assert.ok(contrast(c['on-tick'], c.tick) >= 3, `${id}: Haken auf seinem Knopf`); assert.ok(contrast(c.tick, c.card) >= 3, `${id}: Haken-Knopf auf der Karte`);
+  }
+});
