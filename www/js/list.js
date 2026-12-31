@@ -4,6 +4,8 @@ import { check } from './spell.js';
 import { parseIngredients, stepAmount, sumAmounts, UNIT_NAMES } from './parse.js';
 import { isChain, segments } from './route.js';
 import { ANGLES, contains, overlap, within } from './shape.js';
+import { MAX, readPlan } from './aisles.js';
+import { ARTEN } from './standard.js';
 import { isDay } from './week.js';
 
 let counter = 0;
@@ -64,7 +66,7 @@ export function toggleTime(recipe, time) { recipe.times = timesOf(recipe.times.i
 
 export const fresh = () => ({
   v: 1, items: [], recipes: [], onList: table([]), stores: [], storeId: null, trip: false, cook: null, cooked: table([]), bought: table([]),
-  learned: table([]), freq: table([]), custom: [], stock: [], plan: [], trips: [], icons: table([]), opts: { theme: 'markthalle', frozenLast: false, bigMap: true, hold: 1000, size: 100, sort: 'alt', swiped: false, free: false },
+  learned: table([]), freq: table([]), custom: [], stock: [], plan: [], trips: [], icons: table([]), drafts: [], standard: {}, opts: { theme: 'markthalle', frozenLast: false, bigMap: true, hold: 1000, size: 100, sort: 'alt', swiped: false, free: false },
 });
 
 /** Farben für eigene Abteilungen. Es sind die der vorhandenen, damit sie in jedem Aussehen passen. */
@@ -413,7 +415,7 @@ export const freeCell = (store, p) => p.x >= 0 && p.y >= 0 && p.x < store.w && p
 export function resized(store, side, d) {
   const axis = side === 'w' ? 'x' : 'y';
   const size = store[side];
-  if (size + d < 8 || size + d > 60) return null;
+  if (size + d < 8 || size + d > MAX) return null;
   const shelves = store.shelves.map(s => {
     // Schräge Regale bleiben stehen und rücken nur nach, wenn die Wand sie sonst träfe
     if (s.a) return d < 0 && !within(s, side === 'w' ? size + d : store.w, side === 'h' ? size + d : store.h) ? { ...s, [axis]: s[axis] + d } : s;
@@ -482,20 +484,24 @@ export function clean(raw) {
       const link = once('s'); const shelves = arr(t.shelves).map(r => ({ id: link(r?.id), cats: arr(r?.cats).map(ident).filter(Boolean).slice(0, 1) })).filter(r => r.cats.length).slice(0, LINKS);
       return { id: market(t.id), name: str(t.name) || 'Markt', kind: 'kette', sample: !!t.sample, shelves, places: dict(t.places, v => str(v, 200)) };
     }
-    const w = int(t?.w, 8, 60, 24); const h = int(t?.h, 8, 60, 30);
+    const w = int(t?.w, 8, MAX, 24); const h = int(t?.h, 8, MAX, 30);
     const at = p => ({ x: int(p?.x, 0, w - 1, 0), y: int(p?.y, 0, h - 1, h - 1) });
     const shelfId = once('s'); const store = { id: market(t?.id), name: str(t?.name) || 'Markt', ...(t?.kind === 'grob' && { kind: 'grob' }), sample: !!t?.sample, w, h, entry: at(t?.entry), exit: at(t?.exit), shelves: [], places: dict(t?.places, v => str(v, 200)) };
     for (const r of arr(t?.shelves)) {
       const shelf = { id: shelfId(r?.id), x: int(r?.x, 0, w, 0), y: int(r?.y, 0, h, 0), w: int(r?.w, 1, w, 1), h: int(r?.h, 1, h, 1), cats: [...new Set(arr(r?.cats).map(ident).filter(Boolean))].slice(0, SHELF_CATS) };
       if (r?.a && ANGLES.includes(r.a)) {
-        const at4 = v => (Number.isFinite(v) ? Math.round(Math.max(-60, Math.min(60, v)) * 4) / 4 : 0);
-        Object.assign(shelf, { a: r.a, x: at4(r.x), y: at4(r.y), w: int(r.w, 1, 60, 1), h: int(r.h, 1, 60, 1) });
+        const at4 = v => (Number.isFinite(v) ? Math.round(Math.max(-MAX, Math.min(MAX, v)) * 4) / 4 : 0);
+        Object.assign(shelf, { a: r.a, x: at4(r.x), y: at4(r.y), w: int(r.w, 1, MAX, 1), h: int(r.h, 1, MAX, 1) });
       }
       if (fits(store, shelf)) store.shelves.push(shelf);
     }
+    const guide = readPlan(t?.guide); if (guide) store.guide = guide;
     return store;
   });
   s.storeId = raw.storeId === null ? null : s.stores.find(t => t.id === raw.storeId)?.id || s.stores[0]?.id || null;   // null: bewusst ohne Markt
+  // Leitfaden: angefangene Märkte, je Markt einer, und geänderte Standardlisten
+  const begun = new Set(); s.drafts = arr(raw.drafts).map(readPlan).filter(m => m && !begun.has(m.id || '') && begun.add(m.id || ''));
+  for (const [art] of ARTEN) if (Array.isArray(raw.standard?.[art])) s.standard[art] = arr(raw.standard[art]).map(n => str(n)).filter(keyOf);
   s.trip = !!raw.trip;
   s.learned = dict(raw.learned, ident);
   s.freq = dict(raw.freq, v => (str(v?.name) ? { name: str(v.name), c: int(v.c, 0, 1e6, 1) } : null));

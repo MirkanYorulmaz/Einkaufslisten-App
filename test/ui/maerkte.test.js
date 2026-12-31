@@ -60,7 +60,7 @@ test('Größe ändern, Grenzen, gedrückt halten', async t => {
   const hold = async (arg, ms) => { const b = await page.locator(`[data-arg="${arg}"]`).boundingBox(); await page.mouse.move(b.x + 20, b.y + 20); await page.mouse.down(); await wait(ms); await page.mouse.up(); };
   await hold('h+', 1300); const h = (await e.market()).h; assert.ok(h >= 35, `nur ${h}`); await page.click('#undo'); assert.equal((await e.market()).h, 30, 'Halten zählt als ein Schritt');
   await hold('w-', 1300); assert.match(await e.toast(), /Kleiner geht es nicht/);
-  const big = await enter(t, { state: { v: 1, stores: [{ id: 'm', name: 'Groß', w: 60, h: 60, entry: { x: 0, y: 59 }, exit: { x: 9, y: 59 } }], storeId: 'm' } }); await big.page.click('[data-arg="w+"]'); assert.match(await big.toast(), /Größer geht es nicht/);
+  const big = await enter(t, { state: { v: 1, stores: [{ id: 'm', name: 'Groß', w: 96, h: 96, entry: { x: 0, y: 95 }, exit: { x: 9, y: 95 } }], storeId: 'm' } }); await big.page.click('[data-arg="w+"]'); assert.match(await big.toast(), /Größer geht es nicht/);
 });
 
 test('Lupe: Ausschnitt schieben, Regal verschieben, Neues sichtbar', async t => {

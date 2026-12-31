@@ -21,3 +21,7 @@ Alle drei Stufen sind eingebaut.
 - **Genau:** ohne `kind`.
 - In ein Regal passen höchstens 20 Abteilungen (`SHELF_CATS`), vorher waren es 8.
 - **Umwandeln** (`convert.js`) geht nur in Richtung genauer und behält die Artikelplätze. Ab „Grob“ wird der Weg aus der Lage berechnet. Beim Umwandeln stehen die Regale so an den Wänden, dass die bisherige Reihenfolge ein kürzester Weg ist. Kommt eine Abteilung mehrmals vor, wählt die App ab dann bei nicht zugeordneten Artikeln die günstigere Stelle.
+
+## Leitfaden
+
+Zusätzlich gibt es den Leitfaden (`www/js/guide.js`). Er stellt Fragen und erzeugt daraus einen ganz normalen genauen Plan. Die Antworten bleiben als `guide` am Markt gespeichert, Angefangenes unter `drafts`. Sobald der Plan im Editor umgebaut wird, passt beides nicht mehr zusammen und der Leitfaden wird für diesen Markt nicht mehr angeboten.

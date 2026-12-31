@@ -38,7 +38,7 @@ test('Umbrüche stören nicht, Abgeschnittenes und Unsinn wird gemeldet', () => 
   assert.equal(readMarkets(a, text.replace(/(.{60})/g, '$1\n').replace('L\nL1', 'LL1')).found.length, 1);
   assert.deepEqual([readMarkets(a, text.slice(0, -40)).broken, readMarkets(a, 'LL1:abc.').broken, readMarkets(a, 'Milch').broken], [1, 1, 0]);
   const evil = `LL1:${btoa(JSON.stringify(['<b>x', 1e9, 'a', 0, 0, 0, 0, [[0, 0, 99, 99, 'obst __proto__']], [['__proto__', 0, 'obst']], [], 0]))}.`;
-  for (const f of readMarkets(a, evil).found) assert.ok(f.store.w <= 60);
+  for (const f of readMarkets(a, evil).found) assert.ok(f.store.w <= 96);
 });
 
 test('Als Datei: gleicher Inhalt, lesbarer Name, auf Wunsch ersetzt der Import den gleichnamigen Markt', () => {
