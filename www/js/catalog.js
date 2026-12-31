@@ -129,3 +129,17 @@ export function suggest(text, own = [], limit = 6) {
   if (q.length > 2) PRODUCTS.filter(p => p.plain.includes(q)).forEach(p => add(p.name));
   return out;
 }
+
+/**
+ * In welchen Abteilungen steht das Gesuchte? Map von Kennung auf den gefundenen Artikel.
+ * Ein bekannter Artikel führt nur zu seiner Abteilung, „Zucker“ also nicht auch zu den Zuckerschoten.
+ */
+export function catsWith(text, learned = {}) {
+  const q = fold(text.trim()); const out = new Map();
+  if (q.length < 2) return out;
+  const own = Object.hasOwn(learned, keyOf(text));
+  if (!own && !isKnown(text)) PRODUCTS.filter(p => p.plain.startsWith(q)).sort((a, b) => a.name.length - b.name.length).forEach(p => { if (!out.has(p.cat)) out.set(p.cat, p.name); });
+  const id = !out.size && classify(text, learned, '', true);
+  if (id) out.set(id, PRODUCTS.find(p => p.key === keyOf(text))?.name || text.trim());
+  return out;
+}
