@@ -1,0 +1,11 @@
+// Was es in so einem Markt meistens gibt, für den Abgleich im Leitfaden. Die Abteilung ergibt sich aus dem Katalog der App.
+const t = s => s.split(', ');
+const SUPER = t('Äpfel, Bananen, Zitronen, Beeren, Trauben, Tomaten, Gurken, Paprika, Zwiebeln, Kartoffeln, Möhren, Salat, Knoblauch, Brot, Brötchen, Toast, Vollmilch, Butter, Joghurt, Quark, Sahne, Gouda, Mozzarella, Frischkäse, Parmesan, Eier, Hackfleisch, Hähnchenbrust, Schnitzel, Salami, Schinken, Lachs, Garnelen, Tofu, Hummus, Tiefkühlpizza, Pommes, Eis, Fischstäbchen, Tiefkühlgemüse, Spaghetti, Reis, Linsen, Couscous, Passierte Tomaten, Mais, Kichererbsen, Thunfisch, Kokosmilch, Olivenöl, Essig, Ketchup, Senf, Salz, Pfeffer, Paprikapulver, Mehl, Zucker, Backpulver, Hefe, Haferflocken, Müsli, Honig, Marmelade, Kaffee, Tee, Schokolade, Kekse, Gummibärchen, Chips, Nüsse, Mineralwasser, Cola, Apfelsaft, Orangensaft, Bier, Wein, Zahnpasta, Duschgel, Shampoo, Toilettenpapier, Küchenrolle, Spülmittel, Waschmittel, Müllbeutel, Backpapier, Windeln, Feuchttücher, Katzenfutter, Hundefutter');
+export const VORGABE = {
+  supermarkt: SUPER,
+  discounter: [...SUPER, ...t('Blumen, Zeitung, Aktionsware')],
+  drogerie: t('Zahnpasta, Zahnbürste, Duschgel, Shampoo, Spülung, Deo, Seife, Handcreme, Sonnencreme, Rasierer, Tampons, Binden, Taschentücher, Wattepads, Pflaster, Mundspülung, Toilettenpapier, Küchenrolle, Waschmittel, Weichspüler, Spülmittel, Spülmaschinentabs, Müllbeutel, Allzweckreiniger, Glasreiniger, Schwämme, Batterien, Kerzen, Windeln, Feuchttücher, Babybrei, Schnuller, Katzenfutter, Hundefutter, Haferflocken, Müsli, Tee, Kaffee, Nudeln, Reis, Linsen, Olivenöl, Schokolade, Kekse, Nüsse, Chips, Apfelsaft, Geschenkpapier'),
+  getraenke: t('Mineralwasser, Cola, Limonade, Eistee, Apfelsaft, Orangensaft, Energydrink, Bier, Alkoholfreies Bier, Radler, Wein, Rotwein, Weißwein, Sekt, Wodka, Gin, Chips, Nüsse, Salzstangen, Schokolade, Gummibärchen, Grillkohle'),
+};
+/** Art des Marktes: Kennung, Name, Bild, Vorlage für die üblichen Abteilungen */
+export const ARTEN = [['supermarkt', 'Supermarkt', 'obst', 'typisch'], ['discounter', 'Discounter', 'brot', 'kette-discounter'], ['drogerie', 'Drogerie', 'drogerie', 'kette-drogerie'], ['getraenke', 'Getränkemarkt', 'wasser', 'kette-getraenke']];

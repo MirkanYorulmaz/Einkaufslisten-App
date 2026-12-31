@@ -50,7 +50,7 @@ test('Sicherung: vollständig hin und zurück, Unsinn wird abgewiesen', () => {
   assert.deepEqual(JSON.parse(JSON.stringify(back)), JSON.parse(JSON.stringify(s)));
   assert.throws(() => L.clean({ hallo: 1 })); assert.throws(() => L.clean(null));
   const odd = L.clean({ v: 1, items: [{ name: 5 }, null, { name: 'Ok', parts: 'x' }], stores: [{ name: 'M', w: 1e9, shelves: [{ x: -5, w: 'a' }, null] }], onList: { nix: 3 }, recipes: 7 });
-  assert.equal(odd.items.length, 1); assert.equal(odd.stores[0].w, 60); assert.deepEqual(Object.keys(odd.onList), []);
+  assert.equal(odd.items.length, 1); assert.equal(odd.stores[0].w, 96); assert.deepEqual(Object.keys(odd.onList), []);
 });
 
 test('Regale dürfen sich, Eingang und Rand nicht überdecken', () => {
@@ -69,7 +69,7 @@ test('Größe ändern: Wände wandern mit, nichts überlappt', () => {
   assert.deepEqual(m, start);
   let last = m; while (m) { last = m; assert.ok(m.shelves.every(s => L.fits(m, s))); m = L.resized(m, 'w', -1); }
   assert.ok(last.w >= 8);
-  m = start; for (let i = 0; i < 80 && m; i++) { last = m; m = L.resized(m, 'w', 1); } assert.equal(last.w, 60);
+  m = start; for (let i = 0; i < 80 && m; i++) { last = m; m = L.resized(m, 'w', 1); } assert.equal(last.w, 96);
 });
 
 test('Menge hoch und runter', () => {

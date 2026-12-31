@@ -18,6 +18,8 @@ import { exportMarkets, readMarkets, addMarkets, twinOf, toFile, fileName, toSha
 import { changes, replay } from './history.js';
 import { findTotal, money, plainMoney, readMoney, toRows } from './receipt.js';
 import { UNITS, addTrip, byMarket, marketOf, marketsIn, niceTop, sorted, spans, within } from './spending.js';
+import * as Guide from './guide.js';
+import { ARTEN } from './standard.js';
 import { allArticles, chosenAt, forRoute, offer, picky, putAt, split, takeFrom } from './shelf.js';
 
 const $ = s => document.querySelector(s);
@@ -65,8 +67,8 @@ const STEPS = 50;
 let past = [];           // frühere Stände, der jüngste zuletzt
 let future = [];         // zurückgenommene Stände, der nächste zuletzt
 let current = null;      // zuletzt gespeicherter Stand: { key, full }
-// Aussehen, Kochfortschritt und „Einkauf läuft“ sind keine eigenen Schritte
-const stepKey = s => JSON.stringify({ ...s, opts: { free: s.opts.free }, cook: null, trip: false });
+// Aussehen, Kochfortschritt, „Einkauf läuft“ und angefangene Märkte sind keine eigenen Schritte
+const stepKey = s => JSON.stringify({ ...s, opts: { free: s.opts.free }, cook: null, trip: false, drafts: null });
 const snap = () => ({ key: stepKey(S), full: JSON.stringify(S) });
 function noteStep() {
   const now = snap();
@@ -76,10 +78,10 @@ function noteStep() {
   }
   current = now;
 }
-const AREA = [['items', 'Einkaufsliste'], ['stock', 'Inventar'], ['recipes', 'Rezepte'], ['plan', 'Wochenplan'], ['stores', 'Märkte'], ['trips', 'Historie'], ['custom', 'Abteilungen'], ['storeId', 'Marktauswahl']];
+const AREA = [['items', 'Einkaufsliste'], ['stock', 'Inventar'], ['recipes', 'Rezepte'], ['plan', 'Wochenplan'], ['stores', 'Märkte'], ['trips', 'Historie'], ['custom', 'Abteilungen'], ['standard', 'Standardliste'], ['storeId', 'Marktauswahl']];
 function goTo(step) {
-  const { opts, cook, recipes } = S; const then = JSON.parse(step.full);
-  S = L.clean(then); S.opts = { ...opts, free: S.opts.free };
+  const { opts, cook, recipes, drafts } = S; const then = JSON.parse(step.full);
+  S = L.clean(then); S.opts = { ...opts, free: S.opts.free }; S.drafts = drafts;
   // Wer gerade kocht, bleibt an seiner Stelle. Kam das Rezept erst zurück, geht es dort weiter, wo es aufhörte.
   if (!S.cook || recipes.some(r => r.id === S.cook.id)) S.cook = cook && S.recipes.some(r => r.id === cook.id) ? cook : null;
   for (const k in order) delete order[k];
@@ -161,6 +163,7 @@ function render() {
   applySize();
   document.documentElement.dataset.look = LOOKS.some(l => l[0] === S.opts.theme) ? S.opts.theme : 'markthalle';
   document.body.style.removeProperty('--low');
+  if (Guide.isOpen()) return Guide.redraw();
   if (editor) return renderEditor();
   if (shopping) return renderShopping();
   app.className = '';
@@ -201,7 +204,7 @@ const viewList = () => `
   <div class="start" id="start"></div>`;
 
 // Das Beispiel ersetzt alles, deshalb gibt es den Knopf nur, solange nichts Eigenes da ist
-const pristine = () => ![S.items, S.stores, S.recipes, S.stock, S.plan, S.trips, S.custom, Object.keys(S.learned), Object.keys(S.icons)].some(x => x.length);
+const pristine = () => ![S.items, S.stores, S.recipes, S.stock, S.plan, S.trips, S.custom, S.drafts, Object.keys(S.standard), Object.keys(S.learned), Object.keys(S.icons)].some(x => x.length);
 function refreshList() {
   if (view !== 'liste' || shopping || editor) return;
   const open = S.items.filter(i => !i.done); const done = S.items.filter(i => i.done);
@@ -257,13 +260,13 @@ let hears = false;       // Handy hat eine Spracherkennung. Sonst hilft das Mikr
 const micButton = to => `<button type="button" class="icon mic" data-do="speak" data-arg="${to}" aria-label="Sprechen statt tippen">${ui('mic')}</button>`;
 // Hinweis direkt unter dem Feld, denn unten läge er hinter der Tastatur
 function say(text) { const p = $('#say'); p.textContent = text; p.hidden = !text; }
-async function listen() {
+async function listen(prompt = 'Was brauchst du?') {
   const ear = native.SpeechRecognition;
   try {
     let { speechRecognition: may } = await ear.checkPermissions(); if (may !== 'granted') may = (await ear.requestPermissions()).speechRecognition;
     if (may !== 'granted') { toast('Dafür braucht die App das Mikrofon. Du kannst es in den Android-Einstellungen der App erlauben.'); return ''; }
     // Fenster des Handys: zeigt an, dass es zuhört, und beendet sich nach einer Pause selbst
-    const { matches } = await ear.start({ language: 'de-DE', maxResults: 1, popup: true, partialResults: false, prompt: 'Was brauchst du?' });
+    const { matches } = await ear.start({ language: 'de-DE', maxResults: 1, popup: true, partialResults: false, prompt });
     return String(matches?.[0] || '');
   } catch (e) { if (e?.message !== '0') toast('Das hat nicht geklappt. Versuche es noch einmal.'); return ''; }   // 0: abgebrochen
 }
@@ -429,17 +432,32 @@ function viewRecipes() {
   </main>`;
 }
 
+// Im Leitfaden angefangen, aber noch nicht gespeichert. Ohne Kennung ist es ein ganz neuer Markt.
+const newDraft = () => S.drafts.find(d => !d.id);
+const draftCard = d => `<article class="card shop"><div class="side"><div><h3 style="font-size:20px">${esc(d.name)}</h3><p class="soft">${d.id ? 'Änderung angefangen' : 'Angefangen'}, Schritt ${d.step + 1} von 5</p></div><div class="row wrap"><button class="btn small" data-do="guide-go" data-arg="${esc(d.id || '')}">Weitermachen</button><button class="btn line small" data-do="guide-drop" data-arg="${esc(d.id || '')}">Verwerfen</button></div></div></article>`;
 const viewMarkets = () => `
   <header class="head"><h1>Märkte</h1><p>Der ausgewählte Markt bestimmt die Reihenfolge deiner Liste.</p></header>
   <main class="main">
     ${tools}
-    ${S.stores.map(m => `<article class="card shop${m.id === S.storeId ? ' active' : ''}"><div class="thumb">${mapSvg(S, m, {})}</div><div class="side"><div><h3 style="font-size:20px">${esc(m.name)}</h3><p class="soft">${m.sample ? 'Beispielplan, nicht der echte Aufbau' : sizeOf(m)}</p></div><div class="row wrap">${m.id === S.storeId ? '<span class="chip">Ausgewählt</span>' : `<button class="btn small" data-do="use-market" data-arg="${esc(m.id)}">Auswählen</button>`}<button class="btn line small" data-do="edit-market" data-arg="${esc(m.id)}">Einrichten</button></div></div><div class="more"><button class="btn line small" data-do="copy-market" data-arg="${esc(m.id)}">${ui('copy')}Duplizieren</button><button class="btn line small" data-do="share-market" data-arg="${esc(m.id)}">${ui('share')}Teilen</button><button class="round danger" data-do="market-delete" data-arg="${esc(m.id)}" aria-label="${esc(m.name)} löschen">${ui('trash')}</button></div></article>`).join('')
-      || '<div class="empty"><h2>Lege deinen Markt an</h2><p>Bring die Abteilungen in die Reihenfolge, in der du durch den Markt läufst, oder zeichne den genauen Plan.</p></div>'}
-    <button class="btn ${S.stores.length ? 'line' : ''} wide" data-do="new-market">${ui('plus')}Neuer Markt</button>
+    ${S.stores.map(m => `<article class="card shop${m.id === S.storeId ? ' active' : ''}"><div class="thumb">${mapSvg(S, m, {})}</div><div class="side"><div><h3 style="font-size:20px">${esc(m.name)}</h3><p class="soft">${m.sample ? 'Beispielplan, nicht der echte Aufbau' : sizeOf(m)}</p></div><div class="row wrap">${m.id === S.storeId ? '<span class="chip">Ausgewählt</span>' : `<button class="btn small" data-do="use-market" data-arg="${esc(m.id)}">Auswählen</button>`}<button class="btn line small" data-do="edit-market" data-arg="${esc(m.id)}">Einrichten</button>${!S.drafts.some(d => d.id === m.id) && Guide.matches(S, m) ? `<button class="btn line small" data-do="guide-edit" data-arg="${esc(m.id)}">Mit Leitfaden ändern</button>` : ''}</div></div><div class="more"><button class="btn line small" data-do="copy-market" data-arg="${esc(m.id)}">${ui('copy')}Duplizieren</button><button class="btn line small" data-do="share-market" data-arg="${esc(m.id)}">${ui('share')}Teilen</button><button class="round danger" data-do="market-delete" data-arg="${esc(m.id)}" aria-label="${esc(m.name)} löschen">${ui('trash')}</button></div></article>`).join('')
+      || '<div class="empty"><h2>Lege deinen Markt an</h2><p>Der Leitfaden fragt dich Schritt für Schritt und zeichnet daraus den Plan. Lieber selbst einrichten geht auch.</p></div>'}
+    ${S.drafts.map(draftCard).join('')}
+    ${newDraft() ? '' : `<button class="btn ${S.stores.length ? 'line' : ''} wide" data-do="guide">${ui('pin')}Markt mit Leitfaden anlegen</button>`}
+    <button class="btn line wide" data-do="new-market">${ui('plus')}Neuer Markt</button>
     <button class="btn line wide" data-do="load-market">${ui('load')}Markt importieren</button>
     ${lastImport('maerkte')}
     ${S.stores.length > 1 ? `<button class="btn line wide" data-do="share-market">${ui('share')}Alle Märkte teilen</button>` : ''}
+    <button class="btn line wide" data-do="guide-list">${ui('list')}Standardliste ansehen</button>
   </main>`;
+
+/** Der Leitfaden übernimmt den Bildschirm, bis er sich mit done zurückmeldet */
+function openGuide(what) {
+  clearToast(); app.className = ''; app.innerHTML = '';
+  Guide.open(app, { state: () => S, save, toast, quiet: clearToast, hears: () => hears, listen, done: made => {
+    if (made) delete order[made.id];
+    save(); render(); window.scrollTo(0, 0); if (made) toast(`${S.stores.find(m => m.id === made.id).name} ist ${made.neu ? 'angelegt und ausgewählt' : 'geändert'}`);
+  } }, what);
+}
 
 // ---------- Kochen ----------
 const isPart = t => /^.{1,60}:$/.test(t);   // Zwischenüberschrift wie „Für den Teig:“
@@ -1253,7 +1271,7 @@ const SHEETS = {
     const levelOf = m => m.kind || 'genau'; const [kind,, list, about, hint] = LEVELS.find(([k,, l]) => l.some(t => t.id === pick) || S.stores.some(m => `copy:${m.id}` === pick && levelOf(m) === k));
     const kinds = `<div><h3>Wie genau?</h3><div class="choice three" role="group" style="margin:8px 0">${LEVELS.map(([k, t, [first]]) => `<button type="button" data-do="pick-template" data-arg="${first.id}" aria-pressed="${k === kind}">${t}</button>`).join('')}</div><p class="soft small">${about}</p></div>`;
     const from = [...list.map(t => [t.id, t.name, t.hint, { ...t, shelves: t.shelves.map((s, i) => ({ ...s, id: `t${i}` })) }]), ...S.stores.filter(m => levelOf(m) === kind).map(m => [`copy:${m.id}`, `Wie ${m.name}`, 'Kopie zum Anpassen', m])];
-    return ['Neuer Markt', `${field}${kinds}
+    return ['Neuer Markt', `<button class="option" data-do="guide"><span class="tile">${ui('pin')}</span><span><b style="font-weight:600">${newDraft() ? 'Im Leitfaden weitermachen' : 'Mit Leitfaden anlegen'}</b><br><span class="soft small">Ein paar Fragen, dann steht der Plan.</span></span></button>${field}${kinds}
       <div><h3>Womit anfangen?</h3><p class="soft small" style="margin:2px 0 8px">${hint}</p><div class="options">${from.map(([id, name, hint, m]) => `<button class="option" data-do="pick-template" data-arg="${esc(id)}" aria-pressed="${id === pick}"><span style="width:64px;flex:none">${mapSvg(S, m)}</span><span>${esc(name)}<br><span class="soft small">${esc(hint)}</span></span>${id === pick ? `<span class="state">${ui('check')}</span>` : ''}</button>`).join('')}</div></div>`,
       '<button class="btn" form="market-form">Markt anlegen</button>'];
   },
@@ -1406,12 +1424,12 @@ function receive(text) {
   if (list && !list.broken) {
     const meals = list.kind === 'rezepte';
     if (!list.items.length) return toast(`In dieser Datei steht kein ${meals ? 'Rezept' : 'Artikel'}.`);
-    if (editor) { editor = null; render(); }
+    Guide.close(); if (editor) { editor = null; render(); }
     clearToast(); gift = { ...list, take: new Set(), skip: new Set(), how: new Map() }; return openSheet(meals ? 'gotRecipes' : 'gotList');
   }
   const { found, broken } = readMarkets(S, text);
   if (!found.length) return toast(broken || list ? 'Die Datei ist beschädigt. Lass sie dir noch einmal schicken.' : 'In dieser Datei steckt nichts, was die App lesen kann.');
-  if (editor) { editor = null; render(); }   // sonst arbeitet der Plan an einem Markt weiter, den der Import ersetzt
+  Guide.close(); if (editor) { editor = null; render(); }   // sonst arbeitet der Plan an einem Markt weiter, den der Import ersetzt
   clearToast(); loaded = found; replacing = new Set(); openSheet('gotMarkets'); showLoaded();
   if (broken) toast(`${plural(broken, 'Marktplan ist', 'Marktpläne sind')} beschädigt und fehlt hier.`);
 }
@@ -1730,6 +1748,11 @@ const DO = {
   },
   'use-market': id => { S.storeId = id || null; S.opts.free = !id; closeSheet(); save(); render(); },
   'new-market': (name = '') => { openSheet('newMarket', { pick: CHAINS[0].id, name }); $('#m-name').focus(); },
+  guide: () => { const { value = '' } = $('#m-name') || {}; if (sheet.open) closeSheet(); openGuide({ draft: newDraft(), name: value.trim() }); },
+  'guide-go': id => openGuide({ draft: S.drafts.find(d => (d.id || '') === id) }),
+  'guide-edit': id => openGuide({ store: S.stores.find(m => m.id === id) }),
+  'guide-list': () => openGuide({ list: ARTEN[0][0] }),
+  'guide-drop': id => { const was = S.drafts; S.drafts = was.filter(d => (d.id || '') !== id); save(); render(); toast('Angefangener Markt verworfen', () => { S.drafts = was; save(); render(); }); },
   'copy-market': id => { openSheet('newMarket', { copy: true, pick: `copy:${id}`, name: '' }); $('#m-name').focus(); },
   'share-market': id => openSheet('share', { stores: id ? [S.stores.find(m => m.id === id)] : S.stores }),
   'share-recipe': id => openSheet('share', { recipes: id ? [recipeBy(id)] : S.recipes }),
@@ -2052,6 +2075,7 @@ document.addEventListener('submit', e => {
 
 native?.App?.addListener?.('backButton', () => {
   if (sheet.open) closeSheet();
+  else if (Guide.isOpen()) Guide.back();
   else if (editor || shopping) DO.leave();
   else if (view === 'kochen' && cooking()) DO['cook-close']();
   else if (view !== 'liste') DO.tab('liste');
